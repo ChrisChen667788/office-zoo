@@ -20,9 +20,8 @@ build/
 
 # Env / secrets — only commit .env.example
 .env
-.env.local
-.env.*.local
-.env.bak.*
+.env.*
+!.env.example
 
 # Editor
 .idea/

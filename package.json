@@ -15,6 +15,7 @@
     "changelog": "git-cliff --unreleased --output /tmp/cliff-unreleased.md && echo 'wrote /tmp/cliff-unreleased.md — review then splice into docs/CHANGELOG.md above latest section'",
     "changelog:full": "git-cliff --output docs/CHANGELOG.auto.md && echo 'wrote docs/CHANGELOG.auto.md (auto regen from scratch — NOT the curated docs/CHANGELOG.md)'",
     "hooks:install": "bash scripts/install-hooks.sh",
+    "secret-scan": "node scripts/secret-scan.mjs",
     "gen:mp-arch": "node scripts/gen-mp-architecture.mjs",
     "gen:screenshots": "node scripts/capture_screenshots.mjs && node scripts/capture_game_screens.mjs",
     "icons:regen": "tsx packages/server/src/scripts/regen-icons.ts --force",

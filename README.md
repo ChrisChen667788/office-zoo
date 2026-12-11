@@ -415,17 +415,23 @@ npx tsx packages/server/src/scripts/regen-icons.ts mode_classic team_cat
 
 **起 star ≠ 帮我,起 star = 让算法把这个项目推给更多打工人。**
 
-### git hooks(可选)
+### git hooks(建议装)
 
-仓库带一个**不拦截**的 pre-push 钩子:push 前用 `git-cliff` 列出
-还没写进 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 的提交,提醒你补一句版本日志
-(只 nag,push 照常进行)。一键安装:
+仓库带一个 pre-push 钩子,做两件事:
+
+- **密钥扫描(会拦)**:扫被跟踪的文件,以及这次要推的每个提交的说明和新增的行
+  (提交后又删掉的也算),发现像密钥的就取消推送。本机有 `.env` 时还会拿里面的真实值逐字比对。
+  输出只带脱敏后的前几位。随时可以手动跑 `npm run secret-scan`;CI 也会跑。
+- **CHANGELOG 提醒(不拦)**:用 `git-cliff` 列出还没写进 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 的提交,
+  提醒你补一句版本日志。
+
+一键安装:
 
 ```bash
 npm run hooks:install        # 把 scripts/git-hooks/* 拷进 .git/hooks/
 ```
 
-想临时静默(比如纯文档提交):
+想临时静默 CHANGELOG 提醒(比如纯文档提交;不影响密钥扫描):
 
 ```bash
 OFFICE_ZOO_SKIP_CHANGELOG_NUDGE=1 git push
