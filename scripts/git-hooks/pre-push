@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# v6.29 P2 — informational pre-push hook.
+# v6.29 P2 — pre-push hook: secret scan (blocking) + CHANGELOG nudge (informational).
 #
 # Runs `git-cliff --unreleased` to enumerate commits since the last
 # CHANGELOG.md anchor (latest `## v6.X` heading). If there are commits
@@ -9,6 +9,17 @@
 # Set OFFICE_ZOO_SKIP_CHANGELOG_NUDGE=1 to silence completely.
 
 set -e
+
+# 密钥扫描 —— 这一段**会拦**推送(下面的 CHANGELOG 提醒不拦)。
+# 扫被跟踪的文件,以及这次要推的每个提交的说明和新增的行(提交后又删掉的也算)。
+# 2026-04 有 4 把真实 key 被提交、当天强推覆盖掉,可被覆盖的提交在 GitHub 上仍能按哈希取到:推上去就收不回了。
+# node 要排在最前面:它从 stdin 读 git 传来的「这次要推哪些引用」。
+if [ -f scripts/secret-scan.mjs ] && command -v node >/dev/null 2>&1; then
+  if ! node scripts/secret-scan.mjs --pre-push "$1"; then
+    echo "✗ 推送已取消:上面列出的地方像是密钥。真密钥先删掉并去控制台吊销重发,再推。" >&2
+    exit 1
+  fi
+fi
 
 if [ "$OFFICE_ZOO_SKIP_CHANGELOG_NUDGE" = "1" ]; then
   exit 0

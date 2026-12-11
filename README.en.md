@@ -266,18 +266,25 @@ OFFICE ZOO stands on a stack of open-source AI + Web projects:
 
 PRs welcome. Open issues for ideas. Read [docs/DESIGN.md](docs/DESIGN.md) before submitting visual changes to keep the design system coherent across consumer + B2B surfaces.
 
-### git hooks (optional)
+### git hooks (recommended)
 
-The repo ships a **non-blocking** pre-push hook: before each push it runs
-`git-cliff` to list commits not yet written into
-[`docs/CHANGELOG.md`](docs/CHANGELOG.md) and prints a reminder — it only nags,
-the push still goes through. Install it once:
+The repo ships a pre-push hook that does two things:
+
+- **Secret scan (blocking)**: scans every tracked file plus the message and added lines of
+  every commit you are about to push (including keys that were committed and then deleted),
+  and cancels the push if anything looks like a key. If a local `.env` exists, its real values
+  are matched verbatim too. Output only shows a redacted prefix. Run it any time with
+  `npm run secret-scan`; CI runs it as well.
+- **CHANGELOG reminder (non-blocking)**: runs `git-cliff` to list commits not yet written into
+  [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and prints a reminder.
+
+Install it once:
 
 ```bash
 npm run hooks:install        # copies scripts/git-hooks/* into .git/hooks/
 ```
 
-Silence it for a single push (e.g. a docs-only commit):
+Silence the CHANGELOG reminder for a single push (e.g. a docs-only commit; the secret scan still runs):
 
 ```bash
 OFFICE_ZOO_SKIP_CHANGELOG_NUDGE=1 git push
