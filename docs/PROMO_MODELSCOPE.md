@@ -1,5 +1,7 @@
 # OFFICE ZOO · 班味剧场 — 魔搭社区发文模板
 
+> 以下为旧版发布文案，文中的 MIT 许可对应当时的版本。介绍当前版本时请使用「源码公开，采用 [MIT + NO CLAUDE（MITNC-1.0）](../LICENSE) 许可」。
+
 > 这份文档是给 https://www.modelscope.cn/profile/haozi667788 用的"爆款风格"营销文案。
 > 包含 **中文版**(主推)+ **English 版**(供国际化 / 双语用户)+ 配套图片清单。
 > 直接复制到魔搭主页 / 创空间 / 模型卡 Description 都能用。

@@ -1,7 +1,7 @@
 # OFFICE ZOO — Brand Guide v1.0
 
 > 2026-05-23 · v6.7 品牌系统化首版
-> 所有素材 MIT 协议跟代码一致, fork / 二创随意, 请保留链接归属。
+> 本项目自有素材采用 [MITNC-1.0](../../LICENSE)，再分发时请保留许可和署名。第三方素材按其原许可使用。
 
 ---
 
@@ -164,7 +164,7 @@ font-family: "PingFang SC", "Hiragino Sans GB", "Source Han Sans CN",
 
 ---
 
-## 5. 衍生延展(rotate at will, MIT)
+## 5. 衍生延展（MITNC-1.0）
 
 任何人 fork 都可以基于这套 brand 做:
 - **本地化版** — 改 region prompt (Bay Area Burnout / 韩国 갑질 / 印度 H1B)

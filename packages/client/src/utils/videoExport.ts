@@ -562,7 +562,7 @@ function drawOutro(ctx: CanvasRenderingContext2D, p: number, dims: { w: number; 
   ctx.fillText('OFFICE ZOO', dims.w / 2, dims.h * 0.74);
   ctx.font = '40px -apple-system, "PingFang SC", sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.fillText('班味剧场 · MIT 开源', dims.w / 2, dims.h * 0.82);
+  ctx.fillText('班味剧场 · MITNC-1.0', dims.w / 2, dims.h * 0.82);
   ctx.font = 'bold 48px -apple-system, "PingFang SC", sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.fillText(AI_VIDEO_END_LABEL, dims.w / 2, dims.h * 0.9);

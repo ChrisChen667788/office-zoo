@@ -8,7 +8,7 @@
 ### Midnight at the office — AI rats clock in, so you can clock out.
 
 [![CI](https://github.com/ChrisChen667788/office-zoo/actions/workflows/ci.yml/badge.svg)](https://github.com/ChrisChen667788/office-zoo/actions/workflows/ci.yml)
-[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![MIT + NO CLAUDE (MITNC-1.0)](https://img.shields.io/badge/license-MITNC--1.0-blue.svg)](LICENSE)
 [![React 18 + Vite 6](https://img.shields.io/badge/stack-React%2018%20%2B%20Vite%206-61dafb.svg)](https://vitejs.dev/)
 [![Hono + Socket.IO](https://img.shields.io/badge/backend-Hono%20%2B%20Socket.IO-orange.svg)](https://hono.dev/)
 [![Minimax speech-2.8-hd](https://img.shields.io/badge/voice-Minimax%202.8--hd-ff5588.svg)](https://www.minimaxi.com/)
@@ -260,7 +260,7 @@ OFFICE ZOO stands on a stack of open-source AI + Web projects:
 
 ## License
 
-[MIT](LICENSE) — fork it, ship it, sell it. Just keep the LICENSE file.
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) allows eligible users to modify, distribute and sell the work under its terms. Section 2 excludes Anthropic and the other parties it defines. Independent users may choose their own tools for their own non-Anthropic purposes. See [license scope](LICENSE-SCOPE.md) for prior versions and third-party materials.
 
 ## Contributing
 

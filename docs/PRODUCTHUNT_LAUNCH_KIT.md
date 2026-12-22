@@ -1,5 +1,7 @@
 # OFFICE ZOO · ProductHunt Launch Kit
 
+> 以下为旧版发布文案，文中的 MIT 许可对应当时的版本。介绍当前版本时请使用「源码公开，采用 [MIT + NO CLAUDE（MITNC-1.0）](../LICENSE) 许可」。
+
 > 准备发布到 https://www.producthunt.com/posts/new
 >
 > v6.0.0 (2026-05-22) — Phase B 记忆层完整落地后第一次正式 launch。

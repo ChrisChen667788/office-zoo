@@ -26,6 +26,7 @@ ENV NODE_ENV=production \
     PORT=8080 \
     FURBALL_DATA_DIR=/data
 WORKDIR /app
+COPY LICENSE LICENSE-SCOPE.md ./
 COPY package.json package-lock.json tsconfig.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/server/package.json packages/server/
