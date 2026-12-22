@@ -1,7 +1,5 @@
 # OFFICE ZOO · Launch 提交包 (paste-ready)
 
-> 以下为旧版发布文案，文中的 MIT 许可对应当时的版本。介绍当前版本时请使用「源码公开，采用 [MIT + NO CLAUDE（MITNC-1.0）](../LICENSE) 许可」。
-
 > v6.4 launch ready (2026-05-23)。所有文字 / 截图 / 时间表都准备好,
 > 你 5 分钟内完成 ProductHunt + HN Show + 即刻三平台提交。
 >

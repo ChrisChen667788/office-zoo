@@ -9,7 +9,7 @@
 ### 0 点的写字楼,AI 鼠人替你拥抱变化,你回家躺平。
 
 [![CI](https://github.com/ChrisChen667788/office-zoo/actions/workflows/ci.yml/badge.svg)](https://github.com/ChrisChen667788/office-zoo/actions/workflows/ci.yml)
-[![MIT + NO CLAUDE (MITNC-1.0)](https://img.shields.io/badge/license-MITNC--1.0-blue.svg)](LICENSE)
+[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![React 18 + Vite 6](https://img.shields.io/badge/stack-React%2018%20%2B%20Vite%206-61dafb.svg)](https://vitejs.dev/)
 [![Hono + Socket.IO](https://img.shields.io/badge/backend-Hono%20%2B%20Socket.IO-orange.svg)](https://hono.dev/)
 [![Minimax speech-2.8-hd](https://img.shields.io/badge/voice-Minimax%202.8--hd-ff5588.svg)](https://www.minimaxi.com/)
@@ -33,7 +33,7 @@
 | **目标用户** | 想下班 / 想笑着上班 / 想看着别人替自己崩溃的当代打工人 |
 | **不是什么** | 不是工具 · 不是 SaaS · 不是 ROI · 是娱乐 |
 | **MVP 周期** | 40+ 轮迭代 (v6.0 → v6.42), 每轮 1-7 个 P, 171 个 vitest 全绿 |
-| **License** | [MITNC-1.0](LICENSE) · 可按许可条款定制和商用 |
+| **License** | MIT · fork 改装搞自家版本 (银行版 / 国企版 / 大厂版) |
 
 ## 🎯 凭什么花你 3 分钟
 
@@ -198,7 +198,7 @@
 - 🎙️ **23 个角色专属音色** — 青涩男 / 御姐 / 霸道总裁 / PUA 大师,听完一回合像追了一集职场短剧
 - 📚 **真法条教学** — 每关一条《劳动合同法》,通关解锁知识卡片(21/35/41/42/50 条)
 - ⚡ **多层降级** — 三层 LLM、四层 TTS、五层图像生成,断哪一层都不哑火
-- 🏗️ **源码公开** — 可以按 [MITNC-1.0](LICENSE) 条款改装成自己公司的版本
+- 🏗️ **代码全开源** — MIT 协议,fork 改装搞自家版本(996 IT 公司版 / 银行金融版 / 国企版)
 
 ## 📸 截图
 
@@ -459,7 +459,7 @@ OFFICE ZOO 站在一整套开源 AI 与 Web 生态的肩膀上,特此致谢:
 
 ## License
 
-[MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 允许符合条件的用户修改、分发和商用。第 2 条排除了 Anthropic 等指定主体。独立用户为自身目的使用时可以自行选择工具。旧版和第三方内容见[授权范围](LICENSE-SCOPE.md)。
+MIT — 拿去随便玩。fork 出商业版,请别忘了打工人。
 
 ---
 

@@ -10,7 +10,6 @@
 assets
 docs
 *.md
-!LICENSE-SCOPE.md
 packages/miniprogram
 packages/server/data
 packages/server/public/avatars

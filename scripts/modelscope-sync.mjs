@@ -9,7 +9,7 @@
  *    在 ModelScope 上渲染不出来。传完立刻用 docs/modelscope-intro.md 重刷模型卡并校验。
  * 3. **不带 --sync**:它会删掉「远端有、本地无」的文件,且 ModelScope 无法找回。
  *
- * 首次运行会先建库(MITNC-1.0 许可、公开);库已存在则跳过。
+ * 首次运行会先建库(MIT 许可、公开);库已存在则跳过。
  *
  * 令牌不写盘、不打印。推荐直接运行,脚本会在终端里提示粘贴(输入不回显,不进 shell 历史):
  *   npm run ms:sync
@@ -36,7 +36,7 @@ function sh(cmd, args, opts = {}) {
   }
 }
 
-/** modelscope CLI 自带的 Python(用它的 SDK 建库,指定 MITNC-1.0 许可;CLI 自动建库默认是 Apache 2.0)。 */
+/** modelscope CLI 自带的 Python(用它的 SDK 建库,指定 MIT 许可;CLI 自动建库默认是 Apache 2.0)。 */
 function modelscopePython() {
   const bin = sh('which', ['modelscope']).trim();
   const shebang = fs.readFileSync(bin, 'utf8').split('\n')[0];
@@ -55,7 +55,7 @@ function ensureRepo() {
     'if api.repo_exists(repo, repo_type="model", token=tok):',
     '    print("exists")',
     'else:',
-    '    api.create_repo(repo, token=tok, repo_type="model", visibility="public", license="LicenseRef-MITNC-1.0",',
+    '    api.create_repo(repo, token=tok, repo_type="model", visibility="public", license="MIT",',
     '                    chinese_name="OFFICE ZOO 班味剧场", exist_ok=True)',
     '    print("created")',
   ].join('\n');
@@ -114,7 +114,7 @@ async function main() {
   // 模型卡必须先是最新的(README 改了没重跑生成脚本就别传)
   sh('node', ['scripts/gen-modelscope-intro.mjs', '--check']);
 
-  console.log(`[ms-sync] 仓库 ${MS_REPO}:${ensureRepo() === 'created' ? '已新建(MITNC-1.0,公开)' : '已存在'}`);
+  console.log(`[ms-sync] 仓库 ${MS_REPO}:${ensureRepo() === 'created' ? '已新建(MIT,公开)' : '已存在'}`);
 
   if (!cardOnly) {
     const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'office-zoo-ms-'));

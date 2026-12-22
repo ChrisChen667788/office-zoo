@@ -1,7 +1,5 @@
 # ProductHunt Hunter Outreach — OFFICE ZOO v6.0.0
 
-> Historical launch copy. The MIT references below describe earlier versions. For current releases, use [MIT + NO CLAUDE (MITNC-1.0)](../LICENSE) and describe the project as source-available.
-
 > Companion doc to `PRODUCTHUNT_LAUNCH_KIT.md`. The launch kit covers
 > what to post; this doc covers WHO posts it for you.
 >
