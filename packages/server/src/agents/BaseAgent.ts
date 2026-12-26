@@ -4,6 +4,7 @@ import {
   sampleJargonJa, sampleJargonKo,
   type GameLocale,
 } from '@furball/shared';
+import { readVote } from '../utils/modelOutput';
 import { callLLMWithTimeout } from '../utils/llm';
 import { logger } from '../utils/logger';
 import { recallMemories } from '../services/memoryRecall';
@@ -1016,19 +1017,9 @@ export class BaseAgent {
       return this.fallbackVote(candidates);
     }
 
-    const vote = res.text;
-    // Validate the vote
-    if (vote === 'skip') return 'skip';
-    const valid = candidates.find((c) => c.id === vote);
-    if (valid) return valid.id;
-
-    // Try to extract a player ID from the response
-    const match = vote.match(/player_\d+/);
-    if (match) {
-      const found = candidates.find((c) => c.id === match[0]);
-      if (found) return found.id;
-    }
-
+    const vote = readVote(res.text, this.playerId, candidates);
+    if (vote !== null) return vote;
+    agentLog.warn({ kind: 'vote', playerId: this.playerId }, 'invalid model vote — using fallback');
     return this.fallbackVote(candidates);
   }
 

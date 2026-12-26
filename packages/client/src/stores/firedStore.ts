@@ -6,6 +6,7 @@ export interface FiredMessage {
   role: 'user' | 'hr' | 'lawyer' | 'system';
   content: string;
   timestamp: number;
+  scoreUnavailable?: boolean;
   scores?: FiredScores;
   keyMoment?: string;
   /** On system error messages: which action to retry (e.g., 'send:msg-id', 'init'). */

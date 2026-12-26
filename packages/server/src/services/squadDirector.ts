@@ -11,6 +11,7 @@
  * the room.
  */
 
+import { readPlay } from '../utils/modelOutput';
 import { callLLMWithTimeout } from '../utils/llm';
 import {
   SQUAD_DIRECTOR_SYSTEM_PROMPT,
@@ -129,47 +130,14 @@ export async function directSquadStory(opts: {
   });
 
   if (res.ok) {
-    const parsed = parseDirectorJson(res.text);
+    const parsed = readPlay(res.text, opts.members.map(m => m.userId));
     if (parsed) return { ...parsed, chemistryHints, chemistryTags };
+    console.warn('[squad] invalid model script — using template');
   }
   // Fallback — templated story so the squad isn't blocked on LLM down.
   // Chemistry hints + tags still flow through so the client can render
   // the "为什么这局特别" chips even when the AI script is the template.
   return { ...fallbackStory(opts.members), chemistryHints, chemistryTags };
-}
-
-/** Strict JSON parser tolerating markdown fences + trailing prose. */
-function parseDirectorJson(raw: string): DirectorResult | null {
-  try {
-    let s = raw.trim();
-    s = s.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
-    const start = s.indexOf('{');
-    const end = s.lastIndexOf('}');
-    if (start < 0 || end < 0) return null;
-    const obj = JSON.parse(s.slice(start, end + 1)) as Partial<DirectorResult>;
-    if (!obj.acts || !Array.isArray(obj.acts) || obj.acts.length < 3) return null;
-    if (!obj.recap || typeof obj.recap !== 'object') return null;
-    // Light validation: every act needs index + title + beats array.
-    for (const a of obj.acts) {
-      if (typeof a.index !== 'number' || typeof a.title !== 'string') return null;
-      if (!Array.isArray(a.beats) || a.beats.length === 0) return null;
-      for (const b of a.beats) {
-        if (typeof b.speakerUserId !== 'string') return null;
-        if (typeof b.speakerLabel !== 'string') return null;
-        if (typeof b.line !== 'string') return null;
-      }
-    }
-    // chemistryHints + chemistryTags get stamped by the caller
-    // (directSquadStory) — the LLM JSON itself never carries them,
-    // so coalesce to [].
-    return {
-      ...obj,
-      chemistryHints: obj.chemistryHints ?? [],
-      chemistryTags:  obj.chemistryTags  ?? [],
-    } as DirectorResult;
-  } catch {
-    return null;
-  }
 }
 
 /** Template-driven fallback. Picks each member's archetype catchphrase

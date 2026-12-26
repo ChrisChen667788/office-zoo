@@ -319,11 +319,12 @@ export default function FiredChat() {
             role: 'hr',
             content: data.hrMessage,
             timestamp: Date.now(),
-            scores: data.scores,
+            scoreUnavailable: data.scoreSource === 'default',
+            scores: data.scoreSource === 'default' ? undefined : data.scores,
             keyMoment: data.keyMoment,
           };
           addMessage(hrMsg);
-          if (data.scores) updateScores(data.scores);
+          if (data.scores && data.scoreSource !== 'default') updateScores(data.scores);
           if (data.keyMoment) flashKeyMoment(data.keyMoment);
         }
 
@@ -1257,6 +1258,9 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
         )}
 
         {/* Key moment badge */}
+        {message.scoreUnavailable && (
+          <p role="status" className="mt-2 text-xs text-amber-200">这轮评分不可用，保留上次得分。</p>
+        )}
         {message.keyMoment && (
           <motion.div
             className="mt-2 px-2 py-1 rounded-lg text-[10px] inline-block"

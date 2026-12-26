@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { readScore } from '../utils/modelOutput';
 import { z } from 'zod';
 import {
   SCENARIOS as FIRED_SCENARIOS,
@@ -477,39 +478,23 @@ HR最新回复: ${hrResponse}
     let isOver = false;
     let outcome: Outcome | null = null;
 
-    try {
-      if (!scoringRaw) throw new Error('skip-scoring');
-      // Strip markdown code fences if present
-      const cleaned = scoringRaw.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
-      const parsed = JSON.parse(cleaned);
-
-      if (parsed.scores) {
-        scores = {
-          legalKnowledge: clampScore(parsed.scores.legalKnowledge),
-          negotiationSkill: clampScore(parsed.scores.negotiationSkill),
-          emotionalControl: clampScore(parsed.scores.emotionalControl),
-          evidenceAwareness: clampScore(parsed.scores.evidenceAwareness),
-        };
+    const parsed = scoringRaw ? readScore(scoringRaw) : null;
+    if (parsed) {
+      for (const key of Object.keys(scores) as Array<keyof TurnScores>) {
+        scores[key] = clampScore(parsed.scores[key]);
       }
       lawyerTip = parsed.lawyerTip ?? null;
       keyMoment = parsed.keyMoment ?? null;
-      isOver = !!parsed.isOver;
-      if (isOver && parsed.outcome) {
-        const rawMonths = Number(parsed.outcome.compensationMonths) || 0;
+      isOver = parsed.isOver;
+      if (parsed.outcome) {
         outcome = {
-          compensationMonths: Math.min(rawMonths, scenario.maxCompensation),
-          maxPossible: Number(parsed.outcome.maxPossible) || 0,
-          summary: String(parsed.outcome.summary || '谈判结束'),
+          ...parsed.outcome,
+          compensationMonths: Math.min(parsed.outcome.compensationMonths, scenario.maxCompensation),
         };
       }
-    } catch (parseErr) {
-      if ((parseErr as Error).message !== 'skip-scoring') {
-        routeLog.error(
-          { route: 'chat', err: parseErr },
-          'failed to parse scoring JSON',
-        );
-      }
-      // Continue with defaults -- the HR response is still valid
+    } else if (scoringRaw) {
+      // Do not log the model's reply or JSON.parse errors containing quotes.
+      routeLog.warn({ route: 'chat' }, 'invalid model score — keeping defaults');
     }
 
     // Force game over after MAX_ROUNDS user exchanges
@@ -538,6 +523,7 @@ HR最新回复: ${hrResponse}
     const response = {
       hrMessage: hrResponse.trim(),
       scores,
+      scoreSource: isInit ? "opening" : parsed ? "model" : "default",
       lawyerTip,
       keyMoment,
       isOver,
