@@ -23,6 +23,12 @@
 
 </div>
 
+## 午夜剧场 · v6.169.6
+
+从经典局开始，听同事发言，投出你的一票。没有模型密钥也能在本机用预设台词试玩。想听单口，可以先按话题或声线挑一段。 [更新和升级说明](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/CHANGELOG.md)
+
+![五种玩法与本机模型状态](https://modelscope.cn/models/haozi667788/office-zoo/resolve/master/assets/screenshots/14-midnight.jpg)
+
 ---
 
 ## 💡 这是什么

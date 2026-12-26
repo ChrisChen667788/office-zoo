@@ -20,6 +20,12 @@
 
 </div>
 
+## Midnight office · v6.169.6
+
+Try a local classic match with preset dialogue before connecting a model. Search stand-up clips by topic or voice. Preview a conversation before adding it to a shared collage. [Release notes](docs/CHANGELOG.md)
+
+![Midnight lobby](assets/screenshots/14-midnight.jpg)
+
 ---
 
 > "Can't grind harder, can't lie flat — let the AIs grind for you."
