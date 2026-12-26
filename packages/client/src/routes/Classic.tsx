@@ -454,6 +454,7 @@ export default function Classic() {
       // leave discussion (server only emits during discussion anyway, but
       // clearing here lets the UI hide the bar between rounds).
       if (data.phase !== 'discussion') clearDiscussionProgress();
+      else setLastElim(previous => previous?.type === 'kill' ? null : previous);
       // v6.24 P2 — clear last round's ghost-vote tally when a new voting
       // round starts so the incremental ghost_vote_cast events land in
       // a fresh map. (vote_result already overrides on conclusion, but
@@ -1754,7 +1755,11 @@ export default function Classic() {
       <RelationNetworkButton pulse={grudgePulse} onOpened={() => setGrudgePulse(false)} />
 
       {/* Dramatic elimination moment — fullscreen 3s overlay */}
-      <EliminationReveal latest={lastElim} activeNames={players.map((p) => p.name)} />
+      {/* A late free-roam dismissal must yield to the speaker immediately.
+          Unmounting also cancels the delayed new-hire overlay. */}
+      {phase !== 'discussion' && (
+        <EliminationReveal latest={lastElim} activeNames={players.map((p) => p.name)} />
+      )}
 
       {/* v0.5.1-A: kill flash hits ~250ms before EliminationReveal — strictly
           a `kill` event triggers the red overlay; vote ejections route to
