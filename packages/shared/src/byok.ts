@@ -170,7 +170,7 @@ export interface ModelFacts {
 export const MODEL_FACTS: Readonly<Partial<Record<ByokProviderId, Readonly<Record<string, ModelFacts>>>>> = {
   // 2026-11-25 逐条回官方页面核过;页面写 1M / 256K 就按 1000000 / 256000 记
   deepseek: {
-    // 定价页:Supports both non-thinking and thinking (default) modes;关闭思考要传 reasoning_effort: none
+    // 定价页:Supports both non-thinking and thinking (default) modes;Chat Completions 用 thinking.type=disabled，Responses 才用 reasoning.effort
     'deepseek-flash': { contextTokens: 1_000_000, thinking: 'on', source: 'https://api-docs.deepseek.com/quick_start/pricing https://api-docs.deepseek.com/guides/thinking_mode/' },
     'deepseek-v4-pro': { contextTokens: 1_000_000, thinking: 'on', source: 'https://api-docs.deepseek.com/quick_start/pricing' },
   },
@@ -315,4 +315,45 @@ export function normalizeBaseURL(raw: string): string {
 export function resolveBaseURL(cfg: ByokConfig): string {
   if (cfg.provider === 'custom') return cfg.baseURL ?? '';
   return findProvider(cfg.provider)?.baseURL ?? '';
+}
+
+/**
+ * v6.169.6 — 按接口地址的域名认出是哪家模型商。用于本机 .env(OPENAI_BASE_URL)和「其他 OpenAI 兼容接口」:
+ * 地址填的就是某家官方接口时,照样能用这家的已知模型表和关闭思考的参数。认不出(聚合平台、自建网关)返回 undefined。
+ */
+const PROVIDER_HOSTS: ReadonlyArray<readonly [string, ByokProviderId]> = [
+  ...BYOK_PROVIDERS.filter((p) => p.baseURL).map((p) => [new URL(p.baseURL).hostname, p.id] as const),
+];
+export function providerFromBaseURL(baseURL: string): ByokProviderId | undefined {
+  let host: string;
+  try { host = new URL(baseURL.trim()).hostname.toLowerCase(); } catch { return undefined; }
+  return PROVIDER_HOSTS.find(([h]) => h === host)?.[1];
+}
+
+/**
+ * v6.169.6 — 关闭默认思考:请求体里加的顶层字段和值。每条附官方出处(source),只写核实过的。
+ *   models:只对匹配的模型 id 加;不写 = 这家所有模型都加。
+ * 加了被拒(400 且错误里点名这个字段)时,服务端会去掉重发并记住,见 server/utils/thinkingOff.ts。
+ */
+export interface ThinkingOffRule {
+  field: string;
+  value: unknown;
+  models?: RegExp;
+  source: string;
+}
+export const THINKING_OFF: Readonly<Partial<Record<ByokProviderId, ThinkingOffRule>>> = {
+  deepseek: {
+    field: 'thinking', value: { type: 'disabled' },
+    models: /^deepseek-(?:flash|v4-pro)$/,
+    source: 'https://api-docs.deepseek.com/guides/thinking_mode/',
+  },
+};
+
+/** 这个模型商 + 模型在请求里该加什么来关闭思考;不需要或不知道就返回 undefined。 */
+export function thinkingOffRule(provider: string, model: string): ThinkingOffRule | undefined {
+  if (!Object.hasOwn(THINKING_OFF, provider)) return undefined;
+  const rule = THINKING_OFF[provider as ByokProviderId];
+  if (!rule) return undefined;
+  if (rule.models && !rule.models.test(model)) return undefined;
+  return rule;
 }

@@ -1,3 +1,4 @@
+import {ruleRejected} from './thinkingOff';
 /**
  * capabilityProbe — v6.169.5 — 对配置的模型跑一套能力检测,返回 CapabilityReport。
  *
@@ -26,6 +27,8 @@ import {
   judgeContext,
   overallOf,
   findModelFacts,
+  thinkingOffRule,
+  type ByokProviderId,
   type CapabilityItem,
   type CapabilityReport,
 } from '@furball/shared';
@@ -41,6 +44,11 @@ export interface ProbeOpts {
   source: 'byok' | 'server';
   /** 模型商 id(用于 CapabilityReport)。 */
   provider: string;
+  /**
+   * v6.169.6 — 实际连的是哪家(按预设或接口域名认出,认不出为 undefined)。查已知模型表、判断游戏请求里
+   * 有没有替它关掉思考,都用这个;必须和 aiClient 出站时认模型商的方式一致(byokEndpointProvider / providerFromBaseURL)。
+   */
+  endpointProvider: ByokProviderId | undefined;
   /** 模型 id。 */
   model: string;
   /** 返回文本模型实例的工厂函数。 */
@@ -157,9 +165,17 @@ function connectedButEmpty(r: CallResult): boolean {
 function reasoningVerdict(
   facts: ReturnType<typeof findModelFacts>,
   calls: Parameters<typeof judgeReasoning>[0],
+  disabling: boolean,
 ): Pick<CapabilityItem, 'status' | 'reason'> {
+  const observed = judgeReasoning(calls);
+  if (disabling) {
+    // v6.169.6 — 检测请求和游戏请求一样带了关闭思考的参数:以实际返回为准。
+    if (observed.status === 'warn') return { status: 'warn', reason: 'thinking_not_disabled' };
+    if (observed.status === 'pass' && facts?.thinking === 'on') return { status: 'pass', reason: 'thinking_disabled' };
+    return observed;
+  }
   if (facts?.thinking === 'on') return { status: 'warn', reason: 'reasoning_model' };
-  return judgeReasoning(calls);
+  return observed;
 }
 
 /**
@@ -183,7 +199,9 @@ export async function runCapabilityProbe(opts: ProbeOpts): Promise<ProbeResult> 
   // 步骤 1: 拉取模型列表与上下文窗口
   const { ids: modelIds, contextTokens: listedContext } = await fetchModelsAndContext(baseURL, opts.apiKey, model);
   // 模型商的 /models 多数不给窗口大小(OpenRouter 等少数给):没有就查内置的已知模型表,还没有就是「未知」。
-  const facts = findModelFacts(provider, model);
+  const facts = opts.endpointProvider ? findModelFacts(opts.endpointProvider, model) : undefined;
+  // 游戏请求(和这次检测的请求)会不会替这个模型关掉思考 —— 与 thinkingOffFetch 用同一张表
+  const disabling = !!(opts.endpointProvider && thinkingOffRule(opts.endpointProvider, model));
   const contextTokens = listedContext ?? facts?.contextTokens;
 
   // --- C1 connect ---
@@ -212,7 +230,7 @@ export async function runCapabilityProbe(opts: ProbeOpts): Promise<ProbeResult> 
       { id: 'concurrency', level: CAPABILITY_LEVELS.concurrency, status: 'skipped' },
     ];
     // C6 reasoning: 由 C1 结果判断
-    const c6 = reasoningVerdict(facts, [{ ok: false, text: '', finishReason: c1.finishReason, reasoningChars: c1.reasoningChars }]);
+    const c6 = reasoningVerdict(facts, [{ ok: false, text: '', finishReason: c1.finishReason, reasoningChars: c1.reasoningChars }], disabling);
     const c6Item: CapabilityItem = { id: 'reasoning', level: CAPABILITY_LEVELS.reasoning, ...c6 };
     // C7 context: 仍按元数据判断
     const c7 = judgeContext(contextTokens);
@@ -283,7 +301,7 @@ export async function runCapabilityProbe(opts: ProbeOpts): Promise<ProbeResult> 
   const c6 = reasoningVerdict(facts, [
     { ok: c1.ok, text: c1.text, finishReason: c1.finishReason, reasoningChars: c1.reasoningChars },
     { ok: c2Raw.ok, text: c2Raw.text, finishReason: c2Raw.finishReason, reasoningChars: c2Raw.reasoningChars },
-  ]);
+  ], disabling && !ruleRejected(opts.endpointProvider ?? "", baseURL, model));
   const c6Item: CapabilityItem = { id: 'reasoning', level: CAPABILITY_LEVELS.reasoning, ...c6 };
 
   // --- C7 context ---

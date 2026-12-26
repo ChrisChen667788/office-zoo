@@ -14,8 +14,8 @@
  *   安全:绝不回显任何 key。
  */
 import { Hono } from 'hono';
-import { findProvider, resolveBaseURL } from '@furball/shared';
-import { chatModel, currentAi, currentByok, keyMode, envChatEndpoint, envDefaultModelId } from '../utils/aiClient';
+import { findProvider, providerFromBaseURL, resolveBaseURL } from '@furball/shared';
+import { byokEndpointProvider, chatModel, currentAi, currentByok, keyMode, envChatEndpoint, envDefaultModelId } from '../utils/aiClient';
 import { createRateLimiter } from '../utils/rateLimit';
 import { clientIp } from '../utils/clientIp';
 import { runCapabilityProbe } from '../utils/capabilityProbe';
@@ -58,6 +58,7 @@ llmRoutes.post('/check', async (c) => {
     const { report, models } = await runCapabilityProbe({
       source: 'byok',
       provider: byok.provider,
+      endpointProvider: byokEndpointProvider(byok),
       model: byok.model,
       modelFor: (tier) => chatModel(tier, byok.model),
       baseURL: resolveBaseURL(byok),
@@ -97,6 +98,7 @@ llmRoutes.post('/check', async (c) => {
       const { report, models } = await runCapabilityProbe({
         source: 'server',
         provider: 'openai', // .env 模式固定显示 openai(实际 base URL 由 envChatEndpoint 决定)
+        endpointProvider: providerFromBaseURL(baseURL), // 和 aiClient 出站时认模型商的方式一致
         model: serverModelId,
         modelFor: (tier) => chatModel(tier, serverModelId),
         baseURL,

@@ -163,6 +163,7 @@ function dummyModel(): LanguageModelV1 {
 const BASE_OPTS = {
   source: 'byok' as const,
   provider: 'deepseek',
+  endpointProvider: 'deepseek' as const,
   model: 'test-model',
   modelFor: (_tier: 'main' | 'fast') => dummyModel(),
   baseURL: 'https://api.example.com/v1',
@@ -286,10 +287,16 @@ describe('runCapabilityProbe', () => {
     expect(report.items.find((i) => i.id === 'concurrency')).toMatchObject({ status: 'pass', value: 5 });
   });
 
-  it('/models 不给窗口大小时查内置的已知模型表;表里写明默认思考的模型 C6 也提示', async () => {
+  it('/models 不给窗口大小时查内置的已知模型表;C6 区分有规则与实际返回', async () => {
     const { report } = await runCapabilityProbe({ ...BASE_OPTS, provider: 'deepseek', model: 'deepseek-flash' });
     expect(report.items.find((i) => i.id === 'context')).toMatchObject({ status: 'pass', value: 1_000_000 });
-    expect(report.items.find((i) => i.id === 'reasoning')).toMatchObject({ status: 'warn', reason: 'reasoning_model' });
+    expect(report.items.find((i) => i.id === 'reasoning')).toMatchObject({status:'pass',reason:'thinking_disabled'});
+    mode = 'reasoning';
+    const stillThinking = await runCapabilityProbe({...BASE_OPTS,model:'deepseek-flash'});
+    expect(stillThinking.report.items.find(i=>i.id==='reasoning')).toMatchObject({status:'warn',reason:'thinking_not_disabled'});
+    mode = 'normal';
+    const noRule = await runCapabilityProbe({...BASE_OPTS,provider:'moonshot',endpointProvider:'moonshot',model:'kimi-k2.6'});
+    expect(noRule.report.items.find(i=>i.id==='reasoning')).toMatchObject({status:'warn',reason:'reasoning_model'});
   });
 
   it('/models 给了窗口大小就以它为准,不查表;表里没有的模型照旧是「未知」', async () => {

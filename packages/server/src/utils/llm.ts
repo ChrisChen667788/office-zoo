@@ -27,6 +27,7 @@ import { logger } from './logger';
 import { recordLlmCall } from './llmStats';
 import { safeErrorText } from './redact';
 import { NeedKeyError, clampTemperature, envFallbackAllowed, reportAiFailure, type AiFailReason } from './aiClient';
+import { stripThinkTags } from './thinkingOff';
 
 /** 上游 HTTP 状态 → 失败原因(只细分访客能自己处理的几类)。 */
 export function classifyLlmError(err: unknown): LLMCallResult['reason'] {
@@ -172,8 +173,10 @@ export async function callLLMWithTimeout(
     clearTimeout(timer);
 
     // v6.169.5 — 提取能力检测所需的元数据字段。
-    const { text, finishReason, usage } = result;
-    const reasoningChars = reasoningCharsOf(result);
+    const { finishReason, usage } = result;
+    // v6.169.6 — 把正文里的 <think>…</think> 思考段去掉(MiniMax-M2 等),去掉的字数算进思考字数。
+    const { text, thinkChars } = stripThinkTags(result.text ?? '');
+    const reasoningChars = reasoningCharsOf(result) + thinkChars;
     // 模型商不回 usage 时 SDK 给 NaN:当作「不知道」,速度估算改按字数
     const completionTokens = Number.isFinite(usage?.completionTokens) && usage.completionTokens >= 0 ? usage.completionTokens : undefined;
 
@@ -320,7 +323,8 @@ async function tryMinimaxFallback(
       if ([1008, 2061].includes(code)) minimaxLlmDead = true;
       return null;
     }
-    const text = data.choices?.[0]?.message?.content?.trim() ?? '';
+    // v6.169.6 — MiniMax-M2 可能把思考写在正文的 <think> 段里,去掉再用
+    const text = stripThinkTags(data.choices?.[0]?.message?.content ?? '').text.trim();
     if (!text) return null;
     return { ok: true, text };
   } catch (err) {

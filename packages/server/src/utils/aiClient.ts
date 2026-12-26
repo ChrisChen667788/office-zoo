@@ -23,11 +23,14 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModelV1 } from '@ai-sdk/provider';
 import {
   findProvider,
+  providerFromBaseURL,
   resolveBaseURL,
   type ByokConfig,
+  type ByokProviderId,
 } from '@furball/shared';
 import { isHosted } from './deployProfile';
 import { setSecretSource } from './redact';
+import { thinkingOffFetch } from './thinkingOff';
 
 export type KeyMode = 'server' | 'byok';
 export type ModelTier = 'fast' | 'main' | 'premium';
@@ -140,7 +143,10 @@ export function serverChatAvailable(): boolean {
 }
 
 function envChatProvider() {
-  return createOpenAI(envChatEndpoint());
+  const endpoint = envChatEndpoint();
+  // v6.169.6 — 按 OPENAI_BASE_URL 的域名认出是哪家,加上这家关闭思考的参数;认不出(聚合平台等)就原样发。
+  // 现查全局 fetch(不在模块加载时捕获),测试里替换 fetch 也能生效。
+  return createOpenAI({ ...endpoint, fetch: thinkingOffFetch(providerFromBaseURL(endpoint.baseURL), (i, init) => fetch(i, init)) });
 }
 
 /**
@@ -149,11 +155,17 @@ function envChatProvider() {
  */
 export const noRedirectFetch: typeof fetch = (input, init) => fetch(input, { ...init, redirect: 'error' });
 
+/** 访客配置实际连的是哪家:预设直接用;自定义地址按域名认,认不出返回 undefined。 */
+export function byokEndpointProvider(cfg: ByokConfig): ByokProviderId | undefined {
+  return cfg.provider === 'custom' ? providerFromBaseURL(cfg.baseURL ?? '') : cfg.provider;
+}
+
 function byokChatProvider(cfg: ByokConfig) {
   return createOpenAI({
     apiKey: cfg.apiKey,
     baseURL: resolveBaseURL(cfg),
-    fetch: noRedirectFetch,
+    // v6.169.6 — 外面再包一层「关闭默认思考」;自定义地址按域名认模型商(填的是 api.deepseek.com 也照样关)
+    fetch: thinkingOffFetch(byokEndpointProvider(cfg), noRedirectFetch),
     // 第三方 OpenAI 兼容接口:不发 OpenAI 专有参数(stream_options 等)
     compatibility: cfg.provider === 'openai' ? 'strict' : 'compatible',
     name: `byok.${cfg.provider}`,
