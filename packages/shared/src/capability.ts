@@ -271,4 +271,3 @@ export function overallOf(items: CapabilityItem[]): CapabilityOverall {
   if (items.some((i) => i.level === 'recommended' && (i.status === 'warn' || i.status === 'fail'))) return 'warn';
   return 'pass';
 }
-

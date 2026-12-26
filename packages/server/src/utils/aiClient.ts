@@ -355,4 +355,3 @@ export function __clearBaseUrlCacheForTest(): void {
 export function __baseUrlCacheSizeForTest(): number {
   return verdictCache.size;
 }
-
