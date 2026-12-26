@@ -23,6 +23,8 @@ Open [localhost:5173](http://localhost:5173). Wait for the connection, choose **
 
 ![Classic game in progress](assets/screenshots/16-classic.jpg)
 
+[Try the first-line preview](docs/STREAMING.md) in v6.170.0-alpha.1. Local experiment, off by default. The guide is in Chinese.
+
 ## When you want improvisation
 
 Configure your model in the lobby and check it before starting. Hosted deployments require visitor credentials. A trusted server relays requests to your chosen provider. Tests, generation and speech can incur provider charges. Keep private information out of prompts. Text is available when audio fails. This repository contains the app, with no bundled model weights or service credits.

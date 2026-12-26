@@ -51,6 +51,19 @@ describe('opening preview', () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(publish).not.toHaveBeenCalled();
   });
+  it('times out a stalled provider without a second request', async () => {
+    const send = vi.spyOn(globalThis,'fetch').mockImplementation(async (_,init) => {
+      const signal = init!.signal!;
+      signal.throwIfAborted();
+      return new Promise<Response>((_,reject) => {
+        signal.addEventListener('abort',()=>reject(signal.reason), {once:true});
+      });
+    });
+    const publish=vi.fn();
+    await expect(streamOpening(options,{publish,signal:new AbortController().signal},60)).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+  });
   it('stops on cancellation, including before sending', async () => {
     const send = vi.spyOn(globalThis,'fetch').mockImplementation(async()=>sse(['[[SAY]]a','b']));
     const ctl=new AbortController();

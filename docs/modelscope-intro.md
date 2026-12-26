@@ -42,6 +42,8 @@ npm run dev
 - **连接问题**　大厅一直等待时先看终端中前后端是否均已启动。Docker、局域网监听和反代见[部署说明](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/DEPLOY.md)。公开部署前请核对[安全边界](https://github.com/ChrisChen667788/office-zoo/blob/main/SECURITY.md)。
 - **版本范围**　v6.169.6 已有话题筛选、开局检测、投稿预览和手机对局布局。定时长数字人专场和独立私密故事仍在验证，未随本版开放。
 
+[试用 v6.170.0-alpha.1 的首句预览](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/STREAMING.md) · 本地实验，默认关闭。
+
 ## 给开发者
 
 React + Vite 的网页端在 [client](https://github.com/ChrisChen667788/office-zoo/tree/main/packages/client/)，Hono + Socket.IO 的对局与模型服务在 [server](https://github.com/ChrisChen667788/office-zoo/tree/main/packages/server/)，协议与规则见 [shared](https://github.com/ChrisChen667788/office-zoo/tree/main/packages/shared/)。[小程序](https://github.com/ChrisChen667788/office-zoo/tree/main/packages/miniprogram/) 是独立入口，功能覆盖与网页端有差别。
