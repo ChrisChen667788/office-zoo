@@ -1,4 +1,4 @@
-import type { SpeechDelta } from '@furball/shared';
+import type { SpeechDelta, SpeechRetraction } from '@furball/shared';
 import { Server as SocketServer, Socket } from 'socket.io';
 import { z } from 'zod';
 import { GameEngine } from '../engine/GameEngine';
@@ -751,6 +751,10 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
   // Preview cannot enter replay, scoring, speech counters or TTS.
   engine.on('speech_delta', (data: SpeechDelta) => {
     if (gameId === data.gameId) io.to(gameId).volatile.emit('speech:delta', data);
+  });
+  // Unlike replaceable deltas, withdrawal must survive a busy transport.
+  engine.on('speech_retract', (data: SpeechRetraction) => {
+    if (gameId === data.gameId) io.to(gameId).emit('speech:retract', data);
   });
 
   // Speech queue for sequential playback

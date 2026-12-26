@@ -126,7 +126,10 @@ export interface SpeechDelta {
   text: string;
 }
 
+export type SpeechRetraction = Omit<SpeechDelta, 'text'>;
+
 export interface ServerToClientEvents {
+  'speech:retract': (data: SpeechRetraction) => void;
   'game:state': (state: SerializedGameState) => void;
   'game:phase_change': (data: { phase: GamePhase; round: number }) => void;
   'speech:delta': (data: SpeechDelta) => void;

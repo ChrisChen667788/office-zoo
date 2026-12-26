@@ -6,6 +6,7 @@ import { clampTemperature } from './aiClient';
 export type SpeechPreview = {
   signal: AbortSignal;
   publish: (text: string) => void;
+  retract?: () => void;
 };
 
 // Only show speech following an explicit marker. Unmarked replies still
@@ -13,18 +14,32 @@ export type SpeechPreview = {
 const marker = '[[SAY]]';
 export function publicPrefix(raw: string, final = false): string {
   const clean = stripThinkTags(raw).text.trimStart();
-  if (!clean.startsWith(marker)) return final ? clean.trim() : '';
-  const body = clean.slice(marker.length).trim();
-  // Buffer partial opening/closing tags across arbitrary SSE boundaries.
-  const visible = body.replace(/<[^>]*$/, '').trimEnd();
-  return visible.length && /[\uD800-\uDBFF]$/.test(visible) ? visible.slice(0,-1) : visible;
+  const marked = clean.startsWith(marker);
+  if (!marked && (!final || marker.startsWith(clean.trim()))) return '';
+  const body = (marked ? clean.slice(marker.length) : clean).trim();
+  // Do not cut off normal comparisons such as "x < 5" or a complete
+  // sentence after one. Only withhold a prefix of a reasoning tag.
+  const visible = body.replace(/<\/?(?:t|th|thi|thin|think\s*)?$/i, '').trimEnd();
+  return visible.replace(/[\uD800-\uDBFF]$/, '');
 }
 
 export async function streamOpening(
   options: {model: LanguageModelV2; system: string; prompt: string; maxOutputTokens: number; temperature: number},
   preview: SpeechPreview, timeoutMs: number,
 ) {
-  const signal = AbortSignal.any([preview.signal, AbortSignal.timeout(timeoutMs)]);
+  const lifetime = new AbortController();
+  const signal = AbortSignal.any([preview.signal, AbortSignal.timeout(timeoutMs), lifetime.signal]);
+  try {
+    return await readOpening(options, preview, signal);
+  } catch (error) {
+    lifetime.abort();
+    throw error;
+  }
+}
+
+async function readOpening(
+  options: Parameters<typeof streamOpening>[0], preview: SpeechPreview, signal: AbortSignal,
+) {
   signal.throwIfAborted();
   const result = streamText({
     ...options,
@@ -40,7 +55,7 @@ export async function streamOpening(
     signal.throwIfAborted();
     if (part.type === 'error') throw part.error;
     if (part.type === 'finish') {
-      finish = part.finishReason === 'stop' || part.finishReason === 'length';
+      finish = part.finishReason === 'stop';
     }
     if (part.type !== 'text-delta') continue;
     raw += part.text;

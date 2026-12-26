@@ -4,7 +4,7 @@
  * Subscribes to gameStore.phase. When the phase changes, renders a
  * ~620 ms overlay:
  *   1. Golden horizontal wipe streak (gradient bar) sweeping L → R
- *   2. Centered EVENT pill with the new phase's Chinese name + emoji
+ *   2. Centered phase name and icon, shared with the game header
  *   3. Brief golden ring shadow pulse around the pill
  *
  * Fires sfx.playPhaseTransition() at start. pointer-events: none so the
@@ -22,65 +22,59 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { usePhase } from '../../stores/gameStore';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { GAME_PHASES } from '../../constants/gamePhases';
+import { Icon } from '../../constants/icons';
+import { useGameStore, usePhase } from '../../stores/gameStore';
 import { sfx } from '../../utils/sfx';
 
-// Phase id → human label + emoji. Subset of constants/gamePhases.ts GAME_PHASES
-// (v6.106 起的单一事实源);kept local so this component can be dropped into any
-// route without import-tangling. Add new phases here as the engine grows.
-const PHASE_DISPLAY: Record<string, { label: string; sub: string; emoji: string; tint: string }> = {
-  lobby:        { label: '待入职',     sub: 'WAITING ROOM',   emoji: '⏳', tint: '#FFD700' },
-  role_reveal:  { label: '岗位分配',   sub: 'ROLE REVEAL',    emoji: '📋', tint: '#FFA947' },
-  free_roam:    { label: '日常搬砖',   sub: 'DAY SHIFT',      emoji: '💼', tint: '#4ECDC4' },
-  discussion:   { label: '茶水间会议', sub: 'WATER COOLER',   emoji: '💬', tint: '#B086FF' },
-  voting:       { label: '投票表决',   sub: 'VOTE NOW',       emoji: '🗳️', tint: '#FF4FA3' },
-  game_over:    { label: '本季终局',   sub: 'SEASON OVER',    emoji: '🏁', tint: '#FFD700' },
+// Meeting and vote_result have their own cinematics.
+const PHASE_DISPLAY: Record<string, { sub: string; tint: string }> = {
+  lobby:        { sub: 'WAITING ROOM', tint: '#FFD700' },
+  role_reveal:  { sub: 'ROLE REVEAL',  tint: '#FFA947' },
+  free_roam:    { sub: 'DAY SHIFT',    tint: '#4ECDC4' },
+  discussion:   { sub: 'DISCUSSION',   tint: '#B086FF' },
+  voting:       { sub: 'VOTE NOW',     tint: '#FF4FA3' },
+  game_over:    { sub: 'SEASON OVER',  tint: '#FFD700' },
 };
-
-// Phases handled by dedicated cinematics elsewhere — never show our
-// overlay for these or we double-stack.
-const SKIP_PHASES = new Set(['meeting', 'vote_result']);
 
 export default function PhaseTransitionOverlay() {
   const phase = usePhase();
-  const lastPhaseRef = useRef<string>(phase);
+  const reduced = useReducedMotion();
+  const speechActive = useGameStore(s => s.phase === 'discussion' &&
+    (!!s.preview || !!s.currentSpeaker || s.closedPreviewRound >= s.round));
+  const lastPhaseRef = useRef(phase);
   const [showPhase, setShowPhase] = useState<string | null>(null);
+  const suppressed = reduced || speechActive || !PHASE_DISPLAY[phase];
 
   useEffect(() => {
-    // Skip the initial mount — first paint is not a transition.
-    if (lastPhaseRef.current === phase) return;
-    const prev = lastPhaseRef.current;
+    const changed = lastPhaseRef.current !== phase;
     lastPhaseRef.current = phase;
-
-    // Don't render for phases that have their own cinematic.
-    if (SKIP_PHASES.has(phase)) return;
-    // Don't render leaving lobby for the first time either — the route
-    // mount already creates enough motion.
-    if (prev === 'lobby' && phase === 'role_reveal') {
-      // Actually DO render for role_reveal — it's the ceremonial first
-      // transition. Falling through.
+    if (changed && PHASE_DISPLAY[phase]) sfx.playPhaseTransition();
+    if (suppressed || !changed) {
+      setShowPhase(null);
+      return;
     }
-
-    const display = PHASE_DISPLAY[phase];
-    if (!display) return;
-
     setShowPhase(phase);
-    sfx.playPhaseTransition();
-
-    // Auto-clear after 620 ms (covers wipe + pill linger + exit fade).
     const timer = setTimeout(() => setShowPhase(null), 620);
     return () => clearTimeout(timer);
-  }, [phase]);
+  }, [phase, suppressed]);
+
+  // Remove the presence boundary itself on interruption. An exiting
+  // pointer-transparent overlay can still obscure a fast first line.
+  if (suppressed || (showPhase && showPhase !== phase)) return null;
 
   return (
     <AnimatePresence>
       {showPhase && (() => {
         const d = PHASE_DISPLAY[showPhase];
-        if (!d) return null;
+        const info = GAME_PHASES[showPhase];
+        if (!d || !info) return null;
         return (
           <motion.div
             key={showPhase}
+            data-phase-transition={showPhase}
+            aria-hidden="true"
             style={{
               position: 'fixed', inset: 0,
               zIndex: 50, pointerEvents: 'none',
@@ -139,9 +133,9 @@ export default function PhaseTransitionOverlay() {
                 textShadow: '0 1px 0 rgba(255,255,255,0.45)',
               }}
             >
-              <span style={{ fontSize: 22 }}>{d.emoji}</span>
+              <Icon src={info.icon} emoji={info.emoji} size={26} />
               <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1 }}>
-                <span>{d.label}</span>
+                <span>{info.label}</span>
                 <span style={{
                   fontSize: 9, marginTop: 4, opacity: 0.7, letterSpacing: '0.22em',
                 }}>{d.sub}</span>

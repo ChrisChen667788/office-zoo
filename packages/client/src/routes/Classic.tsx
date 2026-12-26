@@ -96,7 +96,7 @@ export default function Classic() {
   const ghostVotes = useGhostVotes();
   const hotNames = useHotNames();
   const avatarUrls = useAvatarUrls();
-  const { setGameId, closePreview, previewSpeech, updateState, applyTick, setSpeaker, addSpeech, setDiscussionProgress, clearDiscussionProgress, addGhostComment, setAvatarUrl, pushElimination, reset, setGhostVotes, mergeGhostVote, setHotNames } =
+  const { setGameId, closePreview, previewSpeech, retractPreview, updateState, applyTick, setSpeaker, addSpeech, setDiscussionProgress, clearDiscussionProgress, addGhostComment, setAvatarUrl, pushElimination, reset, setGhostVotes, mergeGhostVote, setHotNames } =
     useGameActions();
 
   const { socket, connected, connecting, reconnectAttempt } = useSocket();
@@ -465,6 +465,7 @@ export default function Classic() {
     // Speaker spotlight: GameMap uses currentSpeaker to draw a pulsing
     // ring + scale-bump on the active player's avatar.
     'speech:delta': previewSpeech,
+    'speech:retract': retractPreview,
     'game:speech_start': (data: { playerId: string }) => {
       closePreview();
       setSpeaker(data.playerId);

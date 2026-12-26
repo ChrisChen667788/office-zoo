@@ -1,4 +1,4 @@
-import type { SpeechDelta } from '@furball/shared';
+import type { SpeechDelta, SpeechRetraction } from '@furball/shared';
 /**
  * Game state store — fine-grained selectors to minimize re-renders.
  *
@@ -169,6 +169,7 @@ interface GameActions {
     tickAt: number;
   }) => void;
   previewSpeech: (delta: SpeechDelta) => void;
+  retractPreview: (data: SpeechRetraction) => void;
   closePreview: () => void;
   setSpeaker: (playerId: string | null) => void;
   addSpeech: (speech: SpeechItem) => void;
@@ -407,6 +408,13 @@ export const useGameStore = create<GameStore>((set) => ({
         !s.players.some(p => p.id === d.playerId) ||
         (s.preview && (s.preview.seq >= d.seq || s.preview.playerId !== d.playerId))) return s;
       return { preview: d };
+    }),
+    retractPreview: (d) => set((s) => {
+      if (!d || d.gameId !== s.gameId || d.round !== s.round || s.phase !== 'discussion' ||
+        s.closedPreviewRound >= d.round || !Number.isSafeInteger(d.seq) || d.seq < 1 ||
+        !s.players.some(p => p.id === d.playerId) ||
+        (s.preview && (d.seq <= s.preview.seq || d.playerId !== s.preview.playerId))) return s;
+      return { preview: null, closedPreviewRound: d.round };
     }),
     closePreview: () => set((s) => ({
       preview: null, closedPreviewRound: Math.max(s.round, s.closedPreviewRound),

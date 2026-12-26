@@ -964,6 +964,7 @@ export class BaseAgent {
       : await callLLMWithTimeout('SPEECH', request);
 
     if (!res.ok) {
+      opts?.preview?.retract?.();
       agentLog.warn(
         {
           kind: 'speech',
@@ -976,7 +977,10 @@ export class BaseAgent {
       );
       return this.fallbackSpeech();
     }
-    return sanitizeSpeech(res.text);
+    const line = sanitizeSpeech(res.text);
+    if (line) return line;
+    opts?.preview?.retract?.();
+    return this.fallbackSpeech();
   }
 
   /**
@@ -1242,19 +1246,10 @@ function sanitizeSpeech(raw: string): string {
     if (m && m.index !== undefined) {
       const before = out;
       out = out.slice(0, m.index).trim();
-      // Loud diagnostic when a cut happens — if we ever truncate good
-      // content again the log will show exactly which pattern + what was
-      // trimmed, so we can tighten the regex without guesswork.
-      const removed = before.slice(m.index);
-      // Suppress the noise when removal is < 6 chars (probably just a
-      // trailing parenthetical that wasn't worth keeping anyway).
-      if (removed.length >= 6) {
-        agentLog.debug({
-          kind: 'sanitize',
-          patternIdx: i,
-          removed: removed.slice(0, 80),
-          kept: out.slice(-40),
-        }, 'sanitizeSpeech trimmed tail');
+      // Keep counts for tuning without writing private prompts or dialogue.
+      const removedChars = before.length - out.length;
+      if (removedChars >= 6) {
+        agentLog.debug({ kind: 'sanitize', patternIdx: i, removedChars }, 'sanitizeSpeech trimmed tail');
       }
     }
   }

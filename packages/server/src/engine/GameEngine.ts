@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid';
 import { isHosted } from '../utils/deployProfile';
-import { currentByok, serverKeyConfigured } from '../utils/aiClient';
+import { currentByok, keyMode, serverKeyConfigured } from '../utils/aiClient';
 import { EventEmitter } from 'events';
 import {
   type GameState,
@@ -1254,8 +1254,16 @@ export class GameEngine extends EventEmitter {
 
     const previewRound = this.state.round;
     const canPreview = this.classicPreview && process.env.OFFICE_ZOO_SPEECH_STREAM === '1' &&
-      !isHosted() && !currentByok() && serverKeyConfigured() && this.state.config.mode !== 'dual';
+      !isHosted() && keyMode() === 'server' && !currentByok() && serverKeyConfigured() && this.state.config.mode !== 'dual';
     let sequence = 0;
+    let withdrawn = false;
+    const previewActive = () => !this.destroyed && !withdrawn &&
+      this.state.round === previewRound && this.state.phase === GamePhase.DISCUSSION;
+    const retract = (playerId: string) => {
+      if (!sequence || !previewActive() || playerId !== speakingOrder[0]?.id) return;
+      withdrawn = true;
+      this.emit('speech_retract', { gameId: this.state.id, round: previewRound, playerId, seq: ++sequence });
+    };
     for (const wave of waves) {
       if (this.destroyed) return;
       // Snapshot priorSpeeches AT WAVE START so all speakers in this wave see
@@ -1281,8 +1289,9 @@ export class GameEngine extends EventEmitter {
               round: this.state.round,
               preview: canPreview && player.id === speakingOrder[0]?.id ? {
                 signal: this.speechLifetime.signal,
+                retract: () => retract(player.id),
                 publish: (text) => {
-                  if (this.destroyed || this.state.round !== previewRound || this.state.phase !== GamePhase.DISCUSSION) return;
+                  if (!previewActive()) return;
                   this.emit('speech_delta', {
                     gameId: this.state.id, round: previewRound, playerId: player.id, seq: ++sequence, text,
                   });
@@ -1299,6 +1308,7 @@ export class GameEngine extends EventEmitter {
             });
             return { player, text };
           } catch {
+            retract(player.id);
             return { player, text: this.fallbackSpeech(player) };
           }
         }),

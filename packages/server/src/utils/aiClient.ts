@@ -31,6 +31,7 @@ import {
 } from '@furball/shared';
 import { isHosted } from './deployProfile';
 import { setSecretSource } from './redact';
+import { compatibleChatFetch } from './chatStreamTransport';
 import { thinkingOffFetch } from './thinkingOff';
 
 export type KeyMode = 'server' | 'byok';
@@ -147,7 +148,8 @@ function envChatProvider() {
   const endpoint = envChatEndpoint();
   // v6.169.6 — 按 OPENAI_BASE_URL 的域名认出是哪家,加上这家关闭思考的参数;认不出(聚合平台等)就原样发。
   // 现查全局 fetch(不在模块加载时捕获),测试里替换 fetch 也能生效。
-  return createOpenAICompatible({ ...endpoint, name: 'local', fetch: thinkingOffFetch(providerFromBaseURL(endpoint.baseURL), (i, init) => fetch(i, init)) });
+  const send = thinkingOffFetch(providerFromBaseURL(endpoint.baseURL), (i, init) => fetch(i, init));
+  return createOpenAICompatible({ ...endpoint, name: 'local', fetch: compatibleChatFetch(send) });
 }
 
 /**
@@ -166,7 +168,7 @@ function byokChatProvider(cfg: ByokConfig) {
     apiKey: cfg.apiKey,
     baseURL: resolveBaseURL(cfg),
     // v6.169.6 — 外面再包一层「关闭默认思考」;自定义地址按域名认模型商(填的是 api.deepseek.com 也照样关)
-    fetch: thinkingOffFetch(byokEndpointProvider(cfg), noRedirectFetch),
+    fetch: compatibleChatFetch(thinkingOffFetch(byokEndpointProvider(cfg), noRedirectFetch)),
     name: `byok.${cfg.provider}`,
     ...(cfg.provider === 'openrouter' ? { headers: { 'X-Title': 'OFFICE ZOO' } } : {}),
   };

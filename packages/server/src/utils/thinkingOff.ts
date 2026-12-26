@@ -129,21 +129,26 @@ export function thinkingOffFetch(provider: ByokProviderId | undefined, base: typ
  * 只有结尾没有开头的(部分模型商把开头的 <think> 吃掉了),最后一个 </think> 之前都算思考。
  */
 export function stripThinkTags(text: string): { text: string; thinkChars: number } {
-  if (!text.includes('<think>') && !text.includes('</think>')) return { text, thinkChars: 0 };
+  if (!text.includes('<')) return { text, thinkChars: 0 };
+  // Keep nested and unclosed blocks hidden. A stray closing tag means
+  // the provider omitted the leading marker: discard the preceding text.
+  let depth = 0;
+  let last = 0;
   let thinkChars = 0;
-  let out = text.replace(/<think>([\s\S]*?)<\/think>/g, (_m, inner: string) => {
-    thinkChars += inner.length;
-    return '';
-  });
-  const close = out.lastIndexOf('</think>');
-  if (close !== -1) {
-    thinkChars += close;
-    out = out.slice(close + '</think>'.length);
+  let out = '';
+  for (const tag of text.matchAll(/<(\/?)think\s*>/gi)) {
+    const segment = text.slice(last, tag.index);
+    if (depth) thinkChars += segment.length;
+    else out += segment;
+    if (!tag[1]) depth++;
+    else if (depth) depth--;
+    else {
+      thinkChars += out.length;
+      out = '';
+    }
+    last = tag.index + tag[0].length;
   }
-  const open = out.indexOf('<think>');
-  if (open !== -1) {
-    thinkChars += out.length - open - '<think>'.length;
-    out = out.slice(0, open);
-  }
+  if (depth) thinkChars += text.length - last;
+  else out += text.slice(last);
   return { text: out, thinkChars };
 }
