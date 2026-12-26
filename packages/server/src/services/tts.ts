@@ -14,7 +14,7 @@
  */
 
 import { ttsTarget } from '../utils/aiClient';
-import { safeErrorText } from '../utils/redact';
+import { createHash } from 'node:crypto';
 
 interface VoiceConfig {
   voice: string;       // OpenAI TTS voice name
@@ -152,29 +152,25 @@ export async function generateTTSAudio(text: string, role?: string): Promise<Buf
 
   const env = getEnv();
 
-  // Diagnostic — surfaces why a provider was skipped (regression hunt
-  // after several "Minimax should have been first but Qingyun ran first"
-  // reports). Strips key body, only logs presence + dead flag.
-  console.log(`[TTS gate] minimaxKey=${env.minimaxKey ? 'set' : 'missing'} v2Dead=${minimaxV2Dead} proDead=${minimaxProDead} qingyunDead=${qingyunDead}`);
-
   // ---- 1. Minimax t2a_v2 with speech-2.8-hd (the supported model) ----
-  if (env.minimaxKey && !minimaxV2Dead) {
+  if (env.minimaxKey && !cooling(env, 'v2')) {
     const buf = await tryMinimaxV2(text, voice, env);
     if (buf) return buf;
   }
 
   // ---- 2. Minimax t2a_pro fallback (works once balance is topped up) ----
-  if (env.minimaxKey && !minimaxProDead) {
+  if (env.minimaxKey && !cooling(env, 'pro')) {
     const buf = await tryMinimaxPro(text, voice, env);
     if (buf) return buf;
   }
 
   // ---- 3. QingYun gpt-4o-mini-tts (supports `instructions` for prosody) ----
-  if (env.qingyunKey && !qingyunDead) {
+  if (env.qingyunKey && !cooling(env, 'qingyun')) {
     const buf = await tryQingyunTTS(text, voice, env, 'gpt-4o-mini-tts');
     if (buf) return buf;
 
     // ---- 4. Final QingYun fallback: tts-1-hd ----
+    if (cooling(env, 'qingyun')) return null;
     const buf2 = await tryQingyunTTS(text, voice, env, 'tts-1-hd');
     if (buf2) return buf2;
   }
@@ -184,12 +180,28 @@ export async function generateTTSAudio(text: string, role?: string): Promise<Buf
   return null;
 }
 
-// Sticky "dead provider" flags — once a provider returns 401/quota-exhausted
-// or "insufficient balance" once, stop hitting it for the rest of this process
-// to keep the speech queue snappy. Cleared on server restart.
-let minimaxV2Dead = false;
-let minimaxProDead = false;
-let qingyunDead = false;
+// Local operator only. A rejected credential must not silence every future
+// session, and a visitor's error must never affect anyone else's requests.
+function signalName(err: unknown) {
+  return err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'request failed';
+}
+type Route = 'v2' | 'pro' | 'qingyun';
+const cooldowns = new Map<Route, { scope: string; until: number }>();
+function scopeFor(env: TtsEnv, route: Route) {
+  const fields = route === 'qingyun' ? [env.qingyunBase, env.qingyunKey]
+    : [env.minimaxBase, env.minimaxGroupId, env.minimaxKey];
+  return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+}
+function cooling(env: TtsEnv, route: Route) {
+  const entry = cooldowns.get(route);
+  return !!entry && env.sticky && entry.scope === scopeFor(env, route) && entry.until > Date.now();
+}
+function backoff(env: TtsEnv, route: Route, code: number) {
+  if (!env.sticky) return;
+  const ms = code === 429 ? 60_000 : code === 2056 ? 5 * 60_000
+    : [401, 403, 1008, 2061].includes(code) ? 15 * 60_000 : 0;
+  if (ms) cooldowns.set(route, { scope: scopeFor(env, route), until: Date.now() + ms });
+}
 
 /**
  * Minimax T2A v2 with `speech-2.8-hd` — the model the user's plan supports.
@@ -206,10 +218,8 @@ async function tryMinimaxV2(
   // because the 2.8 line ships natural-sounding multi-emotion + dialect blend.
   const model = process.env.MINIMAX_TTS_MODEL || 'speech-2.8-hd';
   try {
-    console.log(`[TTS/Minimax-v2 ${model}] voice=${toMinimaxVoice(voice.voice)} speed=${voice.speed} text="${text.slice(0, 40)}..."`);
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const signal = AbortSignal.timeout(25000);
 
     const url = env.minimaxGroupId
       ? `${env.minimaxBase}/t2a_v2?GroupId=${env.minimaxGroupId}`
@@ -236,14 +246,13 @@ async function tryMinimaxV2(
         },
         audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
       }),
-      signal: controller.signal,
+      signal,
     });
-    clearTimeout(timer);
 
     if (!response.ok) {
-      const errText = await response.text();
-      console.error(`[TTS/Minimax-v2] HTTP ${response.status}: ${safeErrorText(errText)}`);
-      if (response.status === 401 && env.sticky) minimaxV2Dead = true;
+      void response.body?.cancel().catch(() => {});
+      console.error(`[TTS/Minimax-v2] HTTP ${response.status}`);
+      backoff(env, 'v2', response.status);
       return null;
     }
 
@@ -253,14 +262,8 @@ async function tryMinimaxV2(
     };
 
     if (data.base_resp && data.base_resp.status_code !== 0) {
-      console.error(`[TTS/Minimax-v2] API error ${data.base_resp.status_code}: ${safeErrorText(data.base_resp.status_msg ?? '')}`);
-      // 2061 = "current token plan not support model" → permanent for this run
-      // 1008 = "insufficient balance"                  → permanent for this run
-      // 2013 = "invalid params"                        → model/endpoint mismatch
-      // 2056 = "usage limit exceeded"                  → daily/monthly quota hit
-      // All four are NON-recoverable for the rest of the process — mark dead
-      // so we don't burn 25s per call timing out repeatedly.
-      if (env.sticky && [2061, 1008, 2013, 2056].includes(data.base_resp.status_code ?? 0)) minimaxV2Dead = true;
+      console.error(`[TTS/Minimax-v2] API error ${Number(data.base_resp.status_code)}`);
+      backoff(env, 'v2', data.base_resp.status_code ?? 0);
       return null;
     }
 
@@ -271,7 +274,7 @@ async function tryMinimaxV2(
     console.log(`[TTS/Minimax-v2] Generated ${(buffer.length / 1024).toFixed(1)} KB`);
     return buffer;
   } catch (err) {
-    console.error('[TTS/Minimax-v2] Error:', safeErrorText(err));
+    console.error('[TTS/Minimax-v2] Error:', signalName(err));
     return null;
   }
 }
@@ -294,10 +297,8 @@ async function tryMinimaxPro(
   const models = ['speech-02-turbo', 'speech-01'];
   for (const model of models) {
     try {
-      console.log(`[TTS/Minimax-pro ${model}] voice=${toMinimaxVoice(voice.voice)} speed=${voice.speed} text="${text.slice(0, 40)}..."`);
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25000);
+      const signal = AbortSignal.timeout(25000);
 
       const response = await fetch(`${env.minimaxBase}/t2a_pro`, {
         method: 'POST',
@@ -317,14 +318,14 @@ async function tryMinimaxPro(
           format: 'mp3',
           timber_weights: [],
         }),
-        signal: controller.signal,
+        signal,
       });
-      clearTimeout(timer);
 
       if (!response.ok) {
-        const errText = await response.text();
-        console.error(`[TTS/Minimax-pro ${model}] HTTP ${response.status}: ${safeErrorText(errText)}`);
-        if (response.status === 401) { if (env.sticky) minimaxProDead = true; return null; }
+        void response.body?.cancel().catch(() => {});
+        console.error(`[TTS/Minimax-pro ${model}] HTTP ${response.status}`);
+        backoff(env, 'pro', response.status);
+        if (cooling(env, 'pro')) return null;
         continue;
       }
 
@@ -334,15 +335,12 @@ async function tryMinimaxPro(
       };
 
       if (data.base_resp && data.base_resp.status_code !== 0) {
-        const code = data.base_resp.status_code ?? 0;
+        const code = typeof data.base_resp.status_code === 'number' ? data.base_resp.status_code : -1;
         const msg = data.base_resp.status_msg ?? '';
-        console.error(`[TTS/Minimax-pro ${model}] ${code}: ${safeErrorText(msg)}`);
+        console.error(`[TTS/Minimax-pro ${model}] ${code}`);
         // 2013 "not have model" → try next model in loop, don't kill provider
         if (code === 2013 && /not have model/i.test(msg)) continue;
-        // Insufficient balance / token plan unsupported / usage limit hit
-        // → permanent for the rest of the process. Marking dead avoids 25s
-        //   timeout per request when the wallet is empty.
-        if ([1008, 2061, 2056].includes(code)) { if (env.sticky) minimaxProDead = true; return null; }
+        backoff(env, 'pro', code);
         return null;
       }
 
@@ -363,7 +361,7 @@ async function tryMinimaxPro(
       console.log(`[TTS/Minimax-pro ${model}] Generated ${(buffer.length / 1024).toFixed(1)} KB`);
       return buffer;
     } catch (err) {
-      console.error(`[TTS/Minimax-pro ${model}] Error:`, safeErrorText(err));
+      console.error(`[TTS/Minimax-pro ${model}] Error:`, signalName(err));
       continue;
     }
   }
@@ -380,10 +378,8 @@ async function tryQingyunTTS(
   model: string,
 ): Promise<Buffer | null> {
   try {
-    console.log(`[TTS/Qingyun ${model}] voice=${voice.voice} speed=${voice.speed} text="${text.slice(0, 40)}..."`);
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const signal = AbortSignal.timeout(20000);
 
     const response = await fetch(`${env.qingyunBase}/audio/speech`, {
       method: 'POST',
@@ -400,25 +396,24 @@ async function tryQingyunTTS(
         // Only gpt-4o-mini-tts accepts `instructions`
         ...(model === 'gpt-4o-mini-tts' && voice.instructions ? { instructions: voice.instructions } : {}),
       }),
-      signal: controller.signal,
+      signal,
     });
-    clearTimeout(timer);
 
     if (!response.ok) {
       const errText = await response.text();
-      console.error(`[TTS/Qingyun ${model}] HTTP ${response.status}: ${safeErrorText(errText)}`);
+      console.error(`[TTS/Qingyun ${model}] HTTP ${response.status}`);
       // Quota exhausted / token revoked → no point retrying on next speech.
-      if (response.status === 401 || response.status === 429
+      if (response.status === 401 || response.status === 403 || response.status === 429
           || /额度已用尽|quota|insufficient/i.test(errText)) {
-        if (env.sticky) qingyunDead = true;
+        backoff(env, 'qingyun', response.status === 429 ? 429 : 401);
       }
       return null;
     }
 
     const contentType = response.headers.get('content-type') || '';
     if (contentType.includes('json')) {
-      const errData = await response.json();
-      console.error(`[TTS/Qingyun ${model}] JSON error:`, safeErrorText(JSON.stringify(errData)));
+      void response.body?.cancel().catch(() => {});
+      console.error(`[TTS/Qingyun ${model}] JSON error:`);
       return null;
     }
 
@@ -431,7 +426,7 @@ async function tryQingyunTTS(
     console.log(`[TTS/Qingyun ${model}] Generated ${(buffer.length / 1024).toFixed(1)} KB`);
     return buffer;
   } catch (err) {
-    console.error(`[TTS/Qingyun ${model}] Error:`, safeErrorText(err));
+    console.error(`[TTS/Qingyun ${model}] Error:`, signalName(err));
     return null;
   }
 }

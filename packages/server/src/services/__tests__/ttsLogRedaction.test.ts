@@ -32,14 +32,39 @@ describe('语音报错日志打码(.env 模式)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
       seen.push(url);
-      const echo = `bad key ${ENV_KEY}`;
+      const echo = `语音正文哨兵 bad key ${ENV_KEY}`;
       if (url.includes('t2a_pro')) return new Response(JSON.stringify({ base_resp: { status_code: 1008, status_msg: echo } }), { headers: { 'content-type': 'application/json' } });
       if (url.includes('t2a_v2')) return new Response(JSON.stringify({ base_resp: { status_code: 1008, status_msg: echo } }), { headers: { 'content-type': 'application/json' } });
       return new Response(JSON.stringify({ error: echo }), { status: 401 });
     });
-    expect(await generateTTSAudio('你好', 'villager_cat')).toBeNull();
+    expect(await generateTTSAudio('语音正文哨兵', 'villager_cat')).toBeNull();
     expect(seen.some((u) => u.includes('t2a_pro'))).toBe(true); // pro 段确实走到了
     expect(printed.length).toBeGreaterThan(0);
     expect(printed.join('\n')).not.toContain(ENV_KEY);
+    expect(printed.join('\n')).not.toContain('语音正文哨兵');
   });
+});
+
+it('quota cooldown expires without restart and is isolated when a local credential changes', async () => {
+  process.env.MINIMAX_API_KEY = ENV_KEY;
+  delete process.env.QINGYUN_API_KEY;
+  delete process.env.LLM_KEY_MODE;
+  delete process.env.DEPLOY_PROFILE;
+  const { generateTTSAudio } = await import('../tts');
+  let now = Date.now();
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  vi.spyOn(console, 'error').mockImplementation(()=>{});
+  const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json({base_resp:{status_code:2056,status_msg:'quota'}}));
+  const speak = () => generateTTSAudio('测试', 'villager_cat');
+  await speak();
+  expect(send).toHaveBeenCalledTimes(2);
+  await speak();
+  expect(send).toHaveBeenCalledTimes(2);
+  now += 300001;
+  await speak();
+  expect(send).toHaveBeenCalledTimes(4);
+  process.env.MINIMAX_API_KEY = 'new-offline-fixture';
+  await speak();
+  expect(send).toHaveBeenCalledTimes(6);
 });
