@@ -8,19 +8,22 @@ set -e
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$REPO_ROOT/scripts/git-hooks"
-DST="$REPO_ROOT/.git/hooks"
-
-if [ ! -d "$DST" ]; then
-  echo "✗ .git/hooks not found — are you inside a git checkout?"
+# Ask git where hooks live instead of assuming $REPO_ROOT/.git/hooks: in a
+# `git worktree` checkout `.git` is a file, and all worktrees share the main
+# checkout's hooks directory.
+if ! DST="$(git -C "$REPO_ROOT" rev-parse --git-path hooks 2>/dev/null)"; then
+  echo "✗ not inside a git checkout"
   exit 1
 fi
+case "$DST" in /*) ;; *) DST="$REPO_ROOT/$DST" ;; esac
+mkdir -p "$DST"
 
 for hook in "$SRC"/*; do
   name="$(basename "$hook")"
   cp -f "$hook" "$DST/$name"
   chmod +x "$DST/$name"
-  echo "✓ installed $name → .git/hooks/$name"
+  echo "✓ installed $name → $DST/$name"
 done
 
 echo ""
-echo "Hooks active. Disable per-push with OFFICE_ZOO_SKIP_CHANGELOG_NUDGE=1 git push"
+echo "Hooks active. The secret scan always runs; silence only the CHANGELOG nudge with OFFICE_ZOO_SKIP_CHANGELOG_NUDGE=1 git push"

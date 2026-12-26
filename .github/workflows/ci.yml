@@ -26,6 +26,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 密钥扫描:被跟踪的全部文件。CI 上没有 .env,所以只跑各家密钥的格式规则(本机推送前的钩子还会拿真实值比对)
+      - run: npm run secret-scan
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
