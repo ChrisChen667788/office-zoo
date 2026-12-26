@@ -1,3 +1,4 @@
+import { nanoid } from 'nanoid';
 import { isHosted } from '../utils/deployProfile';
 import { currentByok, serverKeyConfigured } from '../utils/aiClient';
 import { EventEmitter } from 'events';
@@ -457,7 +458,8 @@ export class GameEngine extends EventEmitter {
     return this._log;
   }
 
-  constructor(configOrPlayerCount: Partial<GameConfig> | number = {}, spectatorUserId?: string) {
+  constructor(configOrPlayerCount: Partial<GameConfig> | number = {}, spectatorUserId?: string,
+    private readonly classicPreview = false) {
     super();
     this.spectatorUserId = spectatorUserId ?? null;
     const config: Partial<GameConfig> =
@@ -466,7 +468,7 @@ export class GameEngine extends EventEmitter {
         : configOrPlayerCount;
     const mergedConfig: GameConfig = { ...DEFAULT_GAME_CONFIG, ...config };
     this.state = {
-      id: `game_${Date.now()}`,
+      id: `game_${Date.now()}_${nanoid(12)}`,
       phase: GamePhase.LOBBY,
       players: [],
       round: 0,
@@ -1251,7 +1253,7 @@ export class GameEngine extends EventEmitter {
     });
 
     const previewRound = this.state.round;
-    const canPreview = process.env.OFFICE_ZOO_SPEECH_STREAM === '1' &&
+    const canPreview = this.classicPreview && process.env.OFFICE_ZOO_SPEECH_STREAM === '1' &&
       !isHosted() && !currentByok() && serverKeyConfigured() && this.state.config.mode !== 'dual';
     let sequence = 0;
     for (const wave of waves) {

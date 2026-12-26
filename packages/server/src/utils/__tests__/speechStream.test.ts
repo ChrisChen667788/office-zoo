@@ -61,11 +61,16 @@ describe('opening preview', () => {
     expect(publish).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledTimes(1);
   });
-  it.each(['0','1'])('only the first seat streams when flag=%s',async flag=>{
+  it('keeps games separate at the same timestamp', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(123456789);
+    const a = new GameEngine(6), b = new GameEngine(6);
+    try { expect(a.state.id).not.toBe(b.state.id); } finally {a.destroy(); b.destroy();}
+  });
+  it.each([['0',true],['1',false],['1',true]] as const)('first speaker: flag=%s, classic=%s',async (flag,classic)=>{
     vi.stubEnv('OFFICE_ZOO_SPEECH_STREAM',flag);
     vi.stubEnv('DEPLOY_PROFILE','local');
     vi.stubEnv('OPENAI_API_KEY','offline-fixture');
-    const e=new GameEngine(6); e.createPlayers(); e.state.phase=GamePhase.DISCUSSION;
+    const e=new GameEngine(6,undefined,classic); e.createPlayers(); e.state.phase=GamePhase.DISCUSSION;
     type Agent={generateSpeech:(a:string,b:unknown,o:{preview?:{publish:(t:string)=>void}})=>Promise<string>};
     const inside=e as unknown as {agents:Map<string,Agent>;runDiscussion:()=>Promise<void>};
     for(const agent of inside.agents.values()) agent.generateSpeech=async(_a,_b,o)=>{
@@ -77,7 +82,7 @@ describe('opening preview', () => {
     e.on('discussion_speeches',batch=>{first=batch[0].playerId;e.resolveDiscussion();});
     try {
       await inside.runDiscussion();
-      expect(snapshots.map(s=>[s.playerId,s.seq])).toEqual(flag==='1'?[[first,1],[first,2]]:[]);
+      expect(snapshots.map(s=>[s.playerId,s.seq])).toEqual(classic && flag==='1'?[[first,1],[first,2]]:[]);
     } finally {e.destroy();}
   });
 });

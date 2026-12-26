@@ -50,7 +50,7 @@ const GameCreateSchema = z.object({
   locale: z.enum(['zh', 'en', 'ja', 'ko']).optional(),
 });
 
-// gameId shape is `game_<timestamp>` — just enforce a reasonable cap.
+// gameId shape is `game_<timestamp>[_<nonce>]` — just enforce a reasonable cap.
 const GameIdSchema = z.string().min(1).max(64);
 
 const games = new Map<string, GameEngine>();
@@ -231,6 +231,7 @@ export function setupSocketHandler(io: SocketServer) {
           ...(config.mode === 'dual' ? { mode: 'dual' as const, playerCount: 8 } : {}),
         },
         config.userId,
+        config.mode === 'classic',
       );
       const gameId = engine.state.id;
       games.set(gameId, engine);
