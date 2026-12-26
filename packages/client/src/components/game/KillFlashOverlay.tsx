@@ -14,8 +14,8 @@
  * Animation budget: 0.45 s total (flash + shake). Tries to hand off cleanly
  * before EliminationReveal's spring anim kicks in at ~0.5 s.
  */
-import { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { sfx } from '../../utils/sfx';
 
 interface KillFlashOverlayProps {
@@ -26,44 +26,25 @@ interface KillFlashOverlayProps {
 const FLASH_DURATION_MS = 450;
 
 export default function KillFlashOverlay({ triggerId }: KillFlashOverlayProps) {
-  // Track the last id we played so re-renders don't re-trigger the same flash.
-  const lastPlayedRef = useRef<number>(0);
-  // Force-remount key so AnimatePresence treats each fresh kill as a new mount.
-  const visibleRef = useRef<number>(0);
-
+  const reduced = useReducedMotion();
+  const lastPlayed = useRef(0);
+  const [visible, setVisible] = useState(0);
   useEffect(() => {
-    if (!triggerId || triggerId === lastPlayedRef.current) return;
-    lastPlayedRef.current = triggerId;
-    visibleRef.current = triggerId;
-    // Fire the kill SFX synchronously with the visual hit.
-    try { sfx.playKill(); } catch { /* sfx not unlocked yet — silent fail */ }
+    if (!triggerId) { setVisible(0); return; }
+    if (triggerId !== lastPlayed.current) {
+      lastPlayed.current = triggerId;
+      try { sfx.playKill(); } catch { /* audio may be locked */ }
+    }
+    setVisible(triggerId);
+    // React owns this node. Removing it by hand can crash the next round
+    // when the reconciler detaches the same node a second time.
+    const timer = setTimeout(() => setVisible(0), FLASH_DURATION_MS);
+    return () => clearTimeout(timer);
   }, [triggerId]);
 
-  // Show the overlay for FLASH_DURATION_MS, then unmount via state-less timer.
-  // We re-render on triggerId so the flash is naturally one-shot.
+  if (reduced || !triggerId || visible !== triggerId) return null;
   return (
-    <AnimatePresence>
-      {triggerId === visibleRef.current && triggerId > 0 && (
-        <FlashFrame key={triggerId} />
-      )}
-    </AnimatePresence>
-  );
-}
-
-function FlashFrame() {
-  // Self-unmount after the flash finishes — keeps the DOM clean and lets
-  // AnimatePresence remove us cleanly.
-  const removeRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      removeRef.current?.remove();
-    }, FLASH_DURATION_MS);
-    return () => clearTimeout(t);
-  }, []);
-
-  return (
-    <motion.div
-      ref={removeRef}
+    <motion.div key={triggerId} data-testid="kill-flash" aria-hidden="true"
       initial={{ opacity: 0 }}
       animate={{
         opacity: [0, 1, 0.55, 0],
