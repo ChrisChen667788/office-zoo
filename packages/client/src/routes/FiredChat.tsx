@@ -6,6 +6,7 @@ import { SCENARIOS as SHARED_SCENARIOS } from '@furball/shared';
 import { uid as genId } from '../utils/uid';
 import { getUserId } from '../utils/userId';
 import { trackEvent } from '../utils/analytics';
+import Sheet from '../components/ui/Sheet';
 import AiGeneratedBadge from '../components/ui/AiGeneratedBadge';
 import { useT } from '../utils/i18n';
 import { autostartLevel, isAutostart } from '../utils/firedAutostart';
@@ -25,7 +26,7 @@ const SCORE_DIMENSIONS: Array<{ key: keyof FiredScores; label: string; shortLabe
   { key: 'legalKnowledge', label: '法律知识', shortLabel: '法律', color: '#4c9eff' },
   { key: 'negotiationSkill', label: '谈判技巧', shortLabel: '谈判', color: '#ff8a4c' },
   { key: 'emotionalControl', label: '情绪控制', shortLabel: '情绪', color: '#9cff57' },
-  { key: 'evidenceAwareness', label: '证据意识', shortLabel: '证据', color: '#a855f7' },
+  { key: 'evidenceAwareness', label: '证据意识', shortLabel: '证据', color: '#c493ff' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -48,22 +49,28 @@ function toChatMessages(msgs: FiredMessage[]) {
     .map((m) => ({ role: m.role, content: m.content }));
 }
 
-/** fetch with automatic 30s timeout, plus an optional externally-provided signal. */
+/** Keep the deadline active until the response body is consumed. */
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   externalSignal?: AbortSignal,
-): Promise<Response> {
+) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort('timeout'), REQUEST_TIMEOUT_MS);
-  if (externalSignal) {
-    if (externalSignal.aborted) controller.abort('external');
-    else externalSignal.addEventListener('abort', () => controller.abort('external'), { once: true });
-  }
+  const timeout = new DOMException('Request timed out', 'TimeoutError');
+  const timer = setTimeout(() => controller.abort(timeout), REQUEST_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  if (externalSignal?.aborted) cancel();
+  else externalSignal?.addEventListener('abort', cancel, { once: true });
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    if (!res.ok) throw await firedChatErrorFrom(res);
+    return await res.json();
+  } catch (err) {
+    if (controller.signal.reason === timeout) throw timeout;
+    throw err;
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', cancel);
   }
 }
 
@@ -72,11 +79,10 @@ async function sendChat(
     scenarioId: string;
     personalityId: string;
     messages: FiredMessage[];
-    userMessage: string;
   },
   signal?: AbortSignal,
 ) {
-  const res = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE}/chat`,
     {
       method: 'POST',
@@ -95,8 +101,6 @@ async function sendChat(
     },
     signal,
   );
-  if (!res.ok) throw await firedChatErrorFrom(res);
-  return res.json();
 }
 
 async function fetchSuggestions(
@@ -107,7 +111,7 @@ async function fetchSuggestions(
   },
   signal?: AbortSignal,
 ) {
-  const res = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE}/suggest`,
     {
       method: 'POST',
@@ -124,8 +128,6 @@ async function fetchSuggestions(
     },
     signal,
   );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
 }
 
 /* ------------------------------------------------------------------ */
@@ -157,6 +159,12 @@ export default function FiredChat() {
   const [inputText, setInputText] = useState('');
   const [keyMomentFlash, setKeyMomentFlash] = useState<string | null>(null);
   const [showPanel, setShowPanel] = useState(false);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const resize = () => { if (desktop.matches) setShowPanel(false); };
+    desktop.addEventListener('change', resize);
+    return () => desktop.removeEventListener('change', resize);
+  }, []);
   /** v1.3.2 — when the user has a quiz profile, the server returns
    *  archetypeContext on every /chat response. We surface it as a one-shot
    *  banner under the header so the user knows the HR is reading their
@@ -168,6 +176,12 @@ export default function FiredChat() {
   const inputRef = useRef<HTMLInputElement>(null);
   const greetingSent = useRef(false);
   const inflightRef = useRef<AbortController | null>(null);
+
+  const suggestionsRef = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState<FiredMessage | null>(null);
+  const [notice, setNotice] = useState('');
+  const resultTimer = useRef<number | undefined>(undefined);
+  const flashTimer = useRef<number | undefined>(undefined);
 
   /** How many user messages have been sent — drives the round counter. */
   const userTurnCount = useMemo(
@@ -198,15 +212,24 @@ export default function FiredChat() {
 
   // Auto-scroll to bottom
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    messagesEndRef.current?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [messages, pending, isLoading, suggestions]);
 
   // Abort any inflight request when navigating away
   useEffect(() => {
     return () => {
-      inflightRef.current?.abort();
+      const active = inflightRef.current;
+      inflightRef.current = null;
+      active?.abort();
+      suggestionsRef.current?.abort();
+      clearTimeout(resultTimer.current);
+      clearTimeout(flashTimer.current);
+      greetingSent.current = false;
+      if (active) setLoading(false);
     };
-  }, []);
+  }, [setLoading]);
 
   // Initial HR greeting (guard against StrictMode double-fire)
   // v6.169 — autostart 那一帧先不发(场景马上会被换成第一关);依赖里加上 messages.length,
@@ -215,13 +238,21 @@ export default function FiredChat() {
     if (autostart) return;
     if (scenarioId && messages.length === 0 && !greetingSent.current) {
       greetingSent.current = true;
-      trackEvent('game_start', { mode: 'fired', scenario: scenarioId });
-      handleInitialGreeting();
+      // React's development mount probe must not submit a second paid request.
+      let disposed = false;
+      queueMicrotask(() => {
+        if (disposed) return;
+        trackEvent('game_start', { mode: 'fired', scenario: scenarioId });
+        void handleInitialGreeting();
+      });
+      return () => { disposed = true; };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenarioId, messages.length, autostart]);
 
   const handleInitialGreeting = async () => {
+    if (inflightRef.current) return;
+    setNotice('');
     setLoading(true);
     const controller = new AbortController();
     inflightRef.current = controller;
@@ -231,11 +262,12 @@ export default function FiredChat() {
           scenarioId: scenarioId!,
           personalityId,
           messages: [],
-          userMessage: '__INIT__',
         },
         controller.signal,
       );
-      if (data.hrMessage) {
+      if (controller.signal.aborted || inflightRef.current !== controller) return;
+      if (!data.hrMessage?.trim()) throw new Error('Empty HR greeting');
+      {
         const hrMsg: FiredMessage = {
           id: genId(),
           role: 'hr',
@@ -259,8 +291,8 @@ export default function FiredChat() {
       }
       if (data.suggestions) setSuggestions(data.suggestions);
     } catch (err) {
-      if ((err as Error)?.name !== 'AbortError' || controller.signal.reason !== 'external') {
-        const isTimeout = controller.signal.reason === 'timeout';
+      if (!controller.signal.aborted && inflightRef.current === controller) {
+        const isTimeout = (err as Error)?.name === 'TimeoutError';
         addMessage({
           id: genId(),
           role: 'system',
@@ -274,19 +306,41 @@ export default function FiredChat() {
         greetingSent.current = false;
       }
     }
-    if (inflightRef.current === controller) inflightRef.current = null;
-    setLoading(false);
+    if (inflightRef.current === controller) {
+      inflightRef.current = null;
+      setLoading(false);
+    }
   };
 
   const flashKeyMoment = (text: string) => {
     setKeyMomentFlash(text);
-    setTimeout(() => setKeyMomentFlash(null), 3000);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setKeyMomentFlash(null), 3000);
+  };
+
+  const stopReply = () => {
+    const active = inflightRef.current;
+    if (!active) return;
+    inflightRef.current = null;
+    active.abort();
+    setPending(null);
+    setLoading(false);
+    if (pending) {
+      setInputText(pending.content);
+      setNotice('已停止。草稿已恢复，本轮不计分。');
+    } else {
+      addMessage({ id: genId(), role: 'system', content: '开场已停止，可以重新开场或直接发言。',
+        retryAction: 'init', timestamp: Date.now() });
+    }
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const handleSend = useCallback(
     async (text?: string) => {
       const msg = text || inputText.trim();
-      if (!msg || isLoading || isOver) return;
+      if (!msg || isLoading || isOver || inflightRef.current) return;
+      suggestionsRef.current?.abort();
+      setNotice('');
 
       const userMsg: FiredMessage = {
         id: genId(),
@@ -294,7 +348,8 @@ export default function FiredChat() {
         content: msg,
         timestamp: Date.now(),
       };
-      addMessage(userMsg);
+      // Optimistic UI only. Cancelled messages never enter history or round counts.
+      setPending(userMsg);
       setInputText('');
       setLoading(true);
       setSuggestions([]);
@@ -308,81 +363,79 @@ export default function FiredChat() {
             scenarioId: scenarioId!,
             personalityId,
             messages: [...messages, userMsg],
-            userMessage: msg,
           },
           controller.signal,
         );
 
-        if (data.hrMessage) {
-          const hrMsg: FiredMessage = {
-            id: genId(),
-            role: 'hr',
-            content: data.hrMessage,
-            timestamp: Date.now(),
-            scoreUnavailable: data.scoreSource === 'default',
-            scores: data.scoreSource === 'default' ? undefined : data.scores,
-            keyMoment: data.keyMoment,
-          };
-          addMessage(hrMsg);
-          if (data.scores && data.scoreSource !== 'default') updateScores(data.scores);
-          if (data.keyMoment) flashKeyMoment(data.keyMoment);
-        }
+        if (controller.signal.aborted || inflightRef.current !== controller) return;
+        if (!data.hrMessage?.trim()) throw new Error('Empty HR reply');
+        addMessage(userMsg);
+        const hrMsg: FiredMessage = {
+          id: genId(),
+          role: 'hr',
+          content: data.hrMessage,
+          timestamp: Date.now(),
+          scoreUnavailable: data.scoreSource === 'default',
+          scores: data.scoreSource === 'default' ? undefined : data.scores,
+          keyMoment: data.keyMoment,
+        };
+        addMessage(hrMsg);
+        if (data.scores && data.scoreSource !== 'default') updateScores(data.scores);
+        if (data.keyMoment) flashKeyMoment(data.keyMoment);
 
         if (data.lawyerTip) {
           addMessage({ id: genId(), role: 'lawyer', content: data.lawyerTip, timestamp: Date.now() });
         }
 
         if (data.isOver) {
-          trackEvent('fired_chapter_complete', { scenario: scenarioId, outcome: data.outcome ?? 'unknown', turns: messages.length + 1 });
+          trackEvent('fired_chapter_complete', { scenario: scenarioId, outcome: data.outcome ?? 'unknown', turns: userTurnCount + 1 });
           setIsOver(true);
           if (data.outcome) setOutcome(data.outcome);
-          setTimeout(() => navigate('/fired/result'), 2000);
+          resultTimer.current = window.setTimeout(() => navigate('/fired/result'), 2000);
         } else {
-          // Fetch new suggestions (best-effort — don't block main flow)
-          try {
-            const sugData = await fetchSuggestions(
-              {
-                scenarioId: scenarioId!,
-                personalityId,
-                messages: [
-                  ...messages,
-                  userMsg,
-                  ...(data.hrMessage
-                    ? [{
-                        id: genId(),
-                        role: 'hr' as const,
-                        content: data.hrMessage,
-                        timestamp: Date.now(),
-                      }]
-                    : []),
-                ],
-              },
-              controller.signal,
-            );
-            if (sugData.suggestions) setSuggestions(sugData.suggestions);
-          } catch {
-            // Suggestions are optional, don't block
-          }
-        }
-      } catch (err) {
-        if ((err as Error)?.name !== 'AbortError' || controller.signal.reason !== 'external') {
-          const isTimeout = controller.signal.reason === 'timeout';
-          addMessage({
-            id: genId(),
-            role: 'system',
-            content: isTimeout ? '请求超时(30秒),请点击重试。' : firedChatErrorText(err, '发送失败,请点击重试。'),
-            timestamp: Date.now(),
-            retryAction: { type: 'send', text: msg },
+          // Optional suggestions never lock the composer or overwrite a newer turn.
+          const task = new AbortController();
+          suggestionsRef.current = task;
+          void fetchSuggestions({
+            scenarioId: scenarioId!,
+            personalityId,
+            messages: [...messages, userMsg, {
+              id: genId(), role: 'hr', content: data.hrMessage, timestamp: Date.now(),
+            }],
+          }, task.signal).then((result) => {
+            if (!task.signal.aborted && suggestionsRef.current === task && Array.isArray(result.suggestions)) {
+              setSuggestions(result.suggestions);
+            }
+          }).catch(() => {}).finally(() => {
+            if (suggestionsRef.current === task) suggestionsRef.current = null;
           });
         }
+      } catch (err) {
+        if (controller.signal.aborted || inflightRef.current !== controller) return;
+        setInputText(msg);
+        const isTimeout = (err as Error)?.name === 'TimeoutError';
+        addMessage({
+          id: genId(),
+          role: 'system',
+          content: isTimeout ? '等待超过 30 秒，草稿已恢复。' : firedChatErrorText(err, '发送失败，草稿已恢复。'),
+          timestamp: Date.now(),
+          retryAction: { type: 'send', text: msg },
+        });
+      } finally {
+        if (inflightRef.current === controller) {
+          inflightRef.current = null;
+          setPending(null);
+          setLoading(false);
+          if (!useFiredStore.getState().isOver) {
+            requestAnimationFrame(() => {
+              if (!document.querySelector('dialog[open]')) inputRef.current?.focus();
+            });
+          }
+        }
       }
-
-      if (inflightRef.current === controller) inflightRef.current = null;
-      setLoading(false);
-      inputRef.current?.focus();
     },
     [
-      inputText, isLoading, isOver, scenarioId, personalityId, messages,
+      inputText, isLoading, isOver, scenarioId, personalityId, messages, userTurnCount,
       addMessage, setLoading, setSuggestions, updateScores, setOutcome, setIsOver, navigate,
     ],
   );
@@ -390,7 +443,7 @@ export default function FiredChat() {
   /** Retry a failed request. Called by the retry button on system error messages. */
   const handleRetry = useCallback(
     (action: FiredMessage['retryAction']) => {
-      if (!action || isLoading) return;
+      if (!action || isLoading || isOver || inflightRef.current) return;
       if (action === 'init') {
         greetingSent.current = true;
         handleInitialGreeting();
@@ -399,8 +452,20 @@ export default function FiredChat() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isLoading, handleSend],
+    [isLoading, isOver, handleSend],
   );
+
+  useEffect(() => {
+    if (!isLoading || showPanel) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) {
+        e.preventDefault();
+        stopReply();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [isLoading, pending, showPanel]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -416,7 +481,13 @@ export default function FiredChat() {
   }, [scenarioId]);
 
   /* ---- Shared right-panel content (desktop panel + mobile drawer) ---- */
-  const PanelContent = () => (
+  const insertSuggestion = (text: string) => {
+    setShowPanel(false);
+    setNotice('');
+    setInputText(prev => prev ? prev.trimEnd() + ' ' + text : text);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  const panelContent = (
     <>
       {/* Scenario info card */}
       {scenarioInfo && (
@@ -444,22 +515,20 @@ export default function FiredChat() {
               />
             </div>
             <div>
-              <div className="text-[9px] tracking-[0.22em] uppercase" style={{ color: 'rgba(255,68,68,0.7)' }}>对面 HR · BOSS</div>
-              <div className="text-sm font-black" style={{ color: '#FF6B35' }}>{PERSONALITY_LABELS[personalityId]}</div>
+              <div className="text-[9px] tracking-[0.22em] uppercase" style={{ color: '#ffab98' }}>本场对手</div>
+              <div className="text-sm font-black" style={{ color: '#ffa58c' }}>{PERSONALITY_LABELS[personalityId]}</div>
             </div>
           </div>
           <div className="flex items-center gap-2 mb-2">
             <span className="text-2xl">{scenarioInfo.emoji}</span>
             <div>
-              <h3 className="text-sm font-bold" style={{ color: '#FF6B35' }}>
+              <h3 className="text-sm font-bold" style={{ color: '#ffa58c' }}>
                 {scenarioInfo.title}
               </h3>
-              <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                {PERSONALITY_LABELS[personalityId]}
-              </p>
+
             </div>
           </div>
-          <p className="text-[11px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.4)' }}>
+          <p className="text-sm leading-relaxed" style={{ color: '#bbb8c6' }}>
             {scenarioInfo.description}
           </p>
         </div>
@@ -476,7 +545,7 @@ export default function FiredChat() {
       >
         <h4
           className="text-xs font-bold tracking-wider uppercase mb-4"
-          style={{ color: 'rgba(255,255,255,0.4)' }}
+          style={{ color: '#bbb8c6' }}
         >
           实时评分
         </h4>
@@ -484,10 +553,10 @@ export default function FiredChat() {
           {SCORE_DIMENSIONS.map((dim) => (
             <div key={dim.key}>
               <div className="flex justify-between items-center mb-1">
-                <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                <span className="text-xs" style={{ color: '#c6c4d0' }}>
                   {dim.label}
                 </span>
-                <span className="text-[11px] font-bold" style={{ color: dim.color }}>
+                <span className="text-xs font-bold" style={{ color: dim.color }}>
                   {currentScores[dim.key]}
                 </span>
               </div>
@@ -519,56 +588,25 @@ export default function FiredChat() {
       >
         <h4
           className="text-xs font-bold tracking-wider uppercase mb-3"
-          style={{ color: 'rgba(255,255,255,0.4)' }}
+          style={{ color: '#bbb8c6' }}
         >
-          策略建议
+          参考回复 · 点击加入草稿
         </h4>
-        {suggestions.length === 0 && !isLoading && (
-          <p className="text-[11px]" style={{ color: 'rgba(255,255,255,0.2)' }}>
-            等待对话开始...
+        {suggestions.length === 0 && !isLoading && !isOver && (
+          <p className="text-xs" style={{ color: '#bbb8c6' }}>
+            {userTurnCount ? '可以直接输入下一句。' : '先说出你的想法，回复建议会出现在这里。'}
           </p>
         )}
         <div className="space-y-2">
           {suggestions.map((sug, idx) => {
-            const icon =
-              sug.style === 'aggressive'
-                ? '\uD83D\uDD25'
-                : sug.style === 'calm'
-                  ? '\uD83D\uDE0C'
-                  : '\u2696\uFE0F';
-            const label =
-              sug.style === 'aggressive'
-                ? '强硬回击'
-                : sug.style === 'calm'
-                  ? '以退为进'
-                  : '依法维权';
+            const label = sug.style === 'aggressive' ? '直接回应' : sug.style === 'calm' ? '协商' : '询问依据';
             return (
-              <motion.div
-                key={idx}
-                className="p-3 rounded-xl cursor-pointer"
-                style={{
-                  background: 'rgba(255,255,255,0.02)',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                }}
-                whileHover={{
-                  background: 'rgba(255,255,255,0.05)',
-                  borderColor: 'rgba(255,255,255,0.12)',
-                }}
-                onClick={() => { handleSend(sug.text); setShowPanel(false); }}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.1 }}
-              >
-                <div className="flex items-center gap-1.5 mb-1">
-                  <span className="text-sm">{icon}</span>
-                  <span className="text-[10px] font-bold" style={{ color: 'rgba(255,255,255,0.5)' }}>
-                    {label}
-                  </span>
-                </div>
-                <p className="text-[11px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.6)' }}>
-                  {sug.text}
-                </p>
-              </motion.div>
+              <button type="button" key={idx}
+                className="block w-full text-left p-3 rounded-xl border border-white/10 bg-white/[.03] hover:bg-white/[.08] focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-50"
+                disabled={isLoading || isOver} onClick={() => insertSuggestion(sug.text)}>
+                <span className="block text-xs font-semibold mb-1 text-amber-200">{label}</span>
+                <span className="block text-sm leading-relaxed text-slate-200 [overflow-wrap:anywhere]">{sug.text}</span>
+              </button>
             );
           })}
         </div>
@@ -579,7 +617,7 @@ export default function FiredChat() {
   return (
     <div
       className="relative h-screen flex overflow-hidden noise"
-      style={{ background: '#050510' }}
+      style={{ background: '#080912', height: '100dvh' }}
     >
       {/* Ambient heat aurora — very subtle, just tints the page. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -628,10 +666,10 @@ export default function FiredChat() {
       </AnimatePresence>
 
       {/* LEFT: Chat area (full width on mobile, 60% on desktop) */}
-      <div className="relative z-10 flex-1 md:flex-[3] flex flex-col min-w-0">
+      <div className="relative z-10 flex-1 md:flex-[3] flex flex-col min-w-0 min-h-0">
         {/* Chat header */}
         <div
-          className="flex items-center gap-3 px-4 md:px-6 py-4 shrink-0 backdrop-blur-xl"
+          className="flex items-center gap-3 px-4 md:px-6 py-2.5 shrink-0 backdrop-blur-xl"
           style={{
             background: 'rgba(6,6,18,0.55)',
             borderBottom: '1px solid rgba(255,51,85,0.14)',
@@ -639,7 +677,7 @@ export default function FiredChat() {
         >
           <motion.button
             onClick={() => navigate('/fired')}
-            className="text-xs px-3 py-1.5 rounded-lg tracking-wider"
+            className="min-h-[44px] text-sm px-3 py-1.5 rounded-xl"
             style={{
               background: 'rgba(255,255,255,0.04)',
               border: '1px solid rgba(255,255,255,0.08)',
@@ -654,7 +692,7 @@ export default function FiredChat() {
             <h2 className="text-sm font-bold truncate tracking-tight" style={{ color: 'rgba(255,255,255,0.92)' }}>
               {scenarioInfo?.emoji} {scenarioInfo?.title}
             </h2>
-            <p className="text-[11px] tracking-wide flex items-center gap-1.5 flex-wrap" style={{ color: 'rgba(255,255,255,0.45)' }}>
+            <p className="text-xs tracking-wide flex items-center gap-1.5 flex-wrap" style={{ color: '#bbb8c6' }}>
               <span>对手 · {PERSONALITY_LABELS[personalityId]}</span>
               {/* v1.3.2 — archetype recognition pill. Pink = full PUA
                   (demon), purple = medium (veteran), grey = subtle (rookie). */}
@@ -686,7 +724,7 @@ export default function FiredChat() {
 
           {/* Round counter chip */}
           <div
-            className="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold tracking-wider tabular-nums"
+            className="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold tracking-wider tabular-nums"
             style={{
               background: userTurnCount >= MAX_ROUNDS - 2
                 ? 'rgba(255,51,85,0.14)'
@@ -706,42 +744,35 @@ export default function FiredChat() {
           </div>
         </div>
 
-        {/* Mobile score HUD — hidden on desktop */}
-        <div
-          className="flex md:hidden items-center gap-2 px-4 py-2 shrink-0 overflow-x-auto"
-          style={{
-            background: 'rgba(0,0,0,0.25)',
-            borderBottom: '1px solid rgba(255,255,255,0.05)',
-          }}
-        >
-          {SCORE_DIMENSIONS.map((dim, i) => (
-            <div key={dim.key} className="flex items-center gap-1 shrink-0">
-              {i > 0 && (
-                <span className="text-[10px] mx-1" style={{ color: 'rgba(255,255,255,0.2)' }}>|</span>
-              )}
-              <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
-                {dim.shortLabel}
-              </span>
-              <span className="text-[10px] font-bold ml-0.5" style={{ color: dim.color }}>
-                {currentScores[dim.key]}
-              </span>
-            </div>
+        <button type="button" aria-label="打开场景与评分" aria-haspopup="dialog"
+          className="md:hidden shrink-0 flex items-center justify-between gap-1 px-3 min-h-[44px] w-full text-xs bg-black/20 border-b border-white/10 focus-visible:outline-amber-300"
+          onClick={() => setShowPanel(true)}>
+          {SCORE_DIMENSIONS.map(dim => (
+            <span key={dim.key} className="text-slate-300 tabular-nums">
+              {dim.shortLabel} <b style={{ color: dim.color }}>{currentScores[dim.key]}</b>
+            </span>
           ))}
-        </div>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+            <path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+        </button>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-4">
+        <div role="log" aria-label="谈判记录" className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-4">
           <AnimatePresence initial={false}>
             {messages.map((msg) => (
               <MessageBubble
                 key={msg.id}
                 message={msg}
-                onRetry={handleRetry}
+                onRetry={msg === messages[messages.length - 1] && !isOver &&
+                  (msg.retryAction === 'init' || msg.retryAction?.text === inputText)
+                  ? handleRetry : undefined}
                 isLoading={isLoading}
               />
             ))}
           </AnimatePresence>
 
+          {pending && <MessageBubble key={pending.id} message={pending} />}
           {/* Loading indicator */}
           {isLoading && (
             <motion.div
@@ -749,7 +780,7 @@ export default function FiredChat() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
             >
-              <div className="flex gap-1">
+              <div aria-hidden="true" className="flex gap-1 motion-reduce:hidden">
                 {[0, 1, 2].map((i) => (
                   <motion.div
                     key={i}
@@ -764,8 +795,8 @@ export default function FiredChat() {
                   />
                 ))}
               </div>
-              <span className="text-xs" style={{ color: 'rgba(255,68,68,0.6)' }}>
-                HR正在思考...
+              <span role="status" className="text-xs" style={{ color: '#ffc2be' }}>
+                {pending ? 'HR 正在回应…' : 'HR 正在准备开场…'}
               </span>
             </motion.div>
           )}
@@ -777,10 +808,10 @@ export default function FiredChat() {
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
             >
-              <p className="text-lg font-bold" style={{ color: '#FF6B35' }}>
+              <p className="text-lg font-bold" style={{ color: '#ffa58c' }}>
                 谈判结束
               </p>
-              <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.4)' }}>
+              <p className="text-xs mt-1" style={{ color: '#bbb8c6' }}>
                 正在生成结果...
               </p>
             </motion.div>
@@ -795,115 +826,35 @@ export default function FiredChat() {
           style={{
             background: 'rgba(6,6,18,0.55)',
             borderTop: '1px solid rgba(255,51,85,0.14)',
-            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+            paddingBottom: 'max(34px, env(safe-area-inset-bottom))',
           }}
         >
-          {/* Mobile suggestion chips — shown inline above input, hidden on desktop */}
-          <AnimatePresence>
-            {suggestions.length > 0 && !isOver && (
-              <motion.div
-                className="flex md:hidden flex-wrap gap-2 mb-3"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
-              >
-                {suggestions.map((sug, idx) => {
-                  const styleIcon =
-                    sug.style === 'aggressive'
-                      ? '\uD83D\uDD25'
-                      : sug.style === 'calm'
-                        ? '\uD83D\uDE0C'
-                        : '\u2696\uFE0F';
-                  const borderColor =
-                    sug.style === 'aggressive'
-                      ? 'rgba(255,68,68,0.4)'
-                      : sug.style === 'calm'
-                        ? 'rgba(34,197,94,0.4)'
-                        : 'rgba(59,130,246,0.4)';
-                  return (
-                    <motion.button
-                      key={idx}
-                      onClick={() => handleSend(sug.text)}
-                      disabled={isLoading}
-                      className="px-3 py-1.5 rounded-xl text-xs text-left max-w-[220px] truncate disabled:opacity-50"
-                      style={{
-                        background: 'rgba(255,255,255,0.03)',
-                        border: `1px solid ${borderColor}`,
-                        color: 'rgba(255,255,255,0.7)',
-                        backdropFilter: 'blur(10px)',
-                      }}
-                      whileTap={{ scale: 0.96 }}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: idx * 0.08 }}
-                    >
-                      {styleIcon} {sug.text}
-                    </motion.button>
-                  );
-                })}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Desktop suggestion buttons — hidden on mobile */}
-          <AnimatePresence>
-            {suggestions.length > 0 && !isOver && (
-              <motion.div
-                className="hidden md:flex flex-wrap gap-2 mb-3"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-              >
-                {suggestions.map((sug, idx) => {
-                  const styleIcon =
-                    sug.style === 'aggressive'
-                      ? '\uD83D\uDD25'
-                      : sug.style === 'calm'
-                        ? '\uD83D\uDE0C'
-                        : '\u2696\uFE0F';
-                  const borderColor =
-                    sug.style === 'aggressive'
-                      ? 'rgba(255,68,68,0.4)'
-                      : sug.style === 'calm'
-                        ? 'rgba(34,197,94,0.4)'
-                        : 'rgba(59,130,246,0.4)';
-                  return (
-                    <motion.button
-                      key={idx}
-                      onClick={() => handleSend(sug.text)}
-                      disabled={isLoading}
-                      className="px-3 py-2 rounded-xl text-xs text-left max-w-[280px] truncate disabled:opacity-50"
-                      style={{
-                        background: 'rgba(255,255,255,0.03)',
-                        border: `1px solid ${borderColor}`,
-                        color: 'rgba(255,255,255,0.7)',
-                        backdropFilter: 'blur(10px)',
-                      }}
-                      whileHover={{ scale: 1.02, background: 'rgba(255,255,255,0.06)' }}
-                      whileTap={{ scale: 0.98 }}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: idx * 0.1 }}
-                    >
-                      {styleIcon} {sug.text}
-                    </motion.button>
-                  );
-                })}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
+          {suggestions.length > 0 && !isLoading && !isOver && (
+            <div className="md:hidden flex gap-2 mb-2 items-center overflow-x-auto" aria-label="选一句放入草稿">
+              {suggestions.map((sug, idx) => (
+                <button key={idx} type="button" onClick={() => insertSuggestion(sug.text)}
+                  aria-label={'放入草稿，' + sug.text}
+                  className="text-left shrink-0 max-w-[78%] min-h-[44px] truncate rounded-xl px-3 text-sm text-slate-200 border border-white/15 bg-white/5 focus-visible:outline-amber-300">
+                  <span className="text-amber-200 mr-1.5" aria-hidden="true">＋</span>{sug.text}
+                </button>
+              ))}
+            </div>
+          )}
+          <div aria-live="polite" className="text-xs text-emerald-200">
+            {notice && <p className="mb-2">{notice}</p>}
+          </div>
           {/* Text input */}
           <div className="flex gap-3">
             <input
               ref={inputRef}
               type="text"
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
+              onChange={(e) => { setInputText(e.target.value); setNotice(''); }}
               onKeyDown={handleKeyDown}
               disabled={isLoading || isOver}
-              placeholder={isOver ? '谈判已结束' : '输入你的回应...'}
-              className="flex-1 px-4 py-3 rounded-xl text-sm outline-none transition disabled:opacity-40 focus:border-white/25"
+              aria-label="你的回应"
+              placeholder={isOver ? '谈判已结束' : isLoading ? '停止后可以继续编辑' : '输入你的回应…'}
+              className="min-w-0 flex-1 px-4 py-3 rounded-xl text-base md:text-sm transition disabled:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
               style={{
                 background: 'rgba(255,255,255,0.04)',
                 border: '1px solid rgba(255,255,255,0.08)',
@@ -911,28 +862,36 @@ export default function FiredChat() {
                 backdropFilter: 'blur(12px)',
               }}
             />
-            <motion.button
-              onClick={() => handleSend()}
-              disabled={isLoading || isOver || !inputText.trim()}
-              className="px-6 py-3 rounded-xl text-sm font-semibold tracking-wide disabled:opacity-30 disabled:cursor-not-allowed"
-              style={{
-                background: 'linear-gradient(135deg, #ff3355 0%, #ff8a4c 100%)',
-                color: '#fff',
-                boxShadow: '0 6px 24px rgba(255,51,85,0.3), inset 0 1px 0 rgba(255,255,255,0.16)',
-              }}
-              whileHover={
-                !isLoading && !isOver && inputText.trim()
-                  ? { scale: 1.03, y: -1 }
-                  : {}
-              }
-              whileTap={
-                !isLoading && !isOver && inputText.trim()
-                  ? { scale: 0.97 }
-                  : {}
-              }
-            >
-              发送 →
-            </motion.button>
+            {isLoading ? (
+              <button type="button" onClick={stopReply} aria-keyshortcuts="Escape" title="停止生成 (Esc)"
+                className="inline-flex items-center justify-center gap-2 shrink-0 min-h-[46px] px-4 rounded-xl text-sm font-semibold border border-[#fdac9a]/50 bg-[#ff8064]/10 text-[#ffd4c7] hover:bg-[#ff8064]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2" fill="currentColor"/></svg>
+                停止生成
+              </button>
+            ) : (
+              <motion.button
+                onClick={() => handleSend()}
+                disabled={isLoading || isOver || !inputText.trim()}
+                className="px-5 min-h-[46px] shrink-0 py-3 rounded-xl text-sm font-semibold tracking-wide disabled:opacity-55 disabled:cursor-not-allowed"
+                style={{
+                  background: inputText.trim() ? 'linear-gradient(120deg, #ff927f, #ffbd86)' : '#3f4051',
+                  color: inputText.trim() ? '#230f12' : '#f2f2fa',
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16)',
+                }}
+                whileHover={
+                  !isLoading && !isOver && inputText.trim()
+                    ? { scale: 1.03, y: -1 }
+                    : {}
+                }
+                whileTap={
+                  !isLoading && !isOver && inputText.trim()
+                    ? { scale: 0.97 }
+                    : {}
+                }
+              >
+                发送
+              </motion.button>
+            )}
           </div>
         </div>
       </div>
@@ -946,228 +905,13 @@ export default function FiredChat() {
           backdropFilter: 'blur(16px)',
         }}
       >
-        {/* Scenario info card */}
-        {scenarioInfo && (
-          <div
-            className="mx-4 mt-4 p-4 rounded-2xl"
-            style={{
-              background: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,68,68,0.15)',
-              backdropFilter: 'blur(20px)',
-            }}
-          >
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-2xl">{scenarioInfo.emoji}</span>
-              <div>
-                <h3 className="text-sm font-bold" style={{ color: '#FF6B35' }}>
-                  {scenarioInfo.title}
-                </h3>
-                <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                  {PERSONALITY_LABELS[personalityId]}
-                </p>
-              </div>
-            </div>
-            <p className="text-[11px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.4)' }}>
-              {scenarioInfo.description}
-            </p>
-          </div>
-        )}
-
-        {/* Score bars */}
-        <div
-          className="mx-4 mt-4 p-4 rounded-2xl"
-          style={{
-            background: 'rgba(255,255,255,0.03)',
-            border: '1px solid rgba(255,255,255,0.06)',
-            backdropFilter: 'blur(20px)',
-          }}
-        >
-          <h4
-            className="text-xs font-bold tracking-wider uppercase mb-4"
-            style={{ color: 'rgba(255,255,255,0.4)' }}
-          >
-            实时评分
-          </h4>
-          <div className="space-y-3">
-            {SCORE_DIMENSIONS.map((dim) => (
-              <div key={dim.key}>
-                <div className="flex justify-between items-center mb-1">
-                  <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.5)' }}>
-                    {dim.label}
-                  </span>
-                  <span className="text-[11px] font-bold" style={{ color: dim.color }}>
-                    {currentScores[dim.key]}
-                  </span>
-                </div>
-                <div
-                  className="h-2 rounded-full overflow-hidden"
-                  style={{ background: 'rgba(255,255,255,0.05)' }}
-                >
-                  <motion.div
-                    className="h-full rounded-full"
-                    style={{ background: dim.color }}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${currentScores[dim.key]}%` }}
-                    transition={{ duration: 0.8, ease: 'easeOut' }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Suggestions panel */}
-        <div
-          className="mx-4 mt-4 mb-4 p-4 rounded-2xl flex-1"
-          style={{
-            background: 'rgba(255,255,255,0.03)',
-            border: '1px solid rgba(255,255,255,0.06)',
-            backdropFilter: 'blur(20px)',
-          }}
-        >
-          <h4
-            className="text-xs font-bold tracking-wider uppercase mb-3"
-            style={{ color: 'rgba(255,255,255,0.4)' }}
-          >
-            策略建议
-          </h4>
-          {suggestions.length === 0 && !isLoading && (
-            <p className="text-[11px]" style={{ color: 'rgba(255,255,255,0.2)' }}>
-              等待对话开始...
-            </p>
-          )}
-          <div className="space-y-2">
-            {suggestions.map((sug, idx) => {
-              const icon =
-                sug.style === 'aggressive'
-                  ? '\uD83D\uDD25'
-                  : sug.style === 'calm'
-                    ? '\uD83D\uDE0C'
-                    : '\u2696\uFE0F';
-              const label =
-                sug.style === 'aggressive'
-                  ? '强硬回击'
-                  : sug.style === 'calm'
-                    ? '以退为进'
-                    : '依法维权';
-              return (
-                <motion.div
-                  key={idx}
-                  className="p-3 rounded-xl cursor-pointer"
-                  style={{
-                    background: 'rgba(255,255,255,0.02)',
-                    border: '1px solid rgba(255,255,255,0.05)',
-                  }}
-                  whileHover={{
-                    background: 'rgba(255,255,255,0.05)',
-                    borderColor: 'rgba(255,255,255,0.12)',
-                  }}
-                  onClick={() => handleSend(sug.text)}
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: idx * 0.1 }}
-                >
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <span className="text-sm">{icon}</span>
-                    <span className="text-[10px] font-bold" style={{ color: 'rgba(255,255,255,0.5)' }}>
-                      {label}
-                    </span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.6)' }}>
-                    {sug.text}
-                  </p>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
+        {panelContent}
       </div>
-
-      {/* MOBILE: Floating toggle button for bottom-drawer panel */}
-      <motion.button
-        onClick={() => setShowPanel(true)}
-        className="md:hidden fixed z-40 rounded-full flex items-center justify-center"
-        style={{
-          right: 16,
-          bottom: 'calc(env(safe-area-inset-bottom) + 92px)',
-          width: 48,
-          height: 48,
-          background: 'linear-gradient(135deg, rgba(255,68,68,0.85), rgba(255,107,53,0.85))',
-          border: '1px solid rgba(255,255,255,0.2)',
-          color: '#fff',
-          backdropFilter: 'blur(10px)',
-          boxShadow: '0 6px 20px rgba(0,0,0,0.35)',
-        }}
-        whileTap={{ scale: 0.9 }}
-        whileHover={{ scale: 1.05 }}
-        aria-label="打开场景/评分面板"
-      >
-        <span className="text-xl" aria-hidden>
-          &#x1F4CA;
-        </span>
-      </motion.button>
-
-      {/* MOBILE: Bottom-sheet drawer */}
-      <AnimatePresence>
-        {showPanel && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              className="md:hidden fixed inset-0 z-40"
-              style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)' }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setShowPanel(false)}
-            />
-            {/* Drawer */}
-            <motion.div
-              className="md:hidden fixed left-0 right-0 bottom-0 z-50 flex flex-col overflow-hidden rounded-t-3xl"
-              style={{
-                maxHeight: '82vh',
-                background: 'linear-gradient(180deg, #1a0d0b 0%, #120807 100%)',
-                borderTop: '1px solid rgba(255,68,68,0.25)',
-                paddingBottom: 'env(safe-area-inset-bottom)',
-              }}
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-            >
-              {/* Grabber handle + close */}
-              <div className="flex items-center justify-between px-4 pt-3 pb-1 shrink-0">
-                <div
-                  className="mx-auto w-10 h-1 rounded-full"
-                  style={{ background: 'rgba(255,255,255,0.2)' }}
-                />
-              </div>
-              <div
-                className="flex items-center justify-between px-4 pb-3 shrink-0"
-                style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}
-              >
-                <span className="text-xs font-bold tracking-wider" style={{ color: '#FF6B35' }}>
-                  场景 · 评分 · 建议
-                </span>
-                <button
-                  onClick={() => setShowPanel(false)}
-                  className="text-xs px-2 py-1 rounded-lg"
-                  style={{
-                    background: 'rgba(255,255,255,0.05)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    color: 'rgba(255,255,255,0.6)',
-                  }}
-                >
-                  关闭
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto pb-2">
-                <PanelContent />
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      {showPanel && (
+        <Sheet title="场景与评分" onClose={() => setShowPanel(false)}>
+          {panelContent}
+        </Sheet>
+      )}
     </div>
   );
 }
@@ -1224,7 +968,7 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
       transition={{ duration: 0.3 }}
     >
       <div
-        className={`max-w-[85%] rounded-2xl px-4 py-3 ${isLawyer ? 'text-[11px] italic' : 'text-sm'}`}
+        className={`max-w-[85%] rounded-2xl px-4 py-3 ${isLawyer ? 'text-xs italic' : 'text-sm'}`}
         style={{
           background: bgColor,
           border: `1px solid ${borderColor}`,
@@ -1237,22 +981,22 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
             className="text-[10px] font-bold uppercase tracking-wider mb-1"
             style={{
               color: isHR
-                ? 'rgba(255,68,68,0.6)'
+                ? '#ffab98'
                 : isUser
-                  ? 'rgba(59,130,246,0.6)'
+                  ? '#94c5ff'
                   : isLawyer
-                    ? 'rgba(34,197,94,0.5)'
-                    : 'rgba(255,200,0,0.5)',
+                    ? '#8de0b1'
+                    : '#ffdb89',
             }}
           >
             {label}
             {(isHR || isLawyer) && <AiGeneratedBadge className="ml-1.5" />}
           </div>
         )}
-        <p className="leading-relaxed whitespace-pre-wrap">{message.content}</p>
+        <p className="leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
         {/* v6.164 — AI 输出下方的法律免责(防止截图被当成法律意见)。 */}
         {(isHR || isLawyer) && (
-          <p className="mt-1.5 text-[10px] not-italic leading-snug" style={{ color: 'rgba(255,255,255,0.38)' }} data-ai-label="legal">
+          <p className="mt-1.5 text-xs not-italic leading-snug" style={{ color: '#b3abba' }} data-ai-label="legal">
             {t('ai.legalDisclaimer')}
           </p>
         )}
@@ -1282,7 +1026,7 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
           <motion.button
             onClick={() => onRetry(message.retryAction)}
             disabled={isLoading}
-            className="mt-2 px-3 py-1.5 rounded-lg text-[11px] font-bold disabled:opacity-40"
+            className="mt-2 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-40"
             style={{
               background: 'rgba(255,200,0,0.12)',
               border: '1px solid rgba(255,200,0,0.4)',

@@ -389,18 +389,21 @@ firedRouter.post('/chat', async (c) => {
     // v3.7.0 — HR reply runs on the premium model (default
     // claude-opus-4-7). All other fired-mode LLM calls stay on
     // getModel() which is the cheap default.
+    if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
     const hrRes = await callLLMWithTimeout('CHAT_REPLY', {
+      abortSignal: c.req.raw.signal,
       model: chatModel('premium', getHRModel()),
       system: systemPrompt,
       prompt: hrPrompt,
       maxOutputTokens: 400,
       temperature: 0.9,
     });
+    if (c.req.raw.signal.aborted || hrRes.cancelled) return new Response(null, { status: 499 });
     if (!hrRes.ok) {
       // v6.169 — 访客的 key 没配 / 被拒 / 欠费 / 限流是访客侧的事:warn 而不是 error,提示也说清原因
       const fixable = isUserFixable(hrRes.reason);
       routeLog[fixable ? 'warn' : 'error'](
-        { route: 'chat', reason: hrRes.reason, errorMessage: hrRes.errorMessage },
+        { route: 'chat', reason: hrRes.reason },
         'HR response LLM failed',
       );
       return c.json(
@@ -448,13 +451,16 @@ HR最新回复: ${hrResponse}
   "outcome": <如果isOver为true则返回{"compensationMonths": <number>, "maxPossible": <number>, "summary": "<结果总结>"}，否则为null>
 }`;
 
+      if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
       const scoringRes = await callLLMWithTimeout('SCORING', {
+        abortSignal: c.req.raw.signal,
         model: chatModel('main', getModel()),
         system: '你是一个严格输出JSON的评分系统。只输出合法的JSON，不要输出任何其他内容。',
         prompt: scoringPrompt,
         maxOutputTokens: 500,
         temperature: 0.3,
       });
+      if (c.req.raw.signal.aborted || scoringRes.cancelled) return new Response(null, { status: 499 });
       if (!scoringRes.ok) {
         routeLog.warn(
           { route: 'chat', reason: scoringRes.reason },
@@ -637,7 +643,9 @@ firedRouter.post('/suggest', async (c) => {
 
     const conversation = formatConversation(messages);
 
+    if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
     const suggestRes = await callLLMWithTimeout('SUGGESTIONS', {
+      abortSignal: c.req.raw.signal,
       model: chatModel('main', getModel()),
       system: `你是一位劳动法专家，正在帮助一位即将被裁员的员工准备回应。
 场景: ${scenario.title}
@@ -657,6 +665,7 @@ ${LEGAL_ADVISOR_GUARDRAIL}`,
       maxOutputTokens: 400,
       temperature: 0.8,
     });
+    if (c.req.raw.signal.aborted || suggestRes.cancelled) return new Response(null, { status: 499 });
 
     // Hardcoded fallback — used on timeout / parse error / LLM failure
     const fallbackSuggestions = [
