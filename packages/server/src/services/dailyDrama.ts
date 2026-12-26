@@ -115,7 +115,7 @@ async function generateTeaser(opts: {
     model,
     system: SYSTEM_PROMPT,
     prompt: `${archetypePart}\n${kindPart}\n\n请写一句开场提醒,18-30 字。`,
-    maxTokens: 80,
+    maxOutputTokens: 80,
     temperature: 1.0,
   });
   if (!res.ok) return fallback;

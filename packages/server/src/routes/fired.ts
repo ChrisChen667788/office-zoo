@@ -55,7 +55,7 @@ const packCreateLimiter = createRateLimiter({ windowMs: 3600_000, max: 5 });
 const packLikedByIp = new Set<string>();
 
 // v0.8.0 — same 5/hour/IP cap as talkshow's /generate. Scenario gen is even
-// more expensive (1400 maxTokens vs talkshow's 480) so the limit matters
+// more expensive (1400 maxOutputTokens vs talkshow's 480) so the limit matters
 // more here.
 const scenarioGenLimiter = createRateLimiter({ windowMs: 3600_000, max: 5 });
 
@@ -392,7 +392,7 @@ firedRouter.post('/chat', async (c) => {
       model: chatModel('premium', getHRModel()),
       system: systemPrompt,
       prompt: hrPrompt,
-      maxTokens: 400,
+      maxOutputTokens: 400,
       temperature: 0.9,
     });
     if (!hrRes.ok) {
@@ -451,7 +451,7 @@ HR最新回复: ${hrResponse}
         model: chatModel('main', getModel()),
         system: '你是一个严格输出JSON的评分系统。只输出合法的JSON，不要输出任何其他内容。',
         prompt: scoringPrompt,
-        maxTokens: 500,
+        maxOutputTokens: 500,
         temperature: 0.3,
       });
       if (!scoringRes.ok) {
@@ -668,7 +668,7 @@ firedRouter.post('/suggest', async (c) => {
 
 ${LEGAL_ADVISOR_GUARDRAIL}`,
       prompt: `对话记录:\n${conversation}\n\n请为员工生成3个回复建议。`,
-      maxTokens: 400,
+      maxOutputTokens: 400,
       temperature: 0.8,
     });
 

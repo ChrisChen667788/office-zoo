@@ -11,7 +11,7 @@
  * needed beyond a "create" CTA.
  *
  * Safety net:
- *  - Length-bounded by maxTokens + post-trim
+ *  - Length-bounded by maxOutputTokens + post-trim
  *  - Title separately generated (≤ 22 字 like seed titles)
  *  - Sanitizer strips meta-prefixes (the same pattern highlightCaption uses)
  *  - On LLM failure → return null so the route returns 502 cleanly
@@ -96,7 +96,7 @@ export async function generateTalkshowScript(
     system: SCRIPT_SYSTEM_PROMPT,
     prompt: bodyPrompt,
     // ~220 汉字 × 1.5 token/char ≈ 330,留点 buffer
-    maxTokens: 480,
+    maxOutputTokens: 480,
     temperature: 1.0,
   });
   if (!bodyRes.ok) return null;
@@ -111,7 +111,7 @@ export async function generateTalkshowScript(
     model,
     system: TITLE_SYSTEM_PROMPT,
     prompt: titlePrompt,
-    maxTokens: 60,
+    maxOutputTokens: 60,
     temperature: 0.95,
   });
   // Title failure is not fatal — fall back to a snippet of the topic so the

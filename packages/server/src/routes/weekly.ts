@@ -148,7 +148,7 @@ weeklyRoutes.post('/generate', async (c) => {
         model: chatModel('main', model()),
         system: sys,
         prompt: `本周关键事件: ${event}\n\n请按你的风格写出周报段落.`,
-        maxTokens: 480,
+        maxOutputTokens: 480,
         temperature: temp,
       });
       if (!res.ok) {
@@ -322,13 +322,13 @@ weeklyRoutes.post('/compare', async (c) => {
       model: chatModel('main', model()),
       system: boostedSys,
       prompt: `本周关键事件: ${event}\n\n请按你的风格写出周报段落.`,
-      maxTokens: 480, temperature: 1.0,
+      maxOutputTokens: 480, temperature: 1.0,
     }),
     callLLMWithTimeout('SPEECH', {
       model: chatModel('main', model()),
       system: spec.systemPrompt, // 中性, 没有偏好强化
       prompt: `本周关键事件: ${event}\n\n请按你的风格写出周报段落.`,
-      maxTokens: 480, temperature: 0.85,
+      maxOutputTokens: 480, temperature: 0.85,
     }),
   ]);
 

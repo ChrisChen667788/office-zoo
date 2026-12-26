@@ -47,7 +47,7 @@ describe('正文里的 <think> 思考段', () => {
   it('访客配置:台词里不带思考段,思考字数计入 reasoningChars', async () => {
     respond = () => chat('<think>先看看谁在甩锅</think>\n我投 player_2');
     const r = await runWithAi({ byok: byok({ provider: 'custom', baseURL: 'http://127.0.0.1:9/v1', model: 'MiniMax-M3' }) }, () =>
-      callLLMWithTimeout('VOTE', { model: chatModel('fast', 'x'), prompt: '投谁', maxTokens: 20, maxRetries: 0 }));
+      callLLMWithTimeout('VOTE', { model: chatModel('fast', 'x'), prompt: '投谁', maxOutputTokens: 20, maxRetries: 0 }));
     expect(r.ok).toBe(true);
     expect(r.text).toBe('我投 player_2');
     expect(r.reasoningChars).toBeGreaterThan(0);
@@ -56,7 +56,7 @@ describe('正文里的 <think> 思考段', () => {
   it('思考段被 max_tokens 截断、正文为空:当作空回复(和其它推理模型一样),不把思考当台词', async () => {
     respond = () => chat('<think>我得先想想谁最可疑', {}, 'length');
     const r = await runWithAi({ byok: byok({ provider: 'custom', baseURL: 'http://127.0.0.1:9/v1', model: 'MiniMax-M3' }) }, () =>
-      callLLMWithTimeout('CHECK', { model: chatModel('main', 'x'), prompt: '收到', maxTokens: 16, maxRetries: 0 }));
+      callLLMWithTimeout('CHECK', { model: chatModel('main', 'x'), prompt: '收到', maxOutputTokens: 16, maxRetries: 0 }));
     expect(r.ok).toBe(false);
     expect(r.reason).toBe('empty');
     expect(r.finishReason).toBe('length');
@@ -70,7 +70,7 @@ describe('正文里的 <think> 思考段', () => {
     respond = (url) => url.includes('minimax')
       ? new Response(JSON.stringify({ choices: [{ message: { content: '<think>嗯</think>这锅我不背' } }], base_resp: { status_code: 0 } }), { status: 200 })
       : chat('   ');
-    const r = await callLLMWithTimeout('SPEECH', { model: chatModel('main', 'gpt-4o-mini'), prompt: '说点什么', maxTokens: 60, maxRetries: 0 });
+    const r = await callLLMWithTimeout('SPEECH', { model: chatModel('main', 'gpt-4o-mini'), prompt: '说点什么', maxOutputTokens: 60, maxRetries: 0 });
     expect(r.ok).toBe(true);
     expect(r.text).toBe('这锅我不背');
   });
@@ -82,7 +82,7 @@ describe('正文里的 <think> 思考段', () => {
     respond = (url) => url.includes('minimax')
       ? new Response(JSON.stringify({ choices: [{ message: { content: '<think>我得先想想' } }], base_resp: { status_code: 0 } }), { status: 200 })
       : chat('   ');
-    const r = await callLLMWithTimeout('SPEECH', { model: chatModel('main', 'gpt-4o-mini'), prompt: '说点什么', maxTokens: 60, maxRetries: 0 });
+    const r = await callLLMWithTimeout('SPEECH', { model: chatModel('main', 'gpt-4o-mini'), prompt: '说点什么', maxOutputTokens: 60, maxRetries: 0 });
     expect(r.ok).toBe(false);
   });
 });
@@ -91,7 +91,7 @@ describe('实际规则表 + 真实 SDK 序列化，网络使用夹具', () => {
   it.each(['deepseek-flash','deepseek-v4-pro','unknown-model'])('短投票 %s',async model=>{
     respond = () => chat('player_2');
     const answer = await runWithAi({byok:byok({model})},()=>callLLMWithTimeout('VOTE',{
-      model:chatModel('fast','x'), prompt:'投谁', maxTokens:20, maxRetries:0
+      model:chatModel('fast','x'), prompt:'投谁', maxOutputTokens:20, maxRetries:0
     }));
     expect(answer.text).toBe('player_2');
     expect(sent).toHaveLength(1);

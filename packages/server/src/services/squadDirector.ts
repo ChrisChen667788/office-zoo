@@ -124,7 +124,7 @@ export async function directSquadStory(opts: {
     prompt,
     // 5 acts × ~250 tokens + recap ≈ 1400; cap generous since this is
     // the highest-value LLM call in the product.
-    maxTokens: 1800,
+    maxOutputTokens: 1800,
     temperature: 0.95,
   });
 

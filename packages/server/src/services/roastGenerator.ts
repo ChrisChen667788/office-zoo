@@ -61,7 +61,7 @@ export async function generateRoast(topic: string): Promise<string[]> {
     model: chatModel('main', modelName()),
     system: ROAST_SYSTEM,
     prompt: buildRoastPrompt(topic),
-    maxTokens: 360,
+    maxOutputTokens: 360,
     temperature: 1.05,
   });
   if (!res.ok) return [];

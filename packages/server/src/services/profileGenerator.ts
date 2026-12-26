@@ -65,7 +65,7 @@ export async function generatePersonalizedProfile(
     model,
     system: SYSTEM_PROMPT,
     prompt,
-    maxTokens: 220,
+    maxOutputTokens: 220,
     temperature: 0.95,
   });
   if (!res.ok) return fallback;

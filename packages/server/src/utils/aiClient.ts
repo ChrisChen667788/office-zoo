@@ -1,3 +1,4 @@
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 /**
  * aiClient — v6.167 — 全仓唯一的模型凭据入口(BYOK)。
  *
@@ -20,7 +21,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { createOpenAI } from '@ai-sdk/openai';
-import type { LanguageModelV1 } from '@ai-sdk/provider';
+import type { LanguageModelV2 } from '@ai-sdk/provider';
 import {
   findProvider,
   providerFromBaseURL,
@@ -101,13 +102,13 @@ export class NeedKeyError extends Error {
   }
 }
 
-function needKeyModel(): LanguageModelV1 {
+function needKeyModel(): LanguageModelV2 {
   const fail = async (): Promise<never> => { throw new NeedKeyError(); };
   return {
-    specificationVersion: 'v1',
+    specificationVersion: 'v2',
     provider: 'byok',
     modelId: 'need-key',
-    defaultObjectGenerationMode: undefined,
+    supportedUrls: {},
     doGenerate: fail,
     doStream: fail,
   };
@@ -146,7 +147,7 @@ function envChatProvider() {
   const endpoint = envChatEndpoint();
   // v6.169.6 — 按 OPENAI_BASE_URL 的域名认出是哪家,加上这家关闭思考的参数;认不出(聚合平台等)就原样发。
   // 现查全局 fetch(不在模块加载时捕获),测试里替换 fetch 也能生效。
-  return createOpenAI({ ...endpoint, fetch: thinkingOffFetch(providerFromBaseURL(endpoint.baseURL), (i, init) => fetch(i, init)) });
+  return createOpenAICompatible({ ...endpoint, name: 'local', fetch: thinkingOffFetch(providerFromBaseURL(endpoint.baseURL), (i, init) => fetch(i, init)) });
 }
 
 /**
@@ -161,16 +162,16 @@ export function byokEndpointProvider(cfg: ByokConfig): ByokProviderId | undefine
 }
 
 function byokChatProvider(cfg: ByokConfig) {
-  return createOpenAI({
+  const settings = {
     apiKey: cfg.apiKey,
     baseURL: resolveBaseURL(cfg),
     // v6.169.6 — 外面再包一层「关闭默认思考」;自定义地址按域名认模型商(填的是 api.deepseek.com 也照样关)
     fetch: thinkingOffFetch(byokEndpointProvider(cfg), noRedirectFetch),
-    // 第三方 OpenAI 兼容接口:不发 OpenAI 专有参数(stream_options 等)
-    compatibility: cfg.provider === 'openai' ? 'strict' : 'compatible',
     name: `byok.${cfg.provider}`,
     ...(cfg.provider === 'openrouter' ? { headers: { 'X-Title': 'OFFICE ZOO' } } : {}),
-  });
+  };
+  // SDK 5 默认使用 Responses。保留自定义网关的 Chat Completions 协议。
+  return cfg.provider === 'openai' ? createOpenAI(settings).chat : createOpenAICompatible(settings).chatModel;
 }
 
 /**
@@ -179,16 +180,16 @@ function byokChatProvider(cfg: ByokConfig) {
  *                      main / premium = 发言、HR 对话、编剧等(用 model)
  * @param serverModelId 本机 .env 模式下沿用各调用点原有的模型选择(OPENAI_MODEL / FIRED_HR_MODEL …)
  */
-export function chatModel(tier: ModelTier, serverModelId: string): LanguageModelV1 {
+export function chatModel(tier: ModelTier, serverModelId: string): LanguageModelV2 {
   const byok = currentByok();
   if (byok) {
     const id = tier === 'fast' ? byok.fastModel ?? byok.model : byok.model;
-    return byokChatProvider(byok)(id) as unknown as LanguageModelV1;
+    return byokChatProvider(byok)(id);
   }
   // v6.169.5 — 本机模式但 .env 没配 key:和托管版没配 key 一样报 need_key。以前会拿空令牌去请求第三方,
   // 被拒后给访客弹「你的 key 被拒绝了」,和「还没有可用的模型」横幅自相矛盾,还白白多一次外网请求。
   if (keyMode() === 'byok' || !serverKeyConfigured()) return needKeyModel();
-  return envChatProvider()(serverModelId) as unknown as LanguageModelV1;
+  return envChatProvider().chatModel(serverModelId);
 }
 
 /** 部分国产模型只接受 temperature ≤ 1:按访客选的模型商截断。 */

@@ -77,7 +77,7 @@ export async function generateFiredScenario(
     system: SYSTEM_PROMPT,
     prompt,
     // 7 fields × ~100 字 average ≈ 700 字 ≈ 1100 tokens, with JSON keys + buffer
-    maxTokens: 1400,
+    maxOutputTokens: 1400,
     temperature: 0.85,
   });
   if (!res.ok) return null;

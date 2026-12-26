@@ -52,7 +52,7 @@ async function captionOne(item: CaptionInput): Promise<string> {
       system: SYSTEM_PROMPT,
       prompt,
       // Captions are short — give the model just enough room.
-      maxTokens: 60,
+      maxOutputTokens: 60,
       temperature: 0.95,
     });
     if (!res.ok) return fallback;

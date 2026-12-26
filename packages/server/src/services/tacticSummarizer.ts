@@ -57,7 +57,7 @@ export async function summarizeTactic(opts: {
     model,
     system: SYSTEM_PROMPT,
     prompt,
-    maxTokens: 80,
+    maxOutputTokens: 80,
     temperature: 0.6,
   });
   if (!res.ok) {

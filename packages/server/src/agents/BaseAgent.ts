@@ -953,7 +953,7 @@ export class BaseAgent {
       // sanitizeSpeech truncates AFTER the model has burned tokens generating
       // it. With higher cap the speech body itself never gets cut even when
       // the meta tail eats 200+ tokens before sanitiser arrives.
-      maxTokens: 720,
+      maxOutputTokens: 720,
       temperature: 1.0,
     });
 
@@ -999,7 +999,7 @@ export class BaseAgent {
       model: chatModel('fast', model()),
       system: this.systemPrompt,
       prompt: votePrompt,
-      maxTokens: 20,
+      maxOutputTokens: 20,
       temperature: 0.5,
     });
 
@@ -1052,7 +1052,7 @@ export class BaseAgent {
       prompt: ghostPrompt,
       // 100 tokens ≈ 130 Chinese chars — generous headroom for the 25-char
       // target (was 60, occasionally truncating verbose Minimax outputs).
-      maxTokens: 100,
+      maxOutputTokens: 100,
       temperature: 1.0,
     });
 
@@ -1089,7 +1089,7 @@ export class BaseAgent {
       model: chatModel('fast', model()),
       system,
       prompt: ghostVotePrompt,
-      maxTokens: 20,
+      maxOutputTokens: 20,
       temperature: 0.6,
     });
 

@@ -137,7 +137,7 @@ async function llmReflect(events: Array<{ content: string }>, archetypeHint: str
     model: chatModel('main', model()),
     system,
     prompt,
-    maxTokens: 300,
+    maxOutputTokens: 300,
     temperature: 0.5,
   });
   if (!res.ok) {

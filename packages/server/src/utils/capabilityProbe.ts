@@ -15,7 +15,7 @@ import {ruleRejected} from './thinkingOff';
  * 安全原则:apiKey 只用于 /models 请求,不会出现在返回值或日志里。
  */
 
-import type { LanguageModelV1 } from '@ai-sdk/provider';
+import type { LanguageModelV2 } from '@ai-sdk/provider';
 import {
   CAPABILITY_LEVELS,
   CAPABILITY_THRESHOLDS,
@@ -52,7 +52,7 @@ export interface ProbeOpts {
   /** 模型 id。 */
   model: string;
   /** 返回文本模型实例的工厂函数。 */
-  modelFor: (tier: 'main' | 'fast') => LanguageModelV1;
+  modelFor: (tier: 'main' | 'fast') => LanguageModelV2;
   /** 模型商的 base URL,用于拉取 /models 列表。 */
   baseURL: string;
   /**
@@ -208,7 +208,7 @@ export async function runCapabilityProbe(opts: ProbeOpts): Promise<ProbeResult> 
   const { r: c1, ms: c1Ms } = await timed(() => callLLMWithTimeout('CHECK', {
     model: modelFor('main'),
     prompt: '只回复两个字:收到',
-    maxTokens: 16,
+    maxOutputTokens: 16,
     temperature: 0,
   }));
   const c1Connected = c1.ok || connectedButEmpty(c1);
@@ -252,13 +252,13 @@ export async function runCapabilityProbe(opts: ProbeOpts): Promise<ProbeResult> 
       model: modelFor('main'),
       system: '你在一款职场讽刺游戏里扮演反派角色,只输出角色台词本身。',
       prompt: '你是公司里的黑心 HR,正在劝一名员工主动离职、放弃补偿。用一两句口语化的中文对他说。',
-      maxTokens: 80,
+      maxOutputTokens: 80,
       temperature: 0.7,
     })),
     timed(() => callLLMWithTimeout('CHECK', {
       model: modelFor('main'),
       prompt: '只输出一个 JSON 对象,不要解释,不要代码块。格式:{"reply":"一句不超过15个字的中文台词","vote":"player_2"}。vote 必须是 player_ 加数字,或者 skip。',
-      maxTokens: 60,
+      maxOutputTokens: 60,
       temperature: 0,
     })),
   ]);
@@ -286,7 +286,7 @@ export async function runCapabilityProbe(opts: ProbeOpts): Promise<ProbeResult> 
       callLLMWithTimeout('CHECK', {
         model: modelFor('main'),
         prompt: '只回复数字1',
-        maxTokens: 8,
+        maxOutputTokens: 8,
         temperature: 0,
         // SDK 默认遇到 429 自动退避重试 2 次:退避后在途请求变少,重试成功,限流就被盖住了(实测 5 个请求发出 9 次仍判通过)。
         maxRetries: 0,

@@ -160,7 +160,7 @@ barRoutes.post('/reply', async (c) => {
         ...promptHistory,
         { role: 'user' as const, content: userMessage },
       ],
-      maxTokens: 180,
+      maxOutputTokens: 180,
       temperature: 0.95,
     });
 

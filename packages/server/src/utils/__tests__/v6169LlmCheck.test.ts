@@ -82,7 +82,7 @@ describe('kind=CHECK 不走 MiniMax 兜底', () => {
     const checkResult = await callLLMWithTimeout('CHECK', {
       model: chatModel('main', 'gpt-4o-mini'),
       prompt: '只回复两个字:收到',
-      maxTokens: 16,
+      maxOutputTokens: 16,
       temperature: 0,
     });
     expect(checkResult.ok).toBe(false);
@@ -95,7 +95,7 @@ describe('kind=CHECK 不走 MiniMax 兜底', () => {
     const speechResult = await callLLMWithTimeout('SPEECH', {
       model: chatModel('main', 'gpt-4o-mini'),
       prompt: '说点什么',
-      maxTokens: 60,
+      maxOutputTokens: 60,
       temperature: 0.8,
     });
     expect(speechResult.ok).toBe(true);
@@ -119,7 +119,7 @@ describe('kind=CHECK 不走 MiniMax 兜底', () => {
     const checkResult = await callLLMWithTimeout('CHECK', {
       model: chatModel('main', 'gpt-4o-mini'),
       prompt: '只回复两个字:收到',
-      maxTokens: 16,
+      maxOutputTokens: 16,
       temperature: 0,
       maxRetries: 0,
     });
@@ -132,7 +132,7 @@ describe('kind=CHECK 不走 MiniMax 兜底', () => {
     const voteResult = await callLLMWithTimeout('VOTE', {
       model: chatModel('fast', 'gpt-4o-mini'),
       prompt: 'player_1',
-      maxTokens: 8,
+      maxOutputTokens: 8,
       temperature: 0,
       maxRetries: 0,
     });
@@ -147,7 +147,7 @@ describe('LLMCallResult 携带元数据字段', () => {
     const r = await callLLMWithTimeout('CHECK', {
       model: chatModel('main', 'gpt-4o-mini'),
       prompt: '只回复两个字:收到',
-      maxTokens: 16,
+      maxOutputTokens: 16,
       temperature: 0,
     });
     expect(r.ok).toBe(true);
@@ -164,7 +164,7 @@ describe('LLMCallResult 携带元数据字段', () => {
       () => callLLMWithTimeout('CHECK', {
         model: chatModel('main', 'deepseek-flash'),
         prompt: '只回复两个字:收到',
-        maxTokens: 16,
+        maxOutputTokens: 16,
         temperature: 0,
       }),
     );

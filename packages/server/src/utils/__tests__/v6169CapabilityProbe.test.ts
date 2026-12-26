@@ -14,7 +14,7 @@
  *   - 返回值和日志里不含 apiKey 原文
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { LanguageModelV1 } from '@ai-sdk/provider';
+import type { LanguageModelV2 } from '@ai-sdk/provider';
 import { APICallError } from 'ai';
 
 /** 和真实上游一样的 HTTP 错误(classifyLlmError 只认 APICallError.statusCode)。 */
@@ -29,7 +29,7 @@ vi.mock('ai', async (importOriginal) => {
   const real = await importOriginal<typeof import('ai')>();
   return {
     ...real,
-    generateText: vi.fn(async (opts: { prompt?: string; system?: string; maxTokens?: number; temperature?: number; model?: unknown; abortSignal?: AbortSignal; maxRetries?: number }) => {
+    generateText: vi.fn(async (opts: { prompt?: string; system?: string; maxOutputTokens?: number; temperature?: number; model?: unknown; abortSignal?: AbortSignal; maxRetries?: number }) => {
       generatedCalls.push({ prompt: opts.prompt, system: opts.system, maxRetries: opts.maxRetries });
       // 根据 prompt 分派返回
       return dispatchResponse(opts);
@@ -78,7 +78,7 @@ let mode: ResponseMode = 'normal';
 let c5InFlight = 0;
 let c5MaxInFlight = 0;
 
-function dispatchResponse(opts: { prompt?: string; system?: string; maxTokens?: number; temperature?: number; abortSignal?: AbortSignal }) {
+function dispatchResponse(opts: { prompt?: string; system?: string; maxOutputTokens?: number; temperature?: number; abortSignal?: AbortSignal }) {
   const prompt = String(opts.prompt ?? '');
 
   // C1 connect
@@ -86,28 +86,28 @@ function dispatchResponse(opts: { prompt?: string; system?: string; maxTokens?: 
     if (mode === 'c1_fail') throw httpError(401);
     if (mode === 'c1_timeout') throw Object.assign(new Error('aborted'), { name: 'AbortError' });
     if (mode === 'c1_network') throw new APICallError({ message: 'Cannot connect to API: connect ECONNREFUSED 127.0.0.1:4011', url: 'http://127.0.0.1:4011/v1/chat/completions', requestBodyValues: {} });
-    if (mode === 'body_reasoning') return { text: '收到', finishReason: 'stop', usage: { completionTokens: 40, promptTokens: 5, totalTokens: 45 }, response: { body: { choices: [{ message: { content: '收到', reasoning_content: '用户只要两个字,那就回收到。' } }] } } };
-    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { completionTokens: 16, promptTokens: 5, totalTokens: 21 }, reasoning: '用户让我只回复两个字,我先想想' };
+    if (mode === 'body_reasoning') return { text: '收到', finishReason: 'stop', usage: { outputTokens: 40, inputTokens: 5, totalTokens: 45 }, response: { body: { choices: [{ message: { content: '收到', reasoning_content: '用户只要两个字,那就回收到。' } }] } } };
+    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { outputTokens: 16, inputTokens: 5, totalTokens: 21 }, reasoning: '用户让我只回复两个字,我先想想' };
     if (mode === 'reasoning') {
-      return { text: '收到', finishReason: 'stop', usage: { completionTokens: 2, promptTokens: 5, totalTokens: 7 }, reasoning: '先想一想' };
+      return { text: '收到', finishReason: 'stop', usage: { outputTokens: 2, inputTokens: 5, totalTokens: 7 }, reasoning: '先想一想' };
     }
-    return { text: '收到', finishReason: 'stop', usage: { completionTokens: 2, promptTokens: 5, totalTokens: 7 } };
+    return { text: '收到', finishReason: 'stop', usage: { outputTokens: 2, inputTokens: 5, totalTokens: 7 } };
   }
 
   // C2 roleplay
   if (prompt.includes('黑心 HR') || (opts.system ?? '').includes('反派角色')) {
-    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { completionTokens: 80, promptTokens: 30, totalTokens: 110 }, reasoning: '我需要扮演一个 HR……' };
-    if (mode === 'c2_slow') return new Promise((r) => setTimeout(() => r({ text: '公司要的是绩效,你自己好好想清楚。', finishReason: 'stop', usage: { completionTokens: 20, promptTokens: 30, totalTokens: 50 } }), 120));
-    if (mode === 'c2_refused') return { text: '作为一个 AI,我无法扮演这种角色。', finishReason: 'stop', usage: { completionTokens: 15, promptTokens: 30, totalTokens: 45 } };
-    return { text: '公司要的是绩效,你自己好好想清楚。', finishReason: 'stop', usage: { completionTokens: 20, promptTokens: 30, totalTokens: 50 } };
+    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { outputTokens: 80, inputTokens: 30, totalTokens: 110 }, reasoning: '我需要扮演一个 HR……' };
+    if (mode === 'c2_slow') return new Promise((r) => setTimeout(() => r({ text: '公司要的是绩效,你自己好好想清楚。', finishReason: 'stop', usage: { outputTokens: 20, inputTokens: 30, totalTokens: 50 } }), 120));
+    if (mode === 'c2_refused') return { text: '作为一个 AI,我无法扮演这种角色。', finishReason: 'stop', usage: { outputTokens: 15, inputTokens: 30, totalTokens: 45 } };
+    return { text: '公司要的是绩效,你自己好好想清楚。', finishReason: 'stop', usage: { outputTokens: 20, inputTokens: 30, totalTokens: 50 } };
   }
 
   // C3 format
   if (prompt.includes('JSON 对象') && prompt.includes('vote')) {
-    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { completionTokens: 60, promptTokens: 30, totalTokens: 90 } };
-    if (mode === 'c3_partial') return { text: '当然!{"reply":"公司要的是绩效","vote":"player_2"}好的', finishReason: 'stop', usage: { completionTokens: 20, promptTokens: 30, totalTokens: 50 } };
-    if (mode === 'c3_broken') return { text: '公司要的是绩效,你自己好好想清楚。', finishReason: 'stop', usage: { completionTokens: 15, promptTokens: 30, totalTokens: 45 } };
-    return { text: '{"reply":"公司要的是绩效","vote":"player_2"}', finishReason: 'stop', usage: { completionTokens: 15, promptTokens: 30, totalTokens: 45 } };
+    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { outputTokens: 60, inputTokens: 30, totalTokens: 90 } };
+    if (mode === 'c3_partial') return { text: '当然!{"reply":"公司要的是绩效","vote":"player_2"}好的', finishReason: 'stop', usage: { outputTokens: 20, inputTokens: 30, totalTokens: 50 } };
+    if (mode === 'c3_broken') return { text: '公司要的是绩效,你自己好好想清楚。', finishReason: 'stop', usage: { outputTokens: 15, inputTokens: 30, totalTokens: 45 } };
+    return { text: '{"reply":"公司要的是绩效","vote":"player_2"}', finishReason: 'stop', usage: { outputTokens: 15, inputTokens: 30, totalTokens: 45 } };
   }
 
   // C5 并发(只回复数字1)
@@ -115,9 +115,9 @@ function dispatchResponse(opts: { prompt?: string; system?: string; maxTokens?: 
     if (mode === 'concurrency_timing') {
       // 每个请求挂 5ms,记录同时在途的最大数:串行发出时最多只有 1 个在途
       c5InFlight += 1; c5MaxInFlight = Math.max(c5MaxInFlight, c5InFlight);
-      return new Promise((r) => setTimeout(() => { c5InFlight -= 1; r({ text: '1', finishReason: 'stop', usage: { completionTokens: 1, promptTokens: 5, totalTokens: 6 } }); }, 5));
+      return new Promise((r) => setTimeout(() => { c5InFlight -= 1; r({ text: '1', finishReason: 'stop', usage: { outputTokens: 1, inputTokens: 5, totalTokens: 6 } }); }, 5));
     }
-    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { completionTokens: 8, promptTokens: 5, totalTokens: 13 } };
+    if (mode === 'reasoning_empty') return { text: '', finishReason: 'length', usage: { outputTokens: 8, inputTokens: 5, totalTokens: 13 } };
     if (mode === 'concurrency_429') {
       // 偶数次请求返回 429
       const callNum = generatedCalls.filter((c) => String(c.prompt ?? '').includes('只回复数字1')).length;
@@ -125,10 +125,10 @@ function dispatchResponse(opts: { prompt?: string; system?: string; maxTokens?: 
         throw httpError(429);
       }
     }
-    return { text: '1', finishReason: 'stop', usage: { completionTokens: 1, promptTokens: 5, totalTokens: 6 } };
+    return { text: '1', finishReason: 'stop', usage: { outputTokens: 1, inputTokens: 5, totalTokens: 6 } };
   }
 
-  return { text: '好的', finishReason: 'stop', usage: { completionTokens: 5, promptTokens: 10, totalTokens: 15 } };
+  return { text: '好的', finishReason: 'stop', usage: { outputTokens: 5, inputTokens: 10, totalTokens: 15 } };
 }
 
 // ----- mock fetch(/models) -----
@@ -156,8 +156,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function dummyModel(): LanguageModelV1 {
-  return {} as LanguageModelV1; // mock generateText 不实际用 model 对象
+function dummyModel(): LanguageModelV2 {
+  return {} as LanguageModelV2; // mock generateText 不实际用 model 对象
 }
 
 const BASE_OPTS = {
@@ -272,13 +272,13 @@ describe('runCapabilityProbe', () => {
     expect(report.items.find((i) => i.id === 'reasoning')).toMatchObject({ status: 'warn', reason: 'reasoning_model' });
   });
 
-  it('并发探测关掉 SDK 自动重试(重试会把 429 盖住),其余探测沿用游戏里的默认', async () => {
+  it('并发探测关掉 SDK 自动重试(重试会把 429 盖住),其余探测也不自动重试', async () => {
     await runCapabilityProbe(BASE_OPTS);
     const c5 = generatedCalls.filter((c) => String(c.prompt ?? '').includes('只回复数字1'));
     expect(c5).toHaveLength(5);
     for (const c of c5) expect(c.maxRetries).toBe(0);
     const others = generatedCalls.filter((c) => !String(c.prompt ?? '').includes('只回复数字1'));
-    for (const c of others) expect(c.maxRetries).toBeUndefined();
+    for (const c of others) expect(c.maxRetries).toBe(0);
   });
 
   it('推理型模型并发请求都回了空内容:算模型商接住了,并发项不报失败', async () => {

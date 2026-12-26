@@ -79,7 +79,7 @@ export async function generateReactionLine(ctx: ReactionLineContext): Promise<st
       model: chatModel('fast', getModel()),
       system: built.system,
       prompt: built.prompt,
-      maxTokens: 60,
+      maxOutputTokens: 60,
       temperature: 1.0,
     });
     if (!res.ok || !res.text?.trim()) return fallbackReactionLine(ctx);

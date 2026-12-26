@@ -113,7 +113,7 @@ export interface LLMCallResult {
   // v6.169.5 — 能力检测需要的元数据:结束原因、完成 token 数、推理内容字符数。
   /** generateText 返回的 finishReason(stop / length / …)。 */
   finishReason?: string;
-  /** generateText 返回的 usage.completionTokens。 */
+  /** generateText 返回的 usage.outputTokens。 */
   completionTokens?: number;
   /** reasoning 字段的长度(推理型模型填充);0 表示没有推理内容。 */
   reasoningChars?: number;
@@ -129,6 +129,10 @@ export interface LLMCallResult {
  */
 export function reasoningCharsOf(result: { reasoning?: unknown; response?: { body?: unknown } }): number {
   if (typeof result.reasoning === 'string' && result.reasoning.length > 0) return result.reasoning.length;
+  if (Array.isArray(result.reasoning)) {
+    const size = result.reasoning.reduce((n, part) => n + (typeof part?.text === 'string' ? part.text.length : 0), 0);
+    if (size) return size;
+  }
   const body = result.response?.body as {
     choices?: Array<{ message?: { reasoning_content?: unknown; reasoning?: unknown } }>;
     usage?: { completion_tokens_details?: { reasoning_tokens?: unknown } };
@@ -148,7 +152,7 @@ export function reasoningCharsOf(result: { reasoning?: unknown; response?: { bod
  *
  * @example
  *   const res = await callLLMWithTimeout('SPEECH', {
- *     model, system: this.systemPrompt, prompt, maxTokens: 340, temperature: 1.0,
+ *     model, system: this.systemPrompt, prompt, maxOutputTokens: 340, temperature: 1.0,
  *   });
  *   if (!res.ok) return this.fallbackSpeech();
  *   return res.text.trim();
@@ -166,6 +170,7 @@ export async function callLLMWithTimeout(
 
   try {
     const result = await generateText({
+      maxRetries: 0,
       ...options,
       ...(temperature !== undefined ? { temperature } : {}),
       abortSignal: controller.signal,
@@ -178,7 +183,8 @@ export async function callLLMWithTimeout(
     const { text, thinkChars } = stripThinkTags(result.text ?? '');
     const reasoningChars = reasoningCharsOf(result) + thinkChars;
     // 模型商不回 usage 时 SDK 给 NaN:当作「不知道」,速度估算改按字数
-    const completionTokens = Number.isFinite(usage?.completionTokens) && usage.completionTokens >= 0 ? usage.completionTokens : undefined;
+    const output = usage?.outputTokens;
+    const completionTokens = typeof output === 'number' && Number.isFinite(output) && output >= 0 ? output : undefined;
 
     const trimmed = text?.trim() ?? '';
     if (!trimmed) {
@@ -258,7 +264,7 @@ export async function callLLMWithTimeout(
 //   MiniMax-M1 / Text-01 ❌ choices:null (no quota)
 //   abab6.5*-chat        ❌ choices:null (no quota)
 //
-// We translate the ai-sdk options shape (system / prompt / maxTokens /
+// We translate the ai-sdk options shape (system / prompt / maxOutputTokens /
 // temperature) into Minimax's OpenAI-compatible message array and parse the
 // first choice's content. Sticky-dead flag avoids repeat retries.
 // ---------------------------------------------------------------------------
@@ -302,7 +308,7 @@ async function tryMinimaxFallback(
         // truncate. The caller's hint takes priority — speech callers pass
         // 480, vote/ghost pass <=100, so the default only kicks in for
         // unmapped paths.
-        max_tokens: (options as any).maxTokens ?? 512,
+        max_tokens: (options as any).maxOutputTokens ?? 512,
         temperature: (options as any).temperature ?? 0.8,
       }),
     });

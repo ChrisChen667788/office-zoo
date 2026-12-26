@@ -4,7 +4,7 @@
  *  - 模型调用失败:结构化计数进 /api/health,错误摘要里的 key 被打码
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { MockLanguageModelV1 } from 'ai/test';
+import { MockLanguageModelV2 } from 'ai/test';
 import { analyticsConfig, configRoutes } from '../../routes/config';
 import { callLLMWithTimeout } from '../llm';
 import { llmStatsSnapshot, __resetLlmStatsForTest } from '../llmStats';
@@ -67,7 +67,7 @@ describe('redactSecrets', () => {
 
 describe('callLLMWithTimeout 失败路径', () => {
   it('上游报错:返回 ok:false + 打码后的错误;计入 /api/health 统计', async () => {
-    const model = new MockLanguageModelV1({
+    const model = new MockLanguageModelV2({
       doGenerate: async () => { throw new Error('401 Incorrect API key provided: sk-live-SECRETSECRET1234567890'); },
     });
     const r = await callLLMWithTimeout('SPEECH', { model, prompt: 'hi' });
@@ -81,11 +81,11 @@ describe('callLLMWithTimeout 失败路径', () => {
   });
 
   it('成功调用计入 ok;空回复计入 empty', async () => {
-    const good = new MockLanguageModelV1({
-      doGenerate: async () => ({ rawCall: { rawPrompt: null, rawSettings: {} }, finishReason: 'stop', usage: { promptTokens: 1, completionTokens: 1 }, text: '收到' }),
+    const good = new MockLanguageModelV2({
+      doGenerate: async () => ({ warnings: [], finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 1 + 1 }, content: [{type: 'text', text: '收到'}] }),
     });
-    const empty = new MockLanguageModelV1({
-      doGenerate: async () => ({ rawCall: { rawPrompt: null, rawSettings: {} }, finishReason: 'stop', usage: { promptTokens: 1, completionTokens: 0 }, text: '  ' }),
+    const empty = new MockLanguageModelV2({
+      doGenerate: async () => ({ warnings: [], finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 0, totalTokens: 1 + 0 }, content: [{type: 'text', text: '  '}] }),
     });
     expect((await callLLMWithTimeout('VOTE', { model: good, prompt: 'x' })).ok).toBe(true);
     expect((await callLLMWithTimeout('VOTE', { model: empty, prompt: 'x' })).reason).toBe('empty');

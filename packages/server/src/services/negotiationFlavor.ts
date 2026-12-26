@@ -106,7 +106,7 @@ export async function generateHRLine(ctx: HRLineContext): Promise<string> {
       model: chatModel('fast', getHRModel()),
       system: built.system,
       prompt: built.prompt,
-      maxTokens: 80,
+      maxOutputTokens: 80,
       temperature: 0.95,
     });
     if (!res.ok || !res.text?.trim()) return fallbackHRLine(ctx);

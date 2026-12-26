@@ -8,11 +8,13 @@
     "start": "node --import tsx src/index.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^1.0.0",
+    "@ai-sdk/openai": "^2.0.146",
+    "@ai-sdk/openai-compatible": "^1.0.65",
+    "@ai-sdk/provider": "^2.0.5",
     "@furball/shared": "*",
     "@hono/node-server": "^1.13.0",
     "@types/pg": "^8.20.0",
-    "ai": "^4.0.0",
+    "ai": "^5.0.303",
     "dotenv": "^16.4.0",
     "hono": "^4.6.0",
     "nanoid": "^5.0.0",
