@@ -454,7 +454,7 @@ export default function Classic() {
       // leave discussion (server only emits during discussion anyway, but
       // clearing here lets the UI hide the bar between rounds).
       if (data.phase !== 'discussion') clearDiscussionProgress();
-      else setLastElim(previous => previous?.type === 'kill' ? null : previous);
+      else setLastElim(null);
       // v6.24 P2 — clear last round's ghost-vote tally when a new voting
       // round starts so the incremental ghost_vote_cast events land in
       // a fresh map. (vote_result already overrides on conclusion, but
