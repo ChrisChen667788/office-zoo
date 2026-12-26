@@ -116,9 +116,20 @@ export interface ClientToServerEvents {
 }
 
 // Server → Client events
+// A cumulative snapshot makes packet loss harmless. Only the first
+// AI speaker in each round can preview. The playback event is authoritative.
+export interface SpeechDelta {
+  gameId: string;
+  round: number;
+  playerId: string;
+  seq: number;
+  text: string;
+}
+
 export interface ServerToClientEvents {
   'game:state': (state: SerializedGameState) => void;
   'game:phase_change': (data: { phase: GamePhase; round: number }) => void;
+  'speech:delta': (data: SpeechDelta) => void;
   'game:speech_start': (data: { playerId: string; playerName: string }) => void;
   /**
    * v6.8 P4.2 — discussion playback progress. Emitted immediately before

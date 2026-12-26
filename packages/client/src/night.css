@@ -510,3 +510,13 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
 @media(max-width:530px){.oz-signal{font-size:13px;gap:4px;padding-left:12px}.oz-signal button:first-of-type{max-width:32%}}
 
 #root .oz-signal button{min-width:44px;min-height:44px}
+
+/* In discussion keep the live line directly below the board. The phase
+   tip yields to dialogue on compact screens, the log scrolls independently. */
+.oz-classic .oz-dialogue { scroll-padding-block: 10px; overscroll-behavior: contain; }
+@media (max-width: 768px) {
+  .oz-classic .oz-event-list { flex: none !important; max-height: 24dvh; }
+  .oz-classic .game-side[data-phase="discussion"] .oz-dialogue { order: -1; flex-shrink: 0; }
+  .oz-classic:has(.game-side[data-phase="discussion"]) .oz-phase-tip { display: none; }
+  .oz-classic .game-layout-row > .game-stage { min-height: min(36dvh, 72vw); }
+}

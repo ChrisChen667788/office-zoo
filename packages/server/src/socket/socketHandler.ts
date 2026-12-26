@@ -1,3 +1,4 @@
+import type { SpeechDelta } from '@furball/shared';
 import { Server as SocketServer, Socket } from 'socket.io';
 import { z } from 'zod';
 import { GameEngine } from '../engine/GameEngine';
@@ -744,6 +745,11 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
         });
       }, i * 1500); // Stagger by 1.5s each
     });
+  });
+
+  // Preview cannot enter replay, scoring, speech counters or TTS.
+  engine.on('speech_delta', (data: SpeechDelta) => {
+    if (gameId === data.gameId) io.to(gameId).volatile.emit('speech:delta', data);
   });
 
   // Speech queue for sequential playback

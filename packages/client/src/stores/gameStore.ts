@@ -1,3 +1,4 @@
+import type { SpeechDelta } from '@furball/shared';
 /**
  * Game state store — fine-grained selectors to minimize re-renders.
  *
@@ -167,6 +168,8 @@ interface GameActions {
     }>;
     tickAt: number;
   }) => void;
+  previewSpeech: (delta: SpeechDelta) => void;
+  closePreview: () => void;
   setSpeaker: (playerId: string | null) => void;
   addSpeech: (speech: SpeechItem) => void;
   setDiscussionProgress: (current: number, total: number, round: number) => void;
@@ -215,6 +218,8 @@ interface GameStore {
   // Speech state
   currentSpeaker: string | null;
   currentSpeech: SpeechItem | null;
+  preview: SpeechDelta | null;
+  closedPreviewRound: number;
   speechHistory: SpeechItem[];
 
   /** v6.8 P4.2 — wave progress within the current discussion phase.
@@ -250,6 +255,8 @@ const INITIAL_STATE = {
   hotNames: [],
   currentSpeaker: null,
   currentSpeech: null,
+  preview: null,
+  closedPreviewRound: -1,
   speechHistory: [],
   discussionProgress: { current: 0, total: 0, round: 0 },
   ghostComments: [],
@@ -352,6 +359,7 @@ export const useGameStore = create<GameStore>((set) => ({
           seenPid.has(p.id) ? false : (seenPid.add(p.id), true));
 
         return {
+          preview: state.phase === 'discussion' && s.round === state.round ? s.preview : null,
           phase: state.phase,
           players: uniquePlayers,
           round: state.round,
@@ -392,10 +400,22 @@ export const useGameStore = create<GameStore>((set) => ({
         return { players: next };
       }),
 
+    previewSpeech: (d) => set((s) => {
+      if (!d || s.gameId !== d.gameId || s.phase !== 'discussion' || s.round !== d.round ||
+        s.closedPreviewRound >= d.round || !Number.isSafeInteger(d.seq) || d.seq < 1 ||
+        typeof d.text !== 'string' || !d.text || d.text.length > 420 ||
+        !s.players.some(p => p.id === d.playerId) ||
+        (s.preview && (s.preview.seq >= d.seq || s.preview.playerId !== d.playerId))) return s;
+      return { preview: d };
+    }),
+    closePreview: () => set((s) => ({
+      preview: null, closedPreviewRound: Math.max(s.round, s.closedPreviewRound),
+    })),
     setSpeaker: (playerId) => set({ currentSpeaker: playerId }),
 
     addSpeech: (speech) =>
       set((s) => ({
+        preview: null, closedPreviewRound: s.round,
         currentSpeech: speech,
         speechHistory: [...s.speechHistory, speech],
       })),
@@ -408,7 +428,7 @@ export const useGameStore = create<GameStore>((set) => ({
 
     clearSpeeches: () =>
       set({
-        speechHistory: [], currentSpeech: null, currentSpeaker: null,
+        speechHistory: [], currentSpeech: null, currentSpeaker: null, preview: null,
         discussionProgress: { current: 0, total: 0, round: 0 },
       }),
 
@@ -479,6 +499,7 @@ export const useWinner = () => useGameStore((s) => s.winner);
 export const useMarket = () => useGameStore((s) => s.market);
 export const useDualMode = () => useGameStore((s) => s.mode === 'dual');
 
+export const useSpeechPreview = () => useGameStore((s) => s.preview);
 export const useCurrentSpeaker = () => useGameStore((s) => s.currentSpeaker);
 export const useCurrentSpeech = () => useGameStore((s) => s.currentSpeech);
 export const useSpeechHistory = () => useGameStore((s) => s.speechHistory);

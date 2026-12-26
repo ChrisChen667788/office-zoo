@@ -22,6 +22,7 @@
  *                       teaser screen and tolerance is high)
  */
 
+import { streamOpening, type SpeechPreview } from './speechStream';
 import { APICallError, generateText } from 'ai';
 import { logger } from './logger';
 import { recordLlmCall } from './llmStats';
@@ -143,6 +144,24 @@ export function reasoningCharsOf(result: { reasoning?: unknown; response?: { bod
   }
   const rt = Number(body?.usage?.completion_tokens_details?.reasoning_tokens);
   return Number.isFinite(rt) && rt > 0 ? 1 : 0;
+}
+
+// Preview is opt-in. A partially delivered stream cannot be safely retried
+// on another provider. One request, one stats entry, one final speech.
+export async function callOpeningSpeech(
+  options: Parameters<typeof streamOpening>[0], preview: SpeechPreview,
+): Promise<LLMCallResult> {
+  const start = Date.now();
+  try {
+    const text = await streamOpening(options, preview, LLM_TIMEOUTS.SPEECH);
+    if (!text) return reportFailure('SPEECH', options, start, { ok:false, text:'', reason:'empty' });
+    recordLlmCall('SPEECH', { ok:true });
+    return { ok:true, text };
+  } catch (err) {
+    const reason = (err as Error)?.name === 'TimeoutError' ? 'timeout' : classifyLlmError(err);
+    if (reason && USER_FIXABLE.has(reason)) reportAiFailure(reason as AiFailReason);
+    return reportFailure('SPEECH', options, start, { ok:false, text:'', reason });
+  }
 }
 
 /**

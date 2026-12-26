@@ -322,6 +322,7 @@ export function resolveBaseURL(cfg: ByokConfig): string {
  * 地址填的就是某家官方接口时,照样能用这家的已知模型表和关闭思考的参数。认不出(聚合平台、自建网关)返回 undefined。
  */
 const PROVIDER_HOSTS: ReadonlyArray<readonly [string, ByokProviderId]> = [
+  ['api.minimax.cn', 'minimax'],
   ...BYOK_PROVIDERS.filter((p) => p.baseURL).map((p) => [new URL(p.baseURL).hostname, p.id] as const),
 ];
 export function providerFromBaseURL(baseURL: string): ByokProviderId | undefined {
@@ -342,6 +343,11 @@ export interface ThinkingOffRule {
   source: string;
 }
 export const THINKING_OFF: Readonly<Partial<Record<ByokProviderId, ThinkingOffRule>>> = {
+  minimax: {
+    field: 'thinking', value: { type: 'disabled' },
+    models: /^MiniMax-M3$/,
+    source: 'https://platform.minimax.cn/docs/guides/text-models-matrix',
+  },
   deepseek: {
     field: 'thinking', value: { type: 'disabled' },
     models: /^deepseek-(?:flash|v4-pro)$/,

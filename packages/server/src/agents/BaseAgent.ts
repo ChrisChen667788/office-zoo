@@ -5,7 +5,8 @@ import {
   type GameLocale,
 } from '@furball/shared';
 import { readVote } from '../utils/modelOutput';
-import { callLLMWithTimeout } from '../utils/llm';
+import type { SpeechPreview } from '../utils/speechStream';
+import { callOpeningSpeech, callLLMWithTimeout } from '../utils/llm';
 import { logger } from '../utils/logger';
 import { recallMemories } from '../services/memoryRecall';
 import { getEdgesFor } from '../services/relationStore';
@@ -782,6 +783,7 @@ export class BaseAgent {
     opts?: {
       gameId?: string;
       round?: number;
+      preview?: SpeechPreview;
       /** v6.25 P1 — user-submitted psy-war "leaks" from the GhostChatPanel
        *  战术 @ button. Up to 5 strings, freshly observed by the AI as
        *  anonymous leaks from fired ex-coworkers. The AI may believe,
@@ -945,7 +947,7 @@ export class BaseAgent {
       koJargon,
     });
 
-    const res = await callLLMWithTimeout('SPEECH', {
+    const request = {
       model: chatModel('main', model()),
       system: this.systemPrompt,
       prompt: speechPrompt,
@@ -956,7 +958,10 @@ export class BaseAgent {
       // the meta tail eats 200+ tokens before sanitiser arrives.
       maxOutputTokens: 720,
       temperature: 1.0,
-    });
+    };
+    const res = opts?.preview
+      ? await callOpeningSpeech(request, opts.preview)
+      : await callLLMWithTimeout('SPEECH', request);
 
     if (!res.ok) {
       agentLog.warn(

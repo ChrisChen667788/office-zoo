@@ -6,7 +6,7 @@ import {
   type GhostCommentItem,
   usePhase, usePlayers, useRound, useTaskProgress,
   useSpeechHistory, useGhostComments, useAvatarUrls,
-  useCurrentSpeaker, useDiscussionProgress,
+  useCurrentSpeaker, useSpeechPreview, useDiscussionProgress,
   useGhostVotes, useHotNames,
   useGameActions, useMarket, useDualMode,
 } from '../stores/gameStore';
@@ -89,13 +89,14 @@ export default function Classic() {
   const market = useMarket();
   const isDual = useDualMode();
   const speechHistory = useSpeechHistory();
+  const preview = useSpeechPreview();
   const currentSpeaker = useCurrentSpeaker();
   const discussionProgress = useDiscussionProgress();
   const ghostComments = useGhostComments();
   const ghostVotes = useGhostVotes();
   const hotNames = useHotNames();
   const avatarUrls = useAvatarUrls();
-  const { updateState, applyTick, setSpeaker, addSpeech, setDiscussionProgress, clearDiscussionProgress, addGhostComment, setAvatarUrl, pushElimination, reset, setGhostVotes, mergeGhostVote, setHotNames } =
+  const { setGameId, closePreview, previewSpeech, updateState, applyTick, setSpeaker, addSpeech, setDiscussionProgress, clearDiscussionProgress, addGhostComment, setAvatarUrl, pushElimination, reset, setGhostVotes, mergeGhostVote, setHotNames } =
     useGameActions();
 
   const { socket, connected, connecting, reconnectAttempt } = useSocket();
@@ -240,6 +241,7 @@ export default function Classic() {
   // a game that's already in progress. Server treats `game:start` on a
   // started game as a no-op; re-emitting on reconnect is therefore safe.
   const joinedRef = useRef<string | null>(null);
+  const joinedSocket = useRef<string | undefined>(undefined);
 
   const pushEvent = useCallback((type: EventLogEntry['type'], text: string) => {
     setEventLog((prev) => [...prev, { id: nextId.current++, type, text, timestamp: Date.now() }]);
@@ -272,22 +274,41 @@ export default function Classic() {
     });
   }, []);
 
-  useEffect(() => { logEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [eventLog]);
+  useEffect(() => {
+    // Never move the viewport away from the speaker as the event log grows.
+    const log = logEndRef.current?.parentElement;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [eventLog]);
 
   // Join + start once the socket is connected. `joinedRef` ensures exactly one
   // join per gameId across StrictMode double-mount and dep-identity churn.
   useEffect(() => {
     if (!gameId || !connected) return;
-    if (joinedRef.current === gameId) return;
+    if (joinedRef.current === gameId) {
+      if (socket.id !== joinedSocket.current) {
+        joinedSocket.current = socket.id;
+        socket.emit('game:join', gameId);
+      }
+      return;
+    }
+    joinedSocket.current = socket.id;
     joinedRef.current = gameId;
     // Clear any prior-game recap data (eliminationLog/predictionLog) so
     // HighlightReel for the new game starts empty. Safe: this component owns
     // the Classic route and we've just switched to a new gameId.
     reset();
+    setGameId(gameId);
     socket.emit('game:join', gameId);
     pushEvent('system', `已入职公司`);
     socket.emit('game:start', gameId);
-  }, [gameId, connected, socket, pushEvent, reset]);
+  }, [gameId, connected, socket, pushEvent, reset, setGameId]);
+
+  useEffect(() => {
+    if (!connected) {
+      closePreview();
+      setSpeaker(null);
+    }
+  }, [connected, closePreview, setSpeaker]);
 
   // Stop any in-flight TTS when leaving the route so audio doesn't bleed
   // into Result / Landing. Shared audio element is owned by audioUnlock.ts.
@@ -442,7 +463,11 @@ export default function Classic() {
 
     // Speaker spotlight: GameMap uses currentSpeaker to draw a pulsing
     // ring + scale-bump on the active player's avatar.
-    'game:speech_start': (data: { playerId: string }) => setSpeaker(data.playerId),
+    'speech:delta': previewSpeech,
+    'game:speech_start': (data: { playerId: string }) => {
+      closePreview();
+      setSpeaker(data.playerId);
+    },
     'game:speech_end': () => setSpeaker(null),
 
     // v6.8 P4.2 — wave progress. Updates progress bar + fires tick SFX
@@ -962,7 +987,7 @@ export default function Classic() {
           <GameMap
             players={players}
             avatarUrls={avatarUrls}
-            currentSpeakerId={currentSpeaker}
+            currentSpeakerId={preview?.playerId ?? currentSpeaker}
             ghostVotes={ghostVotes}
             hotNames={hotNames}
             onPositions={(pos) => { posRef.current = pos; }}
@@ -1052,7 +1077,7 @@ export default function Classic() {
 
         {/* Right: Event panel — frosted glass (game-side class handles
             mobile responsiveness via index.css media query). */}
-        <div className="game-side">
+        <div className="game-side" data-phase={phase}>
           {/* v6.98 — 元素色 caption + 发光 ribbon 竖条(frost) */}
           <div style={{
             padding: '14px 16px',
@@ -1063,11 +1088,11 @@ export default function Classic() {
             display: 'flex', alignItems: 'center', gap: 8,
           }}>
             <span style={{ width: 3, height: 12, borderRadius: 2, background: mihoyo.element.frost.core, boxShadow: `0 0 8px ${mihoyo.element.frost.glow}` }} />
-            EVENT LOG
+            对局动态
             {!connected && <span style={{ color: '#ef4444', marginLeft: 8, fontSize: 11 }}>Disconnected</span>}
           </div>
 
-          <div style={{ flex: 1, overflowY: 'auto', padding: '6px 12px' }}>
+          <div className="oz-event-list" style={{ flex: 1, overflowY: 'auto', padding: '6px 12px' }}>
             <AnimatePresence>
               {/* v6.96 (审计 J) — speech 类条目下方 SPEECHES 区已有完整版(角色 chip +
                   证据链),这里滤掉避免两栏讲同一件事; EVENT LOG 只留高信号事件
@@ -1147,7 +1172,7 @@ export default function Classic() {
           })()}
 
           {/* Recent speeches */}
-          <div style={{
+          <div className="oz-dialogue" style={{
             borderTop: '1px solid rgba(47,184,255,0.08)',
             padding: '8px 12px', maxHeight: 200, overflowY: 'auto',
           }}>
@@ -1161,7 +1186,7 @@ export default function Classic() {
                 display: 'inline-flex', alignItems: 'center', gap: 7,
               }}>
                 <span style={{ width: 3, height: 11, borderRadius: 2, background: mihoyo.element.void.core, boxShadow: `0 0 8px ${mihoyo.element.void.glow}` }} />
-                SPEECHES
+                现场发言
                 <AiGeneratedBadge />
               </div>
               {/* v6.8 P3 — show the currently-thinking AI's personality-aware
@@ -1200,11 +1225,23 @@ export default function Classic() {
                 );
               })()}
             </div>
-            {speechHistory.slice(-5).map((s, i) => {
+            {preview && (
+              <div data-testid="live-speech" style={{
+                borderInlineStart: '3px solid #ffc85c', background: '#ffc85c12',
+                padding: '9px 12px', marginBottom: 8, borderRadius: '2px 10px 10px 2px',
+                color: '#fff7e6', fontSize: 14, lineHeight: 1.55, overflowWrap: 'anywhere',
+              }}>
+                <div role="status" style={{ color: '#ffda91', fontSize: 12, fontWeight: 700, marginBottom: 3 }}>
+                  {players.find(p => p.id === preview.playerId)?.name} · 正在发言
+                </div>
+                <span aria-live="off">{preview.text}</span>
+              </div>
+            )}
+            {speechHistory.slice(-5).reverse().map((s, i) => {
               const speaker = players.find((p) => p.id === s.playerId);
               const pLabel = speaker?.personality ? PERSONALITY_LABELS[speaker.personality] : null;
               return (
-                <div key={i}
+                <div key={speechHistory.length - i}
                   data-speech-player={s.playerId}
                   // v6.27 P3 — text-hash anchor lets the GhostChatPanel
                   // ✨ chip jump to THIS specific bubble (not just any
@@ -1317,8 +1354,8 @@ export default function Classic() {
                 </div>
               );
             })}
-            {speechHistory.length === 0 && (
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.2)' }}>等待全员大会...</div>
+            {!preview && speechHistory.length === 0 && (
+              <div style={{ fontSize: 12, color: '#aeb5ce' }}>{phase === 'discussion' ? '正在准备发言…' : '等待全员大会…'}</div>
             )}
           </div>
 

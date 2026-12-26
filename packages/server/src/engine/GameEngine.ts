@@ -1,3 +1,5 @@
+import { isHosted } from '../utils/deployProfile';
+import { currentByok, serverKeyConfigured } from '../utils/aiClient';
 import { EventEmitter } from 'events';
 import {
   type GameState,
@@ -396,6 +398,7 @@ export class GameEngine extends EventEmitter {
   private timeline: GameEvent[] = [];
   private running = false;
   private destroyed = false;
+  private readonly speechLifetime = new AbortController();
   private discussionResolver?: () => void;
   /** v6.52 P1 — players the HR总监(detective) has already investigated, so it
    *  spends each round's check on someone new until the roster's exhausted. */
@@ -798,6 +801,7 @@ export class GameEngine extends EventEmitter {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.speechLifetime.abort();
     this.running = false;
 
     // Unblock any awaiter in runDiscussion — otherwise the engine's async
@@ -1246,7 +1250,12 @@ export class GameEngine extends EventEmitter {
       return waitForHuman.then((text) => ({ player, text, fromPrecommit: false }));
     });
 
+    const previewRound = this.state.round;
+    const canPreview = process.env.OFFICE_ZOO_SPEECH_STREAM === '1' &&
+      !isHosted() && !currentByok() && serverKeyConfigured() && this.state.config.mode !== 'dual';
+    let sequence = 0;
     for (const wave of waves) {
+      if (this.destroyed) return;
       // Snapshot priorSpeeches AT WAVE START so all speakers in this wave see
       // the same context (deterministic). Speakers within a wave don't react
       // to each other — they react to the wave(s) before them.
@@ -1268,6 +1277,15 @@ export class GameEngine extends EventEmitter {
             const text = await agent.generateSpeech(context, priorSpeeches, {
               gameId: this.state.id,
               round: this.state.round,
+              preview: canPreview && player.id === speakingOrder[0]?.id ? {
+                signal: this.speechLifetime.signal,
+                publish: (text) => {
+                  if (this.destroyed || this.state.round !== previewRound || this.state.phase !== GamePhase.DISCUSSION) return;
+                  this.emit('speech_delta', {
+                    gameId: this.state.id, round: previewRound, playerId: player.id, seq: ++sequence, text,
+                  });
+                },
+              } : undefined,
               // v6.25 P1 — feed user-submitted psy-war leaks into the
               // speech prompt. AI may believe / discredit / ignore based
               // on personality. Capped to 5 in BaseAgent itself.
