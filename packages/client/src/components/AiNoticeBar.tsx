@@ -22,7 +22,7 @@ export default function AiNoticeBar() {
       aria-label={t('ai.notice')}
       data-ai-label="notice"
     >
-      🤖 {t('ai.noticeShort')}
+      {t('ai.noticeShort')}
     </div>
   );
 }

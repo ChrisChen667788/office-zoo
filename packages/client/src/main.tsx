@@ -6,6 +6,8 @@ import { migrateLocalStorage } from './utils/lsMigrate';
 import { initAnalytics } from './utils/analytics';
 import { installByokFetch } from './utils/byok';
 import './index.css';
+import './night.css';
+import { MotionConfig } from 'framer-motion';
 
 // v6.25 P8 — one-shot localStorage namespace migration (office-arena.* →
 // office-zoo.*). Runs before React mounts so any module reading from
@@ -20,7 +22,7 @@ installByokFetch();
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
-      <App />
+      <MotionConfig reducedMotion="user"><App /></MotionConfig>
     </BrowserRouter>
   </React.StrictMode>
 );

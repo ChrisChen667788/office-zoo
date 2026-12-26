@@ -1,3 +1,4 @@
+import Glyph from '../ui/Glyph';
 /**
  * RelationNetworkPanel — v6.75 — 「AI 记忆关系网」恩怨图谱弹窗。
  *
@@ -16,14 +17,14 @@ export function RelationNetworkButton({ pulse = false, onOpened }: { pulse?: boo
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button onClick={() => { setOpen(true); onOpened?.(); }} title="鼠人关系网 · 跨局恩怨录"
+      <button className="oz-feud" onClick={() => { setOpen(true); onOpened?.(); }} title="鼠人关系网 · 跨局恩怨录"
         style={{ position: 'fixed', right: 12, bottom: 12, zIndex: 71,
           padding: '8px 12px', borderRadius: 999, cursor: 'pointer', fontSize: 12, fontWeight: 700,
           color: '#fff', background: 'rgba(13,14,22,0.92)',
           border: `1px solid ${pulse ? 'rgba(239,68,68,0.85)' : 'rgba(244,114,114,0.3)'}`,
           backdropFilter: 'blur(12px)',
           boxShadow: pulse ? '0 0 18px rgba(239,68,68,0.5), 0 10px 30px rgba(0,0,0,0.4)' : '0 10px 30px rgba(0,0,0,0.4)' }}>
-        🕸️ 恩怨录
+        <Glyph name="people" size={17}/>恩怨录
         {pulse && (
           <span style={{ position: 'absolute', top: -3, right: -3, width: 10, height: 10, borderRadius: 999,
             background: '#ef4444', boxShadow: '0 0 8px rgba(239,68,68,0.9)' }} />
@@ -96,7 +97,7 @@ export default function RelationNetworkPanel({ onClose }: Props) {
           background: 'rgba(14,15,24,0.98)', border: '1px solid rgba(244,114,114,0.28)', borderRadius: 18,
           padding: 18, color: '#fff', boxShadow: '0 20px 60px rgba(0,0,0,0.55)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontWeight: 800, fontSize: 17 }}>🕸️ 恩怨录 · 鼠人关系网</span>
+          <span style={{ fontWeight: 800, fontSize: 17 }}><Glyph name="people" size={17}/>恩怨录 · 鼠人关系网</span>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 20, cursor: 'pointer', opacity: 0.6 }}>✕</button>
         </div>
         <div style={{ fontSize: 11.5, opacity: 0.55, margin: '4px 0 10px' }}>

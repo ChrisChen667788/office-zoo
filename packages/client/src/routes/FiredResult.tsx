@@ -195,6 +195,21 @@ function RadarChart({ scores }: { scores: FiredScores }) {
 /* ------------------------------------------------------------------ */
 
 export default function FiredResult() {
+  const ready = useFiredStore(s => !!s.outcome);
+  const canResume = useFiredStore(s => !!s.scenarioId && !s.isOver);
+  const navigate = useNavigate();
+  if (ready) return <CompletedNegotiation />;
+  return <main className="oz-lost">
+    <h1>{canResume ? '这场谈判还没结束' : '没有找到谈判结果'}</h1>
+    <p>{canResume ? '回到谈判桌，谈完后再看结果。' : '请在完成谈判的标签页查看结果，或重新选一场练习。'}</p>
+    <button className="oz-main" onClick={() => navigate(canResume ? '/fired/chat' : '/fired', { replace: true })}>
+      {canResume ? '继续谈判' : '返回剧本库'}
+    </button>
+  </main>;
+}
+
+// Only mount settlement effects after a real outcome is available.
+function CompletedNegotiation() {
   const { t } = useT();
   const navigate = useNavigate();
   const { scenarioId, outcome, currentScores, messages, reset } = useFiredStore();
@@ -1087,22 +1102,11 @@ export default function FiredResult() {
               }
             }}
             className="relative flex-1 overflow-hidden py-4 rounded-2xl text-sm font-semibold tracking-wide"
-            style={{
-              background: 'linear-gradient(135deg, #ff3355 0%, #ff8a4c 100%)',
-              boxShadow: '0 10px 40px rgba(255,51,85,0.32), inset 0 1px 0 rgba(255,255,255,0.16)',
-              color: '#fff',
-            }}
+        style={{ background:'var(--warm)',color:'#21160e',borderRadius:12 }}
             whileHover={{ scale: 1.015, y: -1 }}
             whileTap={{ scale: 0.985 }}
           >
-            <motion.span
-              aria-hidden
-              className="absolute inset-0 opacity-35"
-              style={{ background: 'linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.55) 50%, transparent 65%)' }}
-              animate={{ x: ['-110%', '210%'] }}
-              transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut', repeatDelay: 2.5 }}
-            />
-            <span className="relative z-10">
+                <span className="relative z-10">
               {packContext ? '回到闯关包 →' : '再来一局 →'}
             </span>
           </motion.button>

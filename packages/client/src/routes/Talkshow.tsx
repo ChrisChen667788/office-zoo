@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Talkshow — v0.7.0 班味单口 (Workplace Standup) MVP.
  *
@@ -16,13 +17,12 @@
  * generated B-roll.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { navIcons, Icon } from '../constants/icons';
-import { mihoyo } from '../constants/design'; // v6.99 — 段子页米哈游 mesh 背景
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   primeAudio,
   playTtsFromUrl,
+  watchTtsCompletion,
   speakViaBrowserTTS,
   hasBrowserTTS,
   stopTts,
@@ -30,7 +30,6 @@ import {
   getTtsPlaybackSpeed,
 } from '../utils/audioUnlock';
 import { getUserId } from '../utils/userId';
-import EventPill from '../components/EventPill';
 import {
   ARCHETYPE_TO_TALKSHOW_PERSONA,
   findArchetype,
@@ -89,15 +88,15 @@ type Tag =
   | 'jargon' | 'hr' | 'boss' | 'meta';
 
 const TAG_LABELS: Record<string, { label: string; color: string }> = {
-  overtime: { label: '🌙 加班', color: '#ff5588' },
-  kpi:      { label: '📊 KPI', color: '#4c9eff' },
-  pua:      { label: '🌀 PUA', color: '#a855f7' },
-  age:      { label: '🪪 35岁', color: '#ffb84c' },
-  slacking: { label: '🛋️ 摸鱼', color: '#6ee7b7' },
-  jargon:   { label: '🗣️ 黑话', color: '#7c3aed' },
-  hr:       { label: '🧑‍💼 HR', color: '#42a5f5' },
-  boss:     { label: '👔 老板', color: '#ff4757' },
-  meta:     { label: '🪞 自嘲', color: '#90caf9' },
+  overtime: { label: '加班', color: '#ff5588' },
+  kpi:      { label: 'KPI', color: '#4c9eff' },
+  pua:      { label: 'PUA', color: '#a855f7' },
+  age:      { label: '35岁', color: '#ffb84c' },
+  slacking: { label: '摸鱼', color: '#6ee7b7' },
+  jargon:   { label: '黑话', color: '#7c3aed' },
+  hr:       { label: 'HR', color: '#42a5f5' },
+  boss:     { label: '老板', color: '#ff4757' },
+  meta:     { label: '自嘲', color: '#90caf9' },
 };
 
 /** v5.1.0 — each persona now also references an `imageUrl` pointing at
@@ -127,6 +126,7 @@ export default function Talkshow() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [scripts, setScripts] = useState<ScriptSummary[]>([]);
+  const [loaded,setLoaded] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   /** v6.15 P3 — approved UGC entries interleaved into the AI script
@@ -196,10 +196,14 @@ export default function Talkshow() {
       try {
         const sort = opts?.sort ?? sortMode;
         const url = sort === 'default' ? '/api/talkshow/list' : `/api/talkshow/list?sort=${sort}`;
+        setLoadErr(null);
         const r = await fetch(url);
+        if (!r.ok) throw new Error();
         const d = await r.json();
+        if (!Array.isArray(d?.scripts)) throw new Error();
         if (cancelled) return;
         const next = (d.scripts ?? []) as ScriptSummary[];
+        setLoaded(true);
         setScripts(next);
         // After list loads, batch-fetch which ones THIS IP has liked
         // so the hearts paint correctly on first frame.
@@ -215,7 +219,7 @@ export default function Talkshow() {
             .catch(() => { /* non-fatal — hearts just stay outlined */ });
         }
       } catch (e) {
-        if (!cancelled) setLoadErr((e as Error).message ?? '加载失败');
+        if (!cancelled) setLoadErr('请检查网络，重试会保留当前搜索和筛选。');
       }
     };
     reloadList.current = load;
@@ -248,10 +252,12 @@ export default function Talkshow() {
           // Prime audio in case the deeplink open is the user's first
           // gesture this session — Safari only unlocks audio inside one.
           primeAudio();
+          if (!full.text) throw new Error();
+          setLoadHint('');
           setActive(full);
         }
       })
-      .catch(() => { /* invalid id — silently ignore, keep grid view */ });
+      .catch(() => { if (!cancelled) setLoadHint('这段单口暂时打不开，试试其他节目。'); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -268,8 +274,11 @@ export default function Talkshow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
+  const [loadHint,setLoadHint]=useState('')
+  const [query,setQuery]=useState('')
   const visible = useMemo(() => {
-    let out = scripts;
+    const term=query.trim().toLowerCase()
+    let out = term ? scripts.filter(s=>[s.title,TAG_LABELS[s.tag]?.label,PERSONA_LABELS[s.persona]?.label].join(' ').toLowerCase().includes(term)) : scripts;
     if (tagFilter) out = out.filter((s) => s.tag === tagFilter);
     if (mineOnly)  out = out.filter((s) => s.createdBy === myId);
     // v3.2.0 — tribe filter, region-only (talkshow scripts don't carry
@@ -293,7 +302,7 @@ export default function Talkshow() {
         .map((e) => e.s);
     }
     return out;
-  }, [scripts, tagFilter, mineOnly, tribeOnly, myId, sortMode, myArchetype]);
+  }, [scripts, query, tagFilter, mineOnly, tribeOnly, myId, sortMode, myArchetype]);
 
   /** v3.2.0 — count of region-matching scripts. Used to decide whether
    *  the tribe chip should render at all (avoid "0 results" filter). */
@@ -314,7 +323,10 @@ export default function Talkshow() {
    *  immediately, then reconcile with server response (which is authoritative
    *  in case our local likedIds disagrees). On network failure we roll back
    *  so the heart can be tapped again. */
+  const pendingLikes = useRef(new Set<string>());
   const toggleLike = async (id: string) => {
+    if (pendingLikes.current.has(id)) return;
+    pendingLikes.current.add(id);
     const wasLiked = likedIds.has(id);
     // Optimistic local mutation
     setLikedIds((prev) => {
@@ -342,9 +354,7 @@ export default function Talkshow() {
       setScripts((prev) =>
         prev.map((s) => (s.id === id ? { ...s, likes: data.likes } : s)),
       );
-      if (active?.id === id) {
-        setActive((a) => (a ? { ...a, likes: data.likes } : a));
-      }
+      setActive((a) => a?.id === id ? { ...a, likes: data.likes } : a);
     } catch {
       // Roll back optimistic state.
       setLikedIds((prev) => {
@@ -357,6 +367,10 @@ export default function Talkshow() {
           s.id === id ? { ...s, likes: Math.max(0, (s.likes ?? 0) + (wasLiked ? 1 : -1)) } : s,
         ),
       );
+      setActive(a=>a?.id===id ? {...a,likes:Math.max(0,(a.likes??0)+(wasLiked?1:-1))} : a);
+      setLoadHint('喜欢未能保存，请稍后再试。');
+    } finally {
+      pendingLikes.current.delete(id);
     }
   };
 
@@ -367,48 +381,20 @@ export default function Talkshow() {
   }, [scripts]);
 
   return (
-    <div
-      className="relative min-h-screen overflow-hidden"
-      style={{ background: mihoyo.mesh.heroDawn }}
-    >
-      {/* v6.169.5 — 模型未配置横幅 */}
-      <ModelStatusBanner source="talkshow" />
-      {/* Header */}
-      <header className="relative z-10 flex items-center justify-between px-6 md:px-10 py-5">
-        <button
-          onClick={() => navigate('/')}
-          className="text-xs tracking-wider text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
-          style={{ background: 'rgba(255,255,255,0.05)' }}
-        >
-          ← 返回首页
-        </button>
-        <div className="flex items-baseline gap-3">
-          <EventPill stars={5} subtle><Icon src={navIcons.talkshow} emoji="🎤" size={15} alt="" /> 班味单口</EventPill>
-          <span className="text-[10px] text-white/35">
-            {scripts.length > 0 && `${scripts.length} 段`}
-          </span>
-        </div>
-        {/* v6.1 — UGC 段子投稿 + 月度精选入口 */}
-        <button
-          onClick={() => navigate('/talkshow/ugc')}
-          className="text-[11px] font-bold tracking-wider px-2.5 py-1 rounded transition"
-          style={{
-            background: 'linear-gradient(135deg, rgba(255,215,0,0.18), rgba(255,169,71,0.12))',
-            border: '1px solid rgba(255,215,0,0.42)',
-            color: '#FFD58A',
-          }}
-          title="投稿你写的段子 · 月底精选上墙"
-        >
-          🎤 投稿 ★
-        </button>
+    <div className="oz-page oz-show">
+      <header>
+        <button onClick={()=>navigate('/')}><Glyph name="back"/> 返回大厅</button>
+        <button onClick={()=>navigate('/talkshow/ugc')}><Glyph name="pen" size={17}/>投稿与精选</button>
       </header>
-
+      <ModelStatusBanner source="talkshow" />
+      {loadHint && <div className="oz-toast" role="alert">{loadHint}<button onClick={()=>setLoadHint('')}>知道了</button></div>}
       {/* Player view — slides in over the list */}
       <AnimatePresence mode="wait">
         {active ? (
           <PlayerView
-            key="player"
-            script={active}
+            canSkip={visible.length > 1 && visible.some(s=>s.id===active.id)}
+            key={active.id}
+            script={{ ...active, likes: scripts.find(s=>s.id===active.id)?.likes ?? active.likes }}
             liked={likedIds.has(active.id)}
             onLikeToggle={() => toggleLike(active.id)}
             onBack={() => setActive(null)}
@@ -424,9 +410,11 @@ export default function Talkshow() {
               try {
                 const resp = await fetch(`/api/talkshow/script/${next.id}`);
                 const full = (await resp.json()) as ScriptFull;
+                if (!resp.ok || !full.text) throw new Error();
+                setLoadHint('');
                 setActive(full);
               } catch {
-                setActive({ ...next, text: '(脚本加载失败)' });
+                setLoadHint('下一段暂时无法载入，请稍后重试。');
               }
             }}
           />
@@ -439,53 +427,38 @@ export default function Talkshow() {
             transition={{ duration: 0.3 }}
             className="relative z-10 px-4 md:px-10 pb-20"
           >
-            {/* Hero */}
-            <div className="text-center mb-8 mt-4">
-              <h1
-                className="font-black mb-3"
-                style={{
-                  fontSize: 'clamp(2.5rem, 5vw, 4rem)',
-                  background: 'linear-gradient(135deg,#ff5588,#7c3aed,#4c9eff)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                班味单口
-              </h1>
-              <p className="text-white/60 text-sm md:text-base">
-                AI 鼠人替你讲段子 · {scripts.length} 段职场暴论 · 真人音色播报
-              </p>
-            </div>
-
-            {/* v6.55 #4 — 专属吐槽: vent a topic, AI fires back roast lines + TTS. */}
-            <div className="max-w-2xl mx-auto">
-              <RoastBooth />
-            </div>
-
+            <section className="oz-module">
+              <div className="oz-kicker">下班以后　/　{loaded ? scripts.length : '…'} 段</div>
+              <h1>班味单口</h1>
+              <p>会没开完，先听个笑话。</p>
+              <button className="oz-main" onClick={()=>{primeAudio();setCreatorOpen(true)}}><Glyph name="pen" size={17}/>自己写一段</button>
+              <span className="oz-collectible" aria-hidden/>
+            </section>
+            <details className="oz-roast"><summary><Glyph name="mic"/>想吐槽？给 AI 递个话题<Glyph name="right"/></summary><RoastBooth/></details>
+            <label className="oz-search"><Glyph name="search"/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="搜索段子" placeholder="搜标题、话题或声线"/><span role="status">{visible.length} 段</span></label>
             {/* v0.7.5 sort chips + v0.8.1 "我的创作" filter — first row, the
                 primary slice (hot/new/curated/mine) is the top-level decision. */}
-            <div className="max-w-4xl mx-auto mb-3 flex flex-wrap gap-2 justify-center">
+            <div className="oz-tabs oz-sorts">
               <Chip
                 active={sortMode === 'default' && !mineOnly}
                 onClick={() => { setSortMode('default'); setMineOnly(false); }}
                 color="#ffffff"
               >
-                ✨ 推荐
+                推荐
               </Chip>
               <Chip
                 active={sortMode === 'hot' && !mineOnly}
                 onClick={() => { setSortMode('hot'); setMineOnly(false); }}
                 color="#ff5588"
               >
-                🔥 最热
+                最热
               </Chip>
               <Chip
                 active={sortMode === 'new' && !mineOnly}
                 onClick={() => { setSortMode('new'); setMineOnly(false); }}
                 color="#4c9eff"
               >
-                🆕 最新
+                最新
               </Chip>
               {/* v1.3.3 — "为你推荐" chip, only shown when user has a
                   quiz profile. Tap → reorder by archetype shineTalkshowTag. */}
@@ -503,7 +476,7 @@ export default function Talkshow() {
                 onClick={() => { setSortMode('monthly'); setMineOnly(false); }}
                 color="#ffb84c"
               >
-                🏆 月度榜
+                月度榜
               </Chip>
               {mineCount > 0 && (
                 <Chip
@@ -532,7 +505,7 @@ export default function Talkshow() {
 
             {/* Tag filter */}
             {tags.length > 0 && (
-              <div className="max-w-4xl mx-auto mb-6 flex flex-wrap gap-2 justify-center">
+              <div className="oz-tabs oz-tags">
                 <Chip
                   active={tagFilter === null}
                   onClick={() => setTagFilter(null)}
@@ -559,38 +532,27 @@ export default function Talkshow() {
                 emoji="⚠️"
                 title="段子库一时打不开"
                 body={loadErr}
-                cta={{ label: '↻ 重试', onClick: () => window.location.reload() }}
+                cta={{ label: '重试', onClick: () => void reloadList.current?.() }}
                 glow="rgba(255,184,76,0.18)"
               />
             ) : (
               <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {/* v0.7.4 creator card — sticky first slot. Tapping opens
-                    the modal editor; on success the new bit shows up at
-                    the top of the grid AND auto-opens in PlayerView. */}
-                <CreateBitCard
-                  onOpen={() => {
-                    primeAudio();           // gesture-window unlock for later TTS
-                    setCreatorOpen(true);
-                  }}
-                />
                 {/* v0.9.2.1 — first-load skeleton row. Renders only while
                     the initial /list fetch is in flight (scripts empty +
                     no error). 5 placeholders fill the typical above-fold
                     grid (the +1 creator card already takes slot 0). */}
-                {scripts.length === 0 && !loadErr && (
+                {!loaded && !loadErr && (
                   <SkeletonCard variant="compact" count={5} />
                 )}
                 {/* Empty state — happens when the user is on "我的创作"
                     filter with zero authored bits. Default sort always has
                     seeds, so this only fires for the mine-filter dead-end. */}
-                {scripts.length > 0 && visible.length === 0 && (
-                  <EmptyState
-                    emoji="✍️"
-                    title="还没有你写的段子"
-                    body="点上面的「✨ 自己写一段」试试,AI 帮你把吐槽编成段子"
-                    cta={{ label: '✨ 写第一段', onClick: () => setCreatorOpen(true) }}
-                  />
-                )}
+                {loaded && !scripts.length && <div className="oz-noresults col-span-full" role="status">暂时还没有节目。<button className="oz-help" onClick={()=>void reloadList.current?.()}>刷新列表</button></div>}
+                {scripts.length>0 && !visible.length &&
+                  <div className="oz-noresults col-span-full" role="status">
+                    <p>{mineOnly?'没有符合条件的个人创作':'没找到匹配的段子'}</p>
+                    <button className="oz-secondary" onClick={()=>{setTagFilter(null);setQuery('');setMineOnly(false);setTribeOnly(false);setSortMode('default')}}>清除筛选</button>
+                  </div>}
                 {/* v6.15 P3 — interleave approved UGC every 5 AI cards.
                      Builds a flat virtual list of {kind, payload}.
                      UGC card click navigates to /talkshow/ugc for full
@@ -604,7 +566,7 @@ export default function Talkshow() {
                   for (let i = 0; i < visible.length; i++) {
                     items.push({ kind: 'ai', script: visible[i], aiIdx: i });
                     // Inject UGC card AFTER every 5th AI card (positions 4, 9, 14, …).
-                    if ((i + 1) % 5 === 0 && ugcCur < ugcEntries.length) {
+                    if (!query.trim() && !tagFilter && !mineOnly && !tribeOnly && (i + 1) % 5 === 0 && ugcCur < ugcEntries.length) {
                       items.push({ kind: 'ugc', entry: ugcEntries[ugcCur++] });
                     }
                   }
@@ -618,15 +580,17 @@ export default function Talkshow() {
                           script={s}
                           liked={likedIds.has(s.id)}
                           onLikeToggle={() => toggleLike(s.id)}
-                          medal={sortMode === 'monthly' && idx < 3 ? (idx as 0 | 1 | 2) : undefined}
+                          medal={sortMode === 'monthly' && !query.trim() && !tagFilter && !tribeOnly && idx < 3 ? (idx as 0 | 1 | 2) : undefined}
                           onSelect={async () => {
                             primeAudio();
                             try {
                               const resp = await fetch(`/api/talkshow/script/${s.id}`);
                               const full = (await resp.json()) as ScriptFull;
+                              if (!resp.ok || !full.text) throw new Error();
+                              setLoadHint('');
                               setActive(full);
                             } catch {
-                              setActive({ ...s, text: '(脚本加载失败)' });
+                              setLoadHint('这段暂时无法载入，请稍后重试。');
                             }
                           }}
                         />
@@ -665,6 +629,7 @@ export default function Talkshow() {
             onCreated={async (full, evo) => {
               setCreatorOpen(false);
               if (reloadList.current) await reloadList.current();
+              setLoadHint('');
               setActive(full);
               // v3.1.1 — surface evolution toast if the server recorded a drift.
               if (evo) setEvolutionToast(evo);
@@ -737,14 +702,7 @@ function Chip({
 }) {
   return (
     <button
-      onClick={onClick}
-      className="px-3 py-1.5 rounded-full text-xs font-bold tracking-wide transition"
-      style={{
-        color: active ? '#fff' : 'rgba(255,255,255,0.55)',
-        background: active ? `${color}30` : 'rgba(255,255,255,0.04)',
-        border: `1px solid ${active ? color + '88' : 'rgba(255,255,255,0.08)'}`,
-      }}
-    >
+      onClick={onClick} aria-pressed={active}>
       {children}
     </button>
   );
@@ -771,133 +729,16 @@ function ScriptCard({
   const isUser = script.source === 'user';
   const likeCount = script.likes ?? 0;
   const playCount = script.plays ?? 0;
-  const medalGlyph = medal === 0 ? '🥇' : medal === 1 ? '🥈' : medal === 2 ? '🥉' : null;
   return (
-    <motion.button
-      onClick={onSelect}
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.98 }}
-      className="hover-sheen frost-card text-left rounded-2xl p-4 transition flex flex-col gap-3 min-h-[140px] relative overflow-hidden"
-      style={{
-        background: medalGlyph
-          ? 'linear-gradient(135deg, rgba(255,184,76,0.16), rgba(255,85,136,0.05))'
-          : isUser
-            ? 'linear-gradient(135deg, rgba(255,184,76,0.08), rgba(255,255,255,0.02))'
-            : 'rgba(255,255,255,0.025)',
-        border: `1px solid ${medalGlyph
-          ? 'rgba(255,184,76,0.55)'
-          : isUser ? 'rgba(255,184,76,0.28)' : 'rgba(255,255,255,0.06)'}`,
-        boxShadow: medalGlyph ? '0 6px 24px rgba(255,184,76,0.25)' : undefined,
-      }}
-    >
-      {/* v0.9.2 medal — corner badge in monthly leaderboard top 3.
-          v0.9.2.1 adds the .medal-pulse class for an ambient glow breath. */}
-      {medalGlyph && (
-        <div
-          className="medal-pulse absolute top-2 left-2 text-2xl leading-none select-none z-10"
-          aria-label={`榜单第 ${(medal ?? 0) + 1} 名`}
-        >
-          {medalGlyph}
-        </div>
-      )}
-      <div className={`flex items-center justify-between text-[10px] ${medalGlyph ? 'pl-9' : ''}`}>
-        <span
-          className="px-2 py-0.5 rounded-full font-bold tracking-wide"
-          style={{
-            color: tagCfg.color,
-            background: `${tagCfg.color}18`,
-            border: `1px solid ${tagCfg.color}40`,
-          }}
-        >
-          {tagCfg.label}
-        </span>
-        <div className="flex items-center gap-2">
-          {isUser && (
-            <span
-              className="px-1.5 py-0.5 rounded-full font-bold tracking-wide text-[9px]"
-              style={{
-                color: '#ffb84c',
-                background: 'rgba(255,184,76,0.15)',
-                border: '1px solid rgba(255,184,76,0.4)',
-              }}
-              title="社区创作"
-            >
-              ✨ 用户
-            </span>
-          )}
-          <span className="text-white/35 tabular-nums">{script.durationSec}s</span>
-        </div>
-      </div>
-      <div className="text-sm font-bold text-white/90 line-clamp-3 leading-snug">
-        {script.title}
-      </div>
-      <div className="text-[11px] text-white/55 mt-auto flex items-center gap-1.5">
-        <span>{personaCfg.emoji}</span>
-        <span>{personaCfg.label}</span>
-        {/* v0.9.2 play count — only shows when > 0 to dodge 0/0/0 noise on
-            fresh seeds. tabular-nums + same color as persona label keeps it
-            quiet. */}
-        {playCount > 0 && (
-          <span className="text-white/40 tabular-nums" title="播放次数">
-            · ▶ {playCount}
-          </span>
-        )}
-        {/* Heart pill — stops click bubbling so tapping the heart doesn't
-            also navigate into the player. Slightly bumped opacity when
-            liked so the count reads at-a-glance from across the grid. */}
-        <span
-          role="button"
-          tabIndex={0}
-          onClick={(e) => { e.stopPropagation(); onLikeToggle(); }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.stopPropagation();
-              e.preventDefault();
-              onLikeToggle();
-            }
-          }}
-          className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full transition cursor-pointer"
-          style={{
-            color: liked ? '#ff5588' : 'rgba(255,255,255,0.45)',
-            background: liked ? 'rgba(255,85,136,0.12)' : 'rgba(255,255,255,0.04)',
-            border: `1px solid ${liked ? 'rgba(255,85,136,0.45)' : 'rgba(255,255,255,0.08)'}`,
-          }}
-          title={liked ? '已喜欢 · 再点取消' : '喜欢这一段'}
-        >
-          <span className="leading-none">{liked ? '❤' : '♡'}</span>
-          <span className="tabular-nums">{likeCount}</span>
-        </span>
-        <span className="text-white/30">▶</span>
-      </div>
-    </motion.button>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// v0.7.4 — Creator card + modal
-// ---------------------------------------------------------------------------
-
-function CreateBitCard({ onOpen }: { onOpen: () => void }) {
-  return (
-    <motion.button
-      onClick={onOpen}
-      whileHover={{ y: -2, scale: 1.005 }}
-      whileTap={{ scale: 0.98 }}
-      className="text-left rounded-2xl p-4 transition flex flex-col items-center justify-center gap-2 min-h-[140px] cursor-pointer"
-      style={{
-        background:
-          'radial-gradient(circle at 20% 0%, rgba(255,85,136,0.18), rgba(124,58,237,0.10) 60%, transparent), rgba(255,255,255,0.03)',
-        border: '1px dashed rgba(255,85,136,0.45)',
-        boxShadow: '0 8px 24px -12px rgba(255,85,136,0.4)',
-      }}
-    >
-      <div className="text-3xl mb-1">✍️</div>
-      <div className="text-sm font-bold text-white/90">自己写一段</div>
-      <div className="text-[11px] text-white/55 text-center">
-        给个话题 · 选个口音 · AI 替你编出爆款
-      </div>
-    </motion.button>
-  );
+    <article className="oz-bit">
+      <button className="oz-listen" onClick={onSelect} aria-label={'播放 '+script.title}>
+        <span className="oz-line">{medal!=null && <b>第 {medal+1} 名</b>}{tagCfg.label}{isUser?' · 投稿':''}<span>约 {script.durationSec} 秒</span></span>
+        <strong>{script.title}</strong>
+        <span className="oz-line"><Glyph name="play" size={15} solid/>{personaCfg.label}{playCount>0?' · '+playCount+' 次播放':''}</span>
+      </button>
+      <button className="oz-like" aria-pressed={liked} aria-label={(liked?'取消喜欢 ':'喜欢 ')+script.title} onClick={onLikeToggle}><Glyph name="heart" size={18} solid={liked}/>{likeCount}</button>
+    </article>
+  )
 }
 
 const CREATE_TAGS: Array<{ key: Tag; label: string; color: string }> = [
@@ -1178,12 +1019,13 @@ function CreateBitModal({
 }
 
 function PlayerView({
-  script,
+  script, canSkip,
   onBack,
   onNavigate,
   liked,
   onLikeToggle,
 }: {
+  canSkip: boolean;
   script: ScriptFull;
   onBack: () => void;
   /** Jump to the previous / next script in the currently-visible (filtered)
@@ -1194,6 +1036,17 @@ function PlayerView({
   liked: boolean;
   onLikeToggle: () => void;
 }) {
+  const reduced = useReducedMotion();
+  const [shareNote, setShareNote] = useState('');
+  const [reading, setReading] = useState(false);
+  const currentRequest = useRef<AbortController | null>(null);
+  const stopForReading = () => {
+    currentRequest.current?.abort();
+    setReading(true);
+    fetchedRef.current = null;
+    stopTts();
+    setAudioState('done');
+  };
   const [revealedChars, setRevealedChars] = useState(0);
   /** v0.9.2 — TTS playback speed (0.85 / 1.0 / 1.25). Initialized from
    *  audioUnlock module so the user's last-chosen speed survives bit
@@ -1207,31 +1060,18 @@ function PlayerView({
   const [audioState, setAudioState] = useState<
     'fetching' | 'ready' | 'playing' | 'browser' | 'done' | 'failed'
   >('fetching');
-  // v3.6.x bugfix — was a plain boolean ref that StrictMode double-mount
-  // bricked: 1st effect set ref=true + started fetch; 1st cleanup set
-  // cancelled=true; 2nd effect saw ref=true and bailed; 1st fetch's
-  // promise resolved, found cancelled=true, dropped the result without
-  // updating state → UI stuck at "正在生成真人音色…" forever in dev. Fix
-  // is to key the ref by script.id so the in-flight check uses an
-  // invariant the cleanup can't flip.
   const fetchedRef = useRef<string | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   /** v6.169 — 服务器配音的原始 Blob,导出短视频时混进音轨;浏览器朗读兜底时保持 null。 */
   const audioBlobRef = useRef<Blob | null>(null);
-  /** End-of-audio timer for the server MP3 path — we don't have a direct
-   *  'ended' hook on the shared element so we approximate using durationSec.
-   *  Cleared on unmount / replay so we don't fire stale flips. */
-  const endTimerRef = useRef<number | null>(null);
   const personaCfg = PERSONA_LABELS[script.persona]
     ?? { emoji: '🎤', label: script.persona, gender: 'male' as const };
   const tagCfg = TAG_LABELS[script.tag] ?? { label: script.tag, color: '#888' };
 
-  const armEndTimer = (seconds: number) => {
-    if (endTimerRef.current) window.clearTimeout(endTimerRef.current);
-    endTimerRef.current = window.setTimeout(() => {
-      setAudioState((s) => (s === 'playing' ? 'done' : s));
-    }, Math.max(2000, seconds * 1000 + 800));
-  };
+  useEffect(() => {
+    if (audioState !== 'playing' || !blobUrlRef.current) return;
+    return watchTtsCompletion(blobUrlRef.current, ok => setAudioState(ok ? 'done' : 'failed'));
+  }, [audioState]);
 
   /** Fall back to the browser's Web Speech API. Returns the audioState we
    *  should land in: 'browser' on success, 'failed' if even SpeechSynthesis
@@ -1249,11 +1089,12 @@ function PlayerView({
         genderHint: personaCfg.gender,
         // Slightly faster than default — talkshow bits read better quickly,
         // and the browser voice tends to sound robotic when slow.
-        rate: 1.15,
+        rate: 1.15 * speed,
+        reportFailure: true,
       });
-      setAudioState('done');
+      if (fetchedRef.current===script.id) setAudioState('done');
     } catch {
-      setAudioState('failed');
+      if (fetchedRef.current===script.id) setAudioState('failed');
     }
   };
 
@@ -1264,23 +1105,23 @@ function PlayerView({
   // If the SERVER chain is exhausted (502 / network error), we silently fall
   // back to Web Speech so users still get a voice instead of a silent screen.
   useEffect(() => {
-    // De-dup by script.id (not by a plain boolean) so StrictMode's
-    // synthetic double-mount short-circuits the SECOND mount cleanly
-    // without forcing the FIRST run's promise to bail.
-    if (fetchedRef.current === script.id) return;
-    fetchedRef.current = script.id;
-    // Resetting state to 'fetching' on legitimate script switch — the
-    // earlier `cancelled` closure flag is gone; staleness check now
-    // uses fetchedRef.current vs. script.id at each await boundary.
+    // Delay until after StrictMode's setup/cleanup pair, so only the live
+    // instance starts synthesis. Navigating away must never start a late voice.
+    const controller = new AbortController();
+    currentRequest.current = controller;
+    const myScriptId = script.id;
+    fetchedRef.current = myScriptId;
     setAudioState('fetching');
     audioBlobRef.current = null;
-    const myScriptId = script.id; // pin for staleness comparison below
-    (async () => {
+    window.scrollTo(0,0);
+    const start = window.setTimeout(async () => {
+      if (fetchedRef.current !== myScriptId) return;
       try {
         const resp = await fetch('/api/talkshow/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ scriptId: myScriptId }),
+          signal: controller.signal,
         });
         if (!resp.ok) {
           // Server-side TTS chain exhausted (502) or some other error.
@@ -1301,7 +1142,6 @@ function PlayerView({
         if (fetchedRef.current !== myScriptId) return;
         if (ok) {
           setAudioState('playing');
-          armEndTimer(script.durationSec);
           trackEvent('game_start', { mode: 'talkshow', tag: script.tag });
           // v6.31 P2 — bump talkshow_played for the achievement
           // (5-play threshold unlocks talkshow_5).
@@ -1311,21 +1151,16 @@ function PlayerView({
           setAudioState('ready');
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.warn('[talkshow] tts fetch errored — falling back to Web Speech', err);
         if (fetchedRef.current === myScriptId) await speakBrowser();
       }
-    })();
+    }, 0);
     return () => {
-      // StrictMode-safe cleanup: DO NOT flip a cancellation flag here.
-      // The in-flight effect uses fetchedRef.current === script.id as its
-      // staleness check, and fetchedRef gets overwritten only when the
-      // script.id actually changes. So this cleanup ALWAYS leaves the
-      // in-flight fetch alone for the current script.
+      window.clearTimeout(start);
+      controller.abort();
+      fetchedRef.current = null;
       stopTts();
-      if (endTimerRef.current) {
-        window.clearTimeout(endTimerRef.current);
-        endTimerRef.current = null;
-      }
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
         blobUrlRef.current = null;
@@ -1340,12 +1175,14 @@ function PlayerView({
   // gesture so Safari can't refuse this time around. If even THIS retry
   // fails we drop into Web Speech.
   const handleManualPlay = async () => {
+    setReading(false);
+    fetchedRef.current = script.id;
     primeAudio();
     if (blobUrlRef.current) {
       const ok = await playTtsFromUrl(blobUrlRef.current);
+      if (fetchedRef.current !== script.id) return;
       if (ok) {
         setAudioState('playing');
-        armEndTimer(script.durationSec);
         return;
       }
     }
@@ -1390,19 +1227,14 @@ function PlayerView({
         });
         return;
       }
-    } catch {
-      /* user cancelled — fall through to clipboard */
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
     }
     try {
       await navigator.clipboard.writeText(url);
-      // Lightweight toast — no need to wire a global system for one button.
-      const toast = document.createElement('div');
-      toast.textContent = '✓ 链接已复制';
-      toast.style.cssText = 'position:fixed;bottom:32px;left:50%;transform:translateX(-50%);background:rgba(15,14,46,0.95);color:#fff;padding:10px 18px;border-radius:9999px;font-size:13px;z-index:9999;border:1px solid rgba(255,255,255,0.15);box-shadow:0 8px 24px rgba(0,0,0,0.5)';
-      document.body.appendChild(toast);
-      setTimeout(() => toast.remove(), 1800);
+      setShareNote('链接已复制');
     } catch {
-      /* clipboard blocked too — silent fail, share is optional */
+      setShareNote('复制失败，请手动复制浏览器地址栏里的链接。');
     }
   };
 
@@ -1413,7 +1245,7 @@ function PlayerView({
     const onKey = (e: KeyboardEvent) => {
       // Ignore when an input/textarea has focus (user is typing)
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || document.querySelector('dialog[open]') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'BUTTON' && e.key === ' ')) return;
       if (e.key === 'ArrowLeft')  { e.preventDefault(); onNavigate('prev'); }
       if (e.key === 'ArrowRight') { e.preventDefault(); onNavigate('next'); }
       if (e.key === 'Escape')     { e.preventDefault(); onBack(); }
@@ -1439,73 +1271,28 @@ function PlayerView({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.25 }}
-      className="relative z-10 px-4 md:px-10 pb-12 max-w-3xl mx-auto"
+      className="oz-player relative z-10 pb-12 max-w-3xl mx-auto"
     >
-      {/* Transport bar: back · share · prev/next. Single row on desktop,
-          wraps tight on mobile. Keyboard shortcuts mirror these (←/→/Esc). */}
-      <div className="flex items-center justify-between mb-6 gap-2">
-        <button
-          onClick={onBack}
-          className="text-xs tracking-wider text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
-          style={{ background: 'rgba(255,255,255,0.05)' }}
-          title="Esc"
-        >
-          ← 返回段子库
+      <nav className="oz-transport" aria-label="节目控制">
+        <button onClick={onBack} title="返回段子库 (Esc)"><Glyph name="back" size={17}/>段子库</button>
+        <button onClick={() => onNavigate('prev')} disabled={!canSkip} aria-label="上一段" title="上一段 (←)"><Glyph name="prev"/></button>
+        <button onClick={onLikeToggle} aria-label={liked?'取消喜欢':'喜欢'} aria-pressed={liked} title="喜欢 (L)">
+          <Glyph name="heart" solid={liked}/>{script.likes ?? 0}
         </button>
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => onNavigate('prev')}
-            className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
-            style={{ background: 'rgba(255,255,255,0.05)' }}
-            title="← 上一段"
-            aria-label="上一段"
-          >
-            ← 上一段
-          </button>
-          {/* v0.7.5 — heart button. Pink fill when liked, outline otherwise.
-              Count is the authoritative server count (script.likes), updated
-              optimistically on tap via toggleLike. Keyboard L mirrors. */}
-          <button
-            onClick={onLikeToggle}
-            className="text-xs transition px-3 py-1.5 rounded inline-flex items-center gap-1.5"
-            style={{
-              color: liked ? '#ff5588' : 'rgba(255,255,255,0.55)',
-              background: liked ? 'rgba(255,85,136,0.12)' : 'rgba(255,255,255,0.05)',
-              border: `1px solid ${liked ? 'rgba(255,85,136,0.45)' : 'transparent'}`,
-            }}
-            title={liked ? '已喜欢 (L)' : '喜欢 (L)'}
-          >
-            <span className="leading-none">{liked ? '❤' : '♡'}</span>
-            <span className="tabular-nums">{script.likes ?? 0}</span>
-          </button>
-          <button
-            onClick={handleShare}
-            className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
-            style={{ background: 'rgba(255,255,255,0.05)' }}
-            title="分享"
-          >
-            🔗 分享
-          </button>
-          <button
-            onClick={() => onNavigate('next')}
-            className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
-            style={{ background: 'rgba(255,255,255,0.05)' }}
-            title="→ 下一段"
-            aria-label="下一段"
-          >
-            下一段 →
-          </button>
-        </div>
-      </div>
-
+        <button onClick={handleShare} aria-label="分享" title="分享"><Glyph name="share"/></button>
+        <button onClick={()=>onNavigate('next')} disabled={!canSkip} aria-label="下一段" title="下一段 (→)"><Glyph name="skip"/></button>
+      </nav>
+      {shareNote && <p role="status" className="oz-share-note">{shareNote}</p>}
       {/* v0.9.2 — TTS speed picker. Persists across bit changes (state lives
           in the audioUnlock module so a 1.25× preference holds for the
           whole binge session). */}
       <div className="flex items-center justify-end gap-1.5 mb-3 text-[10px]">
-        <span className="text-white/40 mr-1">语速</span>
+        {!reading && audioState!=='failed' && audioState!=='done' &&
+          <button className="oz-read" onClick={stopForReading}>只看文字</button>}
+        <span className="text-white/40 mr-1">{audioState==='browser'?'重播语速':'语速'}</span>
         {([0.85, 1.0, 1.25] as const).map((rate) => (
           <button
-            key={rate}
+            key={rate} aria-pressed={speed === rate}
             onClick={() => { setTtsPlaybackSpeed(rate); setSpeed(rate); }}
             className="px-2 py-0.5 rounded font-bold tracking-wide transition tabular-nums"
             style={{
@@ -1617,18 +1404,15 @@ function PlayerView({
             className="relative w-36 h-36 rounded-full flex items-center justify-center text-6xl select-none overflow-hidden"
             style={{
               background:
-                'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.35), transparent 35%), linear-gradient(135deg, #ff5588 0%, #7c3aed 100%)',
+                'radial-gradient(circle at 45% 40%, #65394c, #281e30 78%)',
               boxShadow:
-                '0 0 50px rgba(255,85,136,0.45), inset 0 2px 0 rgba(255,255,255,0.18), inset 0 -8px 24px rgba(0,0,0,0.18)',
+                '0 0 40px #ff91a51f, inset 0 0 0 1px #eda8ba55',
             }}
           >
-            {/* v5.1.0 — AI-generated portrait. Emoji absolutely-positioned
-                behind so it shows through if the image 404s (legacy
-                fallback) AND survives momentary load lag. The img is
-                full-disc cover-crop so the character fills the circle. */}
+            {/* Use the mode illustration until the portrait has loaded. */}
             <span className="absolute inset-0 flex items-center justify-center text-6xl pointer-events-none"
               aria-hidden>
-              {personaCfg.emoji}
+              <span className="oz-collectible" aria-hidden/>
             </span>
             <img
               src={personaCfg.imageUrl}
@@ -1644,7 +1428,7 @@ function PlayerView({
             {/* v6.94 — 活立绘:循环静音动态视频盖在静态立绘之上(微表情/小情绪)。
                 无 poster,首帧到来前透明 → 露出下面那张静态图;视频 404 / 浏览器不支持时
                 onError 隐藏自己 → 同样露出静态图(再不行露 emoji)。三层兜底,缺视频也不空。 */}
-            <video
+            {!reduced && !reading && <video
               src={personaCfg.videoUrl}
               className="absolute inset-0 w-full h-full object-cover"
               style={{ background: 'transparent' }}
@@ -1654,7 +1438,7 @@ function PlayerView({
               playsInline
               preload="auto"
               onError={(e) => { (e.currentTarget as HTMLVideoElement).style.display = 'none'; }}
-            />
+            />}
             {/* EQ bars overlay — bottom-center, sits inside the disc so
                 it reads as "the avatar is the source of the sound". */}
             {(audioState === 'playing' || audioState === 'browser') && (
@@ -1669,7 +1453,7 @@ function PlayerView({
       {audioState === 'fetching' && (
         <div className="text-center text-white/65 mb-4 text-sm flex items-center justify-center gap-2">
           <WaveformBars active={true} count={3} height={12} />
-          <span>正在生成真人音色…</span>
+          <span>正在准备配音…</span>
         </div>
       )}
       {audioState === 'ready' && (
@@ -1690,9 +1474,9 @@ function PlayerView({
           </div>
         </div>
       )}
-      {audioState === 'browser' && (
+      {!reading && audioState === 'browser' && (
         <div className="text-center text-cyan-300/80 text-[11px] mb-4">
-          🤖 真人音色配额用完了,临时用浏览器系统音替播
+          在线配音暂不可用，正在用设备语音朗读。
         </div>
       )}
       {audioState === 'done' && (
@@ -1706,9 +1490,9 @@ function PlayerView({
             }}
             title="Space"
           >
-            ↻ 再听一遍
+            {reading?'听这一段':'再听一遍'}
           </button>
-          <button
+          <button disabled={!canSkip}
             onClick={() => onNavigate('next')}
             className="px-5 py-2 rounded-xl text-xs font-bold tracking-wide text-white shadow-lg"
             style={{
@@ -1721,9 +1505,9 @@ function PlayerView({
           </button>
         </div>
       )}
-      {audioState === 'failed' && (
+      {!reading && audioState === 'failed' && (
         <div className="text-center text-amber-400 mb-4 text-sm">
-          ⚠️ 音色和系统音都不可用 · 纯文字模式
+          暂时无法播放语音，可继续阅读下方全文。
         </div>
       )}
       {/* v6.169 — 线 B:播完(或只能纯文字)后可导出短视频,画面全程带 AI 生成标识。 */}
@@ -1754,7 +1538,7 @@ function PlayerView({
           backdropFilter: 'blur(8px)',
         }}
       >
-        {(audioState === 'playing' || audioState === 'browser') ? (
+        {!reading && !reduced && (audioState === 'playing' || audioState === 'browser') ? (
           <>
             {visibleText}
             {revealedChars < script.text.length && (

@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Weekly — v6.5.0 周报生成器
  *
@@ -14,7 +15,6 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { navIcons, Icon } from '../constants/icons';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import EventPill from '../components/EventPill';
@@ -199,7 +199,7 @@ export default function Weekly() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden"
+    <div className="oz-weekly oz-desk relative min-h-screen overflow-x-hidden"
       style={{
         background:
           'radial-gradient(ellipse at 25% 18%, rgba(176,134,255,0.30) 0%, transparent 45%),' +
@@ -207,18 +207,18 @@ export default function Weekly() {
           'radial-gradient(ellipse at 50% 50%, #2D1B69 0%, #1a0d35 60%, #0a0a1e 100%)',
       }}>
       <header className="px-6 md:px-10 py-5 flex items-center justify-between">
-        <button onClick={() => navigate('/')}
+        <button data-home-link onClick={() => navigate('/')}
           className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
           style={{ background: 'rgba(255,255,255,0.05)' }}>
-          ← 首页
+          <Glyph name="back" size={17}/> 返回大厅
         </button>
-        <EventPill stars={5}><Icon src={navIcons.weekly} emoji="📊" size={15} alt="" /> 周报生成器 · v6.5</EventPill>
+        <EventPill stars={5}><Glyph name="pen" size={17}/> 周报生成器</EventPill>
         {/* v6.6 — 我的偏好仪表盘入口 */}
         <button onClick={() => navigate('/weekly/me')}
           className="text-[11px] text-white/55 hover:text-white/95 transition px-2 py-1 rounded"
           style={{ background: 'rgba(255,215,0,0.10)', border: '1px solid rgba(255,215,0,0.30)' }}
           title="看我点过的赞 + 当前主导风格">
-          📊 我的
+          我的偏好
         </button>
       </header>
 
@@ -226,13 +226,13 @@ export default function Weekly() {
         {/* ─── Input ─────────────────────────────────────────────────── */}
         <section className="mt-4">
           <h2 className="text-base font-black text-white/95 mb-1">
-            写 1 句这周关键事件
+            这周，哪件事最值得写进周报？
           </h2>
           <p className="text-[11px] text-white/55 leading-relaxed mb-4">
-            我们用 4 种公司话术帮你扭曲一下, 看哪个版本你老板最爱听。
+            同一件事，试试四种说法。
             <br/>
             <span className="text-white/40">
-              输入 8-300 字, 一句话就行 — LLM 会脑补具体细节。
+              输入 8–300 字。AI 可能补充细节，复制前请核对。
             </span>
           </p>
 
@@ -242,7 +242,7 @@ export default function Weekly() {
               border: '1px solid rgba(176,134,255,0.30)',
             }}>
             <textarea
-              value={event}
+              aria-label="本周关键事件" value={event}
               onChange={(e) => setEvent(e.target.value)}
               maxLength={300}
               rows={4}
@@ -257,7 +257,7 @@ export default function Weekly() {
               <div className="text-[10px] text-white/35">{event.length}/300</div>
               <div className="text-[10px] text-white/45">
                 {SAMPLE_EVENTS.map((s, i) => (
-                  <button key={i}
+                  <button key={i} aria-label={'填入示例 ' + (i+1)} style={{minWidth:44}}
                     onClick={() => setEvent(s)}
                     className="hover:text-white/85 transition mr-2 underline decoration-dotted underline-offset-2">
                     例 {i + 1}
@@ -269,19 +269,19 @@ export default function Weekly() {
             <button
               onClick={submit}
               disabled={!canSubmit}
-              className="w-full mt-3 py-3 rounded-xl text-sm font-black tracking-wide disabled:opacity-40"
+              className="oz-generate w-full mt-3 py-3 rounded-xl text-sm font-black tracking-wide disabled:opacity-40"
               style={{
                 background: 'linear-gradient(135deg, #FFD700, #FFA947)',
                 color: '#1a0d35',
                 boxShadow: '0 6px 22px rgba(255,215,0,0.32)',
               }}>
-              {busy ? '✍️ 4 个风格同步生成中…' : '🚀 一键生成 4 种风格周报'}
+              {busy ? '正在写四种版本…' : '生成四个版本'}
             </button>
             {err && (
               <div className="text-center text-[11px] text-rose-300/85 mt-2">{err}</div>
             )}
             <div className="text-[10px] text-white/35 mt-2 text-center">
-              每小时上限 5 份周报 · 单次 4 个并行 LLM 调用 · ~10 秒等待
+              每份调用模型 4 次，每小时最多 5 份。
             </div>
           </div>
         </section>
@@ -310,7 +310,7 @@ export default function Weekly() {
                       background: `linear-gradient(135deg, ${c.from}11, transparent)`,
                       border: `1px solid ${c.accent}44`,
                     }}>
-                    <div className="text-lg mb-1">{s.emoji}</div>
+                    <div style={{color:c.accent}} className="mb-2"><Glyph name={s.id==='alibaba'?'model':s.id==='posh'?'star':s.id==='direct'?'next':'tag'} size={20}/></div>
                     <div className="text-sm font-bold text-white/95">{s.label}</div>
                     <div className="text-[10px] text-white/55 mt-1 leading-relaxed">{s.description}</div>
                   </div>

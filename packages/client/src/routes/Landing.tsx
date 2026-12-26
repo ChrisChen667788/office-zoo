@@ -1,31 +1,18 @@
-/**
- * Landing — "0 点的写字楼" mode-select entry.
- *
- * Previous iteration leaned on a saturated cyan/purple Y2K gradient that read
- * as "generic AI product landing". This rewrite adopts a more restrained,
- * cinematic palette: deep navy base, two aurora blobs instead of eight orbs,
- * left-aligned display type with tight tracking, and a bento of mode cards
- * that each carry their own accent color so visual hierarchy isn't just
- * "which one is blue-er".
- *
- * Design tokens imported from `constants/design.ts` so inline styles and
- * `var(--token)` references in `index.css` stay in sync.
- */
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useSocket, useSocketEvent } from '../hooks/useSocket';
 import RulesModal, { shouldAutoShowRules, markRulesSeen } from '../components/onboarding/RulesModal';
 import SfxToggle from '../components/game/SfxToggle';
-import LottieAsset from '../components/LottieAsset';
+import Glyph from '../components/ui/Glyph';
+import Sheet from '../components/ui/Sheet';
 import DailyShareCardModal from '../components/DailyShareCardModal';
 import type { DailyShareCardData } from '../utils/dailyShareCard';
 import { prefetchAllCharacterStats, prefetchWeeklyLeaders } from '../components/character/PersonaCard';
 import DailyRatSpotlight from '../components/character/DailyRatSpotlight';
 import UgcHighlightsCarousel from '../components/character/UgcHighlightsCarousel';
 import { primeAudio } from '../utils/audioUnlock';
-import { colors, mihoyo } from '../constants/design';
-import { lottie } from '../constants/lottie';
+
 import { useT, setLocale, LOCALE_OPTIONS, getLocale, type Locale, type DictKey } from '../utils/i18n';
 import { getUserId } from '../utils/userId';
 import { gameLocaleFromUiLocale } from '@furball/shared';
@@ -43,7 +30,6 @@ interface DailyDrama {
   archetypeEmoji?: string;
   archetypeName?: string;
 }
-import { modeIcons, navIcons, Icon } from '../constants/icons';
 import { trackEvent } from '../utils/analytics';
 import { FIRED_AUTOSTART_PATH } from '../utils/firedAutostart';
 import { useFeatures, useRuntimeConfig } from '../utils/runtimeConfig';
@@ -61,88 +47,11 @@ import ModelStatusBanner from '../components/ModelStatusBanner';
 const PLAYER_COUNTS = [6, 8, 9, 10, 11, 12] as const;
 type GameMode = 'classic' | 'immersive' | 'fired' | 'talkshow' | 'dual';
 
-interface ModeSpec {
-  key: GameMode;
-  icon: string;        // AI-generated icon URL (from constants/icons.ts)
-  iconFallback: string; // emoji shown briefly while the PNG loads or on 404
-  badge: string;
-  /** v1.2.1 — title/tagline now reference i18n dict keys instead of hard-
-   *  coded zh-CN strings. Resolved at render time via t(). The features
-   *  list stays untranslated for v1.2.1 (3 chips, low risk; v1.2.3
-   *  will localize them when we expand the dict). */
-  titleKey: DictKey;
-  taglineKey: DictKey;
-  /** v6.134 — features 从硬编码 zh 切到 dict key(落实 v1.2.1 的 localize TODO)。 */
-  features: DictKey[];
-  accent: string; // used for active-state tint & bullet dots
-  accent2: string; // secondary tint for inner glow
-  /** v6.120(审计玩法 F13)— 新手/进阶分级 chip;v6.134 文案走 dict。 */
-  tier?: { textKey: DictKey; color: string };
-}
-
-const MODES: ModeSpec[] = [
-  // v6.169 — 裁了么置顶:参与感最强、一局 5 分钟、天然适合首访;其余顺延。
-  {
-    key: 'fired',
-    icon: modeIcons.fired,
-    iconFallback: '⚖️',
-    badge: '01',
-    titleKey:   'mode.fired.title',
-    taglineKey: 'mode.fired.body',
-    features: ['mode.fired.f1', 'mode.fired.f2', 'mode.fired.f3', 'mode.fired.f4'],
-    accent: colors.semantic.danger,
-    accent2: colors.semantic.warn,
-  },
-  {
-    key: 'classic',
-    icon: modeIcons.classic,
-    iconFallback: '🏢',
-    badge: '02',
-    titleKey:   'mode.classic.title',
-    taglineKey: 'mode.classic.body',
-    // v6.109/v6.122 时长第 4 条;v6.134 全部走 dict(四语言)
-    features: ['mode.classic.f1', 'mode.classic.f2', 'mode.classic.f3', 'mode.classic.f4'],
-    tier: { textKey: 'mode.classic.tier', color: '#22c55e' },
-    accent: colors.brand.neon,
-    accent2: colors.brand.violet,
-  },
-  {
-    key: 'immersive',
-    icon: modeIcons.immersive,
-    iconFallback: '🎤',
-    badge: '03',
-    titleKey:   'mode.immersive.title',
-    taglineKey: 'mode.immersive.body',
-    features: ['mode.immersive.f1', 'mode.immersive.f2', 'mode.immersive.f3', 'mode.immersive.f4'],
-    accent: '#a855f7',
-    accent2: colors.brand.neon,
-  },
-  {
-    key: 'talkshow',
-    // v6.146 — 接专属 AI 图标(舞台凳+麦克风);fallback 改 🎭 与沉浸局的 🎤 区分
-    icon: modeIcons.talkshow,
-    iconFallback: '🎭',
-    badge: '04',
-    titleKey:   'mode.talkshow.title',
-    taglineKey: 'mode.talkshow.body',
-    features: ['mode.talkshow.f1', 'mode.talkshow.f2', 'mode.talkshow.f3', 'mode.talkshow.f4'],
-    accent: '#ff5588',
-    accent2: '#7c3aed',
-  },
-  {
-    // v6.146 — 接专属 AI 图标(双楼对峙);fallback 改 ⚔️ 不再与经典局 🏢 撞车
-    key: 'dual',
-    icon: modeIcons.dual,
-    iconFallback: '⚔️',
-    badge: '05',
-    titleKey:   'mode.dual.title',
-    taglineKey: 'mode.dual.body',
-    features: ['mode.dual.f1', 'mode.dual.f2', 'mode.dual.f3', 'mode.dual.f4'],
-    tier: { textKey: 'mode.dual.tier', color: '#ff8a3d' },
-    accent: '#4c9eff',
-    accent2: '#ff8a3d',
-  },
-];
+const MODES = ['fired','classic','immersive','talkshow','dual'].map((key) => ({
+  key: key as GameMode,
+  titleKey: ('mode.'+key+'.title') as DictKey,
+  taglineKey: ('mode.'+key+'.body') as DictKey,
+}))
 
 export default function Landing() {
   const navigate = useNavigate();
@@ -155,7 +64,9 @@ export default function Landing() {
   // 没有可用的模型(托管版没配 key,或本机 .env 也没配):首页给一局示例对局先看(v6.169.5 起本机也算)
   const needsKey = !byokCfg && (runtimeCfg?.llm.keyMode === 'byok' || runtimeCfg?.llm.serverKeyConfigured === false);
   // v6.169.5 — 模型状态(用于顶栏按钮样式与横幅)
+  const presetOnly = runtimeCfg?.profile === 'local' && runtimeCfg.llm.keyMode === 'server' && runtimeCfg.llm.serverKeyConfigured === false && !byokCfg;
   const modelStatus = useModelStatus();
+  const modelLabel = {unconfigured:'未配置',unchecked:'待检测',pass:'检测通过',warn:'部分可用',fail:'检测失败',server:'服务器配置'}[modelStatus];
   const [sampleId, setSampleId] = useState<string | null>(null);
   useEffect(() => {
     if (!needsKey || sampleId) return;
@@ -250,7 +161,7 @@ export default function Landing() {
   useEffect(() => {
     fetch('/api/company-pack/mine', { headers: { 'X-User-Id': getUserId() } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d) => setCompanyPacks(d.packs ?? []))
+      .then((d) => setCompanyPacks(prev => [...(d.packs ?? []), ...(prev ?? []).filter(p=>!d.packs?.some((x:{packId:string})=>x.packId===p.packId))]))
       .catch(() => setCompanyPacks([]));
   }, []);
 
@@ -272,6 +183,7 @@ export default function Landing() {
         });
         setCompanyPackId(p.packId);
         setMode('classic');
+        setSetup(true);
       })
       .catch(() => { /* bad link — just ignore, default roster */ });
   }, []);
@@ -282,15 +194,9 @@ export default function Landing() {
   //  game:created would navigate to B's route — classic/immersive would mix).
   const pendingModeRef = useRef<GameMode | null>(null);
 
-  useEffect(() => {
-    if (shouldAutoShowRules()) {
-      setRulesOpen(true);
-      markRulesSeen();
-    }
-  }, []);
-
   // v6.167 — 建局被拒(例如托管版没配 key 回 need_key):解除「创建中」,否则按钮一直转圈。
   useSocketEvent<{ code?: string }>('game:error', () => {
+    if(pendingModeRef.current) setError('对局创建失败，请检查模型设置和网络后重试。')
     setIsCreating(false);
     pendingModeRef.current = null;
   });
@@ -301,7 +207,8 @@ export default function Landing() {
     // short-circuit in handleStart). Honour whatever mode was requested at
     // click-time rather than reading current state — avoids route-mode desync.
     // v6.86 — 双公司局跑在 classic 棋盘上(对撞条 + GameMap 公司徽标都在那)。
-    const requested = pendingModeRef.current ?? 'classic';
+    const requested = pendingModeRef.current;
+    if (!requested) return;
     pendingModeRef.current = null;
     if (requested === 'immersive') {
       navigate(`/immersive/${gameId}`);
@@ -319,7 +226,7 @@ export default function Landing() {
     if (isCreating) return;
     const target = nextMode ?? mode;
     // v6.167 — 托管版没配自己的模型 key:先弹设置(班味单口播放预置段子不需要模型,放行)。
-    if (target !== 'talkshow' && !requireModel(`landing:${target}`)) return;
+    if (target !== 'talkshow' && !((target === 'classic' || target === 'immersive') && presetOnly) && !requireModel(`landing:${target}`)) return;
     if (target !== mode) setMode(target);
     pendingModeRef.current = target;
     primeAudio();            // unlock <audio> playback now, while we have a gesture
@@ -333,7 +240,7 @@ export default function Landing() {
     // pack has ≥ playerCount NPCs (server fail-opens but we may as well
     // not bother shipping invalid ids).
     const picked = companyPacks?.find((p) => p.packId === companyPackId);
-    const packId = picked && picked.npcs.length >= playerCount ? picked.packId : undefined;
+    const packId = target === 'classic' && picked && picked.npcs.length >= playerCount ? picked.packId : undefined;
     // v6.38 P4 — remember the pack so BanweiIndexCard can tag this week's
     // snapshot, feeding the "你公司内部 Top" leaderboard filter.
     if (packId) {
@@ -365,904 +272,131 @@ export default function Landing() {
       // v6.156 — 透传 UI locale 到服务端,由 server 决定 AI 说话语言
       locale: gameLocaleFromUiLocale(getLocale()),
     });
-  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks]);
+  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks, presetOnly]);
 
-  const activeSpec = MODES.find((m) => m.key === mode)!;
-
-  return (
-    <div
-      className="relative min-h-screen overflow-hidden noise"
-      style={{ background: colors.bg.base }}
-    >
-      {/* v6.169.5 — 模型未配置横幅:首屏顶部显示,状态由 useModelStatus 决定。 */}
-      <ModelStatusBanner source="landing" />
-      {/* -- Background aurora layers. Two big blurred blobs + one faint red
-            accent under Fired mode to hint at the palette without shouting. -- */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div
-          className="aurora"
-          style={{
-            top: '-20%',
-            left: '-10%',
-            width: '60vmax',
-            height: '60vmax',
-            ['--c' as never]: 'rgba(124, 58, 237, 0.45)',
-            opacity: 0.45,
-          }}
-        />
-        <div
-          className="aurora"
-          style={{
-            top: '10%',
-            right: '-15%',
-            width: '55vmax',
-            height: '55vmax',
-            ['--c' as never]: 'rgba(76, 158, 255, 0.45)',
-            opacity: 0.4,
-          }}
-        />
-        <div
-          className="aurora"
-          style={{
-            bottom: '-25%',
-            left: '30%',
-            width: '50vmax',
-            height: '50vmax',
-            ['--c' as never]: mode === 'fired'
-              ? 'rgba(255, 51, 85, 0.35)'
-              : 'rgba(236, 72, 153, 0.22)',
-            opacity: 0.35,
-          }}
-        />
-        {/* Dot grid overlay, ultra-faint */}
-        <div
-          className="absolute inset-0 grid-dots"
-          style={{ opacity: 0.6, maskImage: 'linear-gradient(180deg, black 20%, transparent 100%)' }}
-        />
-      </div>
-
-      {/* Top navigation — minimal wordmark + utility cluster. */}
-      <header className="relative z-20 flex items-center justify-between px-6 md:px-12 py-5">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-[15px] tracking-tight"
-            style={{
-              background: 'linear-gradient(135deg, #ff5588 0%, #7c3aed 50%, #4c9eff 100%)',
-              boxShadow: '0 10px 28px rgba(124,58,237,0.42), inset 0 1px 0 rgba(255,255,255,0.22)',
-            }}
-          >
-            ZOO
-          </div>
-          <div className="hidden md:flex flex-col leading-none">
-            <span className="text-[12px] font-black tracking-[0.18em] text-white/80">{t('brand.wordmark')}</span>
-            <span className="text-[10px] text-white/40 mt-1">{t('brand.tagline')}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* v1.2.2 — locale dropdown. Was a 2-button pill in v1.2.0; with
-              4 locales (zh/en/ja/ko) the pill no longer fits mobile, so
-              flipped to a single button + popover. Native names render
-              inside (简体中文 / English / 日本語 / 한국어). */}
-          <LocaleDropdown locale={locale} />
-          {/* v1.4.1 — Squad mode entry. Pink so it reads as
-              "play with friends" not "enterprise". */}
-          <button
-            onClick={() => navigate('/squad/new')}
-            className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide px-3 py-1.5 rounded-full transition"
-            style={{
-              color: '#ff8aa6',
-              background: 'rgba(255,85,136,0.10)',
-              border: '1px solid rgba(255,85,136,0.32)',
-            }}
-            title="2-4 个朋友各有 archetype, AI 编 5 幕剧"
-          >
-            🎭 攒局
-          </button>
-          {/* v6.167 — BYOK 模型设置入口;v6.169.5 — 按 modelStatus 变色 */}
-          <button
-            type="button"
-            onClick={() => openModelSetup('manual', 'landing-header')}
-            className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide px-3 py-1.5 rounded-full transition"
-            style={(() => {
-              // v6.169.5 — 颜色按模型状态变化
-              switch (modelStatus) {
-                case 'unconfigured':
-                case 'fail':
-                  return { color: '#fca5a5', background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.40)' };
-                case 'pass':
-                  return { color: '#a7f3d0', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.40)' };
-                case 'warn':
-                  return { color: '#fde68a', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.38)' };
-                case 'server':
-                  return { color: 'rgba(255,255,255,0.55)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.14)' };
-                default: // unchecked
-                  return { color: byokCfg ? '#a7f3d0' : 'rgba(255,255,255,0.8)', background: byokCfg ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${byokCfg ? 'rgba(16,185,129,0.4)' : 'rgba(255,255,255,0.14)'}` };
-              }
-            })()}
-            title={(() => {
-              switch (modelStatus) {
-                case 'unconfigured': return '还没有可用的 AI 模型';
-                case 'unchecked': return '已配置 key,还没跑检测';
-                case 'pass': return '模型检测全部达标';
-                case 'warn': return '模型检测通过,有推荐项未达标';
-                case 'fail': return '模型有必需项不达标';
-                case 'server': return '使用服务器配置的模型';
-              }
-            })()}
-            data-testid="model-setup-open"
-          >
-            {modelStatus === 'unconfigured' ? '🔑 未配置' :
-             modelStatus === 'pass' ? `${byokCfg ? (findProvider(byokCfg.provider)?.name.split(' ')[0] ?? '模型') : '模型'} ✓` :
-             modelStatus === 'warn' ? `${byokCfg ? (findProvider(byokCfg.provider)?.name.split(' ')[0] ?? '模型') : '模型'} !` :
-             modelStatus === 'fail' ? `${byokCfg ? (findProvider(byokCfg.provider)?.name.split(' ')[0] ?? '模型') : '模型'} ✕` :
-             modelStatus === 'server' ? '服务器配置' :
-             `🔑 ${byokCfg ? (findProvider(byokCfg.provider)?.name.split(' ')[0] ?? '模型') : '模型'}`}
-          </button>
-          {/* v1.1.0 — B 端 SaaS 入口 (律所/HR培训采购)。v6.168:托管版冻结,不显示 */}
-          {features.b2b && <button
-            onClick={() => navigate('/b2b')}
-            className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide px-3 py-1.5 rounded-full transition"
-            style={{
-              color: 'rgba(255,255,255,0.75)',
-              background: 'rgba(255,255,255,0.04)',
-              border: '1px solid rgba(255,255,255,0.10)',
-            }}
-            title="Law firm white-label / HR training sandbox"
-          >
-            {t('header.b2b')}
-          </button>}
-          {/* v1.0.0 — Premium chip in header. Tasteful amber gradient
-              that doesn't shout. Routes to /premium paywall page.
-              v6.168:托管版不做收款(owner 决策),不显示 */}
-          {features.payments && <button
-            onClick={() => navigate('/premium')}
-            className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide px-3 py-1.5 rounded-full transition relative overflow-hidden hover-sheen"
-            style={{
-              color: '#fff',
-              background: 'linear-gradient(135deg, rgba(255,184,76,0.30), rgba(255,85,136,0.18))',
-              border: '1px solid rgba(255,184,76,0.55)',
-              boxShadow: '0 4px 14px rgba(255,184,76,0.25)',
-            }}
-            title="解锁 海外大厂剧本 + 律师入口 + voice clone + 无限回放"
-          >
-            👑 Premium
-          </button>}
-          <button
-            onClick={() => setRulesOpen(true)}
-            className="text-xs tracking-wider text-white/55 hover:text-white/90 transition px-3 py-2"
-          >
-            {t('header.howToPlay')}
-          </button>
-          {/* v6.0.0 — Settings entry. Tiny gear icon, intentionally
-              understated so it doesn't compete with the play CTAs.
-              Houses AI-memory controls + forget mechanism. */}
-          <button
-            onClick={() => navigate('/settings')}
-            className="text-base text-white/55 hover:text-white/90 transition px-2 py-2"
-            title="设置 / AI 记忆"
-            aria-label="settings"
-          >
-            ⚙️
-          </button>
-          <SfxToggle />
-        </div>
-      </header>
-
-      {/* Hero — full-width single-column layout. The product wordmark sits up
-          top, three GIANT mode cards fill the centre (always parallel, never
-          rotating), and the player-count strip lives below. This replaces the
-          old asymmetric bento that buried the modes in a side column. */}
-      <main className="relative z-10 px-4 md:px-10 pt-2 md:pt-6 pb-20">
-        <div className="mx-auto max-w-[1400px] flex flex-col items-center">
-
-          {/* -- Hero wordmark + tagline (compact, centred) ----------------- */}
-          <motion.section
-            className="w-full flex flex-col items-center text-center mb-10 md:mb-14"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {/* v6.1 — 米哈游风 EVENT BANNER. 替代旧 eyebrow pill,
-                凸显"新版本上线"的活动感, 配 5★ 装饰 + 金色 gradient. */}
-            <motion.div className="flex items-center gap-3 mb-5"
-              initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2, duration: 0.6 }}
-            >
-              <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full"
-                style={{
-                  background: 'linear-gradient(90deg, rgba(255,215,0,0.18), rgba(176,134,255,0.18), rgba(255,79,163,0.16))',
-                  border: '1px solid rgba(255,215,0,0.55)',
-                  boxShadow: '0 6px 22px rgba(255,215,0,0.18), inset 0 1px 0 rgba(255,255,255,0.16)',
-                }}
-              >
-                <motion.span className="w-1.5 h-1.5 rounded-full"
-                  style={{ background: '#FFD700', boxShadow: '0 0 10px #FFD700' }}
-                  animate={{ opacity: [1, 0.4, 1] }}
-                  transition={{ duration: 1.6, repeat: Infinity }}
-                />
-                <span className="text-[11px] tracking-[0.22em] uppercase font-black"
-                  style={{
-                    background: 'linear-gradient(180deg, #fff 0%, #FFD58A 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    backgroundClip: 'text',
-                  }}>
-                  {/* v6.107(审计视觉 F-10)— 写死的「v6.1」早过期;改常青赛季文案,不再随版本腐烂 */}
-                  本赛季 · AI 同事会记住你
-                </span>
-                <span className="text-[9px] tracking-[0.18em] font-black px-1.5 py-0.5 rounded"
-                  style={{
-                    background: 'linear-gradient(90deg, #FFD700, #FFA947)',
-                    color: '#1a0d35',
-                  }}>★★★★★</span>
-              </div>
-              <LottieAsset src={lottie.helloBot} size={40} />
-            </motion.div>
-
-            {/* v6.7 — brand mark + wordmark. AI-generated mihoyo-style
-                cyberpunk rat logo lives left of the wordmark on desktop,
-                above it on mobile (flex-col → md:flex-row). Glow ring
-                shadow keeps it visible on the dark hero background. */}
-            <div className="flex flex-col md:flex-row items-center gap-4 md:gap-6 mb-4">
-              <motion.img
-                src="/brand-logo.png"
-                alt="OFFICE ZOO 鼠人 logo"
-                width={120}
-                height={120}
-                className="rounded-2xl"
-                style={{
-                  width: 'clamp(96px, 14vw, 140px)',
-                  height: 'clamp(96px, 14vw, 140px)',
-                  boxShadow:
-                    '0 0 32px rgba(255,79,163,0.45), 0 0 80px rgba(124,58,237,0.32), inset 0 0 0 2px rgba(255,215,0,0.45)',
-                }}
-                initial={{ opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.18, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              />
-              <h1
-                className="font-black leading-[0.92] tracking-[-0.04em]"
-                style={{ fontSize: 'clamp(3rem, 8vw, 7rem)' }}
-              >
-                <span className="text-gradient-brand">OFFICE ZOO</span>
-              </h1>
-            </div>
-            <p className="text-white/85 text-base md:text-xl font-semibold tracking-tight mb-3">
-              0 点散场,鼠人不睡
-            </p>
-            <p className="text-white/50 text-xs md:text-sm max-w-xl leading-relaxed mb-5">
-              一家被裁掉的公司,9 名 AI 鼠人 24h 互卷。
-              你不是玩家,是那只盯着 KPI 屏的 HR —— 选个模式,看戏。
-            </p>
-
-            {/* v6.169 — 「5 分钟速通」:跳过模式选择与选关,直达裁了么第一关(?autostart=true)。 */}
-            <div className="mb-5 flex flex-col items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => { primeAudio(); if (requireModel('quickstart')) navigate(FIRED_AUTOSTART_PATH); }}
-                className="px-6 py-3 rounded-2xl text-sm md:text-base font-black tracking-wide text-white transition hover:scale-[1.03]"
-                style={{
-                  background: 'linear-gradient(135deg, #ff4757 0%, #ff8a3d 100%)',
-                  boxShadow: '0 10px 28px rgba(255,71,87,0.38), inset 0 1px 0 rgba(255,255,255,0.25)',
-                }}
-                data-testid="quickstart-fired"
-              >
-                {t('landing.quickstart')}
-              </button>
-              <span className="text-[11px] text-white/50">{t('landing.quickstartSub')}</span>
-              {/* v6.168 — 托管版没配 key 的访客:先看一局真实模型跑出的示例对局(不调模型、不用 key) */}
-              {needsKey && sampleId && (
-                <button
-                  type="button"
-                  onClick={() => { trackEvent('sample_replay_view', { from: 'landing' }); navigate(`/result/${sampleId}`); }}
-                  className="mt-1 text-[12px] font-bold text-amber-200 underline underline-offset-4 hover:text-amber-100"
-                  data-testid="landing-sample-replay"
-                >
-                  🎬 还没有模型 key?先看一局示例对局 →
-                </button>
-              )}
-            </div>
-
-            {/* v6.14 P1 — daily featured rat spotlight. Same character
-                surfaces for ALL users on a given day = shared
-                conversation hook. Click pops PersonaCard via deep-link. */}
-            <div className="mb-4 w-full max-w-md mx-auto">
-              <DailyRatSpotlight />
-            </div>
-
-            {/* v6.17 P1 — small chip to discover the global votes
-                leaderboard. Sits just under the daily spotlight.
-                v6.29 P4 — 周年回顾 chip sits sibling, gold-accent so
-                it's distinct from the rose vote chip. */}
-            <div className="mb-4 flex items-center justify-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => navigate('/character-votes')}
-                className="text-[10px] px-3 py-1 rounded-full font-bold tracking-wide transition hover:scale-105"
-                style={{
-                  background: 'rgba(255,79,163,0.10)', color: '#FF4FA3',
-                  border: '1px solid rgba(255,79,163,0.45)',
-                  letterSpacing: '0.06em',
-                }}
-              >🗳️ 看本周 12 鼠投票排行榜 →</button>
-              <button
-                type="button"
-                onClick={() => navigate('/anniversary')}
-                className="text-[10px] px-3 py-1 rounded-full font-bold tracking-wide transition hover:scale-105"
-                style={{
-                  background: 'rgba(255,215,0,0.10)', color: '#FFD700',
-                  border: '1px solid rgba(255,215,0,0.45)',
-                  letterSpacing: '0.06em',
-                }}
-              >🎉 v6 周年回顾 · 28 轮 →</button>
-            </div>
-
-            {/* v6.14 P2 — approved UGC carousel surface. Hides itself
-                when there are 0 approved entries so an empty product
-                doesn't tease an empty strip. Closes the loop
-                "Maker approve → Landing surface → user sees". */}
-            <div className="mb-4 w-full max-w-2xl mx-auto">
-              <UgcHighlightsCarousel />
-            </div>
-
-            {/* v1.4.0 — daily drama card OR v1.3.0 quiz CTA. The card
-                wins when the user has a profile (= taken the quiz);
-                otherwise the quiz invite stays. Both pull the eye via
-                Y2K-tinged accent palette so the hero never feels static
-                even after the user has scrolled past it 10 times. */}
-            {daily ? (
-              <>
-                <DailyDramaCard
-                  drama={daily}
-                  onJump={() => navigate(daily.cta.href)}
-                  onRetake={() => navigate('/quiz')}
-                  onShare={() => openShareForDaily(daily)}
-                />
-                {/* v5.0.0 — 全网挑战/占卜/周报 次级入口。v6.96(审计 K)收进
-                    「✨ 更多玩法」折叠,默认收起,给模式卡让出首屏注意力。 */}
-                <div className="mt-3 flex flex-col items-center gap-2">
-                  <button
-                    onClick={() => setMoreOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-bold text-[12px] transition hover-sheen"
-                    style={{ color: 'rgba(255,255,255,0.6)', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.14)' }}
-                    title="占卜 / 周报 / 全网挑战 等更多玩法"
-                  >✨ 更多玩法 {moreOpen ? '▴' : '▾'}</button>
-                  {moreOpen && (
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    onClick={() => navigate('/fired/daily-challenge')}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-bold text-[12px] transition hover-sheen"
-                    style={{
-                      color: '#9be6ff',
-                      background: 'rgba(0,221,255,0.10)',
-                      border: '1px solid rgba(0,221,255,0.40)',
-                    }}
-                    title="今天全网都在玩同一关 · 看自己卡在第几名"
-                  >
-                    🌐 全网今日挑战 · 看榜
-                  </button>
-                  {/* v5.4.0 — 班味占卜入口. 紫色配色跟卡牌主色一致,
-                      跟青色的全网挑战 chip 视觉上区分开. */}
-                  <button
-                    onClick={() => navigate('/fortune')}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-bold text-[12px] transition hover-sheen"
-                    style={{
-                      color: '#c9b3ff',
-                      background: 'rgba(124,58,237,0.14)',
-                      border: '1px solid rgba(124,58,237,0.45)',
-                    }}
-                    title="每天 1 张塔罗式班味卡 · 今日运势 + 一个微行动"
-                  >
-                    <Icon src={navIcons.fortune} emoji="🔮" size={16} alt="" /> 班味占卜 · 抽今天的牌
-                  </button>
-                  {/* v6.5.0 — 周报生成器入口. 金色配色, 跟米哈游 EventPill
-                      同色系, 视觉上跟其他 chip 形成"主推新版本"的等级感. */}
-                  <button
-                    onClick={() => navigate('/weekly')}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-bold text-[12px] transition hover-sheen"
-                    style={{
-                      color: '#1a0d35',
-                      background: 'linear-gradient(135deg, #FFD700, #FFA947)',
-                      border: '1px solid rgba(255,215,0,0.55)',
-                      boxShadow: '0 4px 14px rgba(255,215,0,0.28)',
-                    }}
-                    title="1 句关键事件 → 4 风格周报 (阿里黑话/PUA/装腔/直球)"
-                  >
-                    <Icon src={navIcons.weekly} emoji="📊" size={16} alt="" /> 周报生成器 · v6.5 NEW ✨
-                  </button>
-                  </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <button
-                onClick={() => navigate('/quiz')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-black text-sm transition relative overflow-hidden hover-sheen"
-                style={{
-                  background: 'linear-gradient(135deg, #ffe300 0%, #ff2d92 50%, #6e00ff 100%)',
-                  color: '#0a0a0a',
-                  border: '2px solid #0a0a0a',
-                  boxShadow: '4px 4px 0 0 #0a0a0a, 0 0 24px rgba(255,45,146,0.45)',
-                  letterSpacing: '0.02em',
-                }}
-                title="8 道题 · 90 秒 · 拿到你的「班味卡」"
-              >
-                ✨ 你是哪种打工人?生成你的「班味卡」 →
-              </button>
-            )}
-
-            {/* Stat strip — keep but shrink, slot under the headline */}
-            <div className="flex gap-6 md:gap-10 mt-7">
-              <StatCell label="模式" value="5" accent={colors.brand.neon} />
-              <StatCell label="AI 鼠人" value="6 – 10" accent={colors.brand.violet} />
-              <StatCell label="仲裁条款" value="4" accent={colors.semantic.warn} />
-            </div>
-          </motion.section>
-
-          {/* -- 3 BIG parallel mode cards. ALWAYS 3 columns at md+, stacks
-                vertically only on phone. ModeBento is the same component but
-                rendered taller via the `tall` prop so each card commands real
-                attention instead of being a thumbnail. ---------------------- */}
-          <div className="w-full">
-            <div className="flex items-baseline justify-between mb-4 px-1">
-              <h2 className="text-xs tracking-[0.25em] uppercase text-white/45">选个模式 / pick your poison</h2>
-              <span className="text-[10px] tracking-[0.2em] uppercase text-white/30 hidden sm:inline">
-                tap card to enter
-              </span>
-            </div>
-
-            {/* v0.7.0 — 4 columns so 班味单口 fits. v6.86 — 5th mode (双公司)
-                bumps lg to 5 cols (clean single row); on 2-col layouts 双公司
-                spans the full row so there's never a lonely half-card. */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-5">
-              {MODES.map((m, i) => (
-                <ModeBento
-                  key={m.key}
-                  spec={m}
-                  active={mode === m.key}
-                  busy={isCreating && pendingModeRef.current === m.key}
-                  disabled={(m.key === 'classic' || m.key === 'dual') && !connected}
-                  onSelect={() => setMode(m.key)}
-                  onEnter={() => handleStart(m.key)}
-                  delay={0.18 + i * 0.08}
-                  tall
-                  className={m.key === 'dual' ? 'sm:col-span-2 lg:col-span-1' : ''}
-                />
-              ))}
-            </div>
-
-            {/* Player count — only for classic. Same animated collapse. */}
-            <AnimatePresence initial={false}>
-              {mode === 'classic' && (
-                <motion.div
-                  key="player-count"
-                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                  animate={{ opacity: 1, height: 'auto', marginTop: 18 }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                  transition={{ duration: 0.28, ease: 'easeOut' }}
-                  className="overflow-hidden"
-                >
-                  <div className="rounded-2xl p-4 md:p-5 glass flex items-center justify-between flex-wrap gap-4">
-                    <div>
-                      <div className="text-xs tracking-[0.18em] uppercase text-white/45 mb-1">员工人数</div>
-                      <div className="text-sm text-white/80">人多 = 戏长 · 人少 = 互撕快</div>
-                    </div>
-                    <div className="flex gap-2">
-                      {PLAYER_COUNTS.map((c) => (
-                        <motion.button
-                          key={c}
-                          onClick={() => setPlayerCount(c)}
-                          whileHover={{ y: -1 }}
-                          whileTap={{ scale: 0.96 }}
-                          className="px-4 py-2 rounded-xl text-sm font-semibold transition"
-                          style={{
-                            background: playerCount === c
-                              ? 'linear-gradient(135deg, #ff5588 0%, #7c3aed 100%)'
-                              : 'rgba(255,255,255,0.05)',
-                            color: playerCount === c ? '#fff' : 'rgba(255,255,255,0.55)',
-                            border: playerCount === c
-                              ? '1px solid rgba(255,85,136,0.55)'
-                              : '1px solid rgba(255,255,255,0.06)',
-                            boxShadow: playerCount === c
-                              ? '0 6px 18px rgba(255,85,136,0.32)' : 'none',
-                          }}
-                        >
-                          {c} 人
-                        </motion.button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* v6.37 P4 — 公司主题包 picker. Shown only when the
-                      user has ≥ 1 pack saved (otherwise just a "去自建"
-                      hint link). Selecting a pack swaps the default
-                      AI_NAMES roster for the user's NPCs at game start. */}
-                  <div className="mt-3 rounded-2xl p-4 md:p-5 glass flex items-center justify-between flex-wrap gap-4">
-                    <div>
-                      <div className="text-xs tracking-[0.18em] uppercase text-white/45 mb-1">公司主题包</div>
-                      <div className="text-sm text-white/80">
-                        {companyPacks && companyPacks.length > 0
-                          ? '用你自己定义的鼠人开局'
-                          : '6-12 名鼠人, 你来命名 →'}
-                      </div>
-                    </div>
-                    <div className="flex gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => setCompanyPackId(null)}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold transition"
-                        style={{
-                          background: companyPackId === null
-                            ? 'linear-gradient(135deg, #4ECDC4 0%, #2fb8ff 100%)'
-                            : 'rgba(255,255,255,0.05)',
-                          color: companyPackId === null ? '#0a0a1e' : 'rgba(255,255,255,0.55)',
-                          border: companyPackId === null
-                            ? '1px solid rgba(78,205,196,0.55)' : '1px solid rgba(255,255,255,0.06)',
-                        }}
-                      >
-                        默认
-                      </button>
-                      {(companyPacks ?? []).map((p) => {
-                        const tooSmall = p.npcs.length < playerCount;
-                        const active = companyPackId === p.packId;
-                        return (
-                          <button
-                            key={p.packId}
-                            type="button"
-                            onClick={() => !tooSmall && setCompanyPackId(p.packId)}
-                            disabled={tooSmall}
-                            title={tooSmall ? `这个包只有 ${p.npcs.length} 个鼠人, 当前要 ${playerCount} 个` : undefined}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold transition"
-                            style={{
-                              background: active
-                                ? 'linear-gradient(135deg, #FFD700 0%, #FFA947 100%)'
-                                : 'rgba(255,255,255,0.05)',
-                              color: active ? '#0a0a1e' : tooSmall ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.75)',
-                              border: active ? '1px solid rgba(255,215,0,0.55)' : '1px solid rgba(255,255,255,0.06)',
-                              cursor: tooSmall ? 'not-allowed' : 'pointer',
-                            }}
-                          >
-                            {p.name} {tooSmall ? '×' : `· ${p.npcs.length}`}
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => navigate('/company-pack/edit')}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white/55 hover:text-white/85 transition"
-                        style={{ border: '1px dashed rgba(255,255,255,0.18)' }}
-                      >+ 新建</button>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Footer status strip — always visible, telegraphs which mode is
-                primed and offers a quick-rules link. No big duplicate CTA bar
-                here: each mode card already has its own "进入 →" pill. */}
-            <div className="mt-6 md:mt-8 flex items-center justify-between flex-wrap gap-3 text-[11px] tracking-wider uppercase text-white/45">
-              <div>
-                {locale === 'zh-CN' ? '当前' : locale === 'en-US' ? 'Active' : locale === 'ja-JP' ? '現在' : '현재'} · {t(activeSpec.titleKey)} ·{' '}
-                {mode === 'classic'
-                  ? (locale === 'zh-CN' ? `${playerCount} 名鼠人`
-                     : locale === 'en-US' ? `${playerCount} agents`
-                     : locale === 'ja-JP' ? `AI ${playerCount}名`
-                     : `AI ${playerCount}명`)
-                  : mode === 'immersive'
-                    ? (locale === 'zh-CN' ? '8 名鼠人' : locale === 'en-US' ? '8 agents' : locale === 'ja-JP' ? 'AI 8名' : 'AI 8명')
-                    : mode === 'dual'
-                      ? (locale === 'zh-CN' ? '4 vs 4' : locale === 'en-US' ? '4 vs 4' : locale === 'ja-JP' ? '4 vs 4' : '4 vs 4')
-                      : (locale === 'zh-CN' ? '1v1 仲裁' : locale === 'en-US' ? '1v1 arbitration' : locale === 'ja-JP' ? '1対1 仲裁' : '1대1 중재')}
-              </div>
-              <button
-                onClick={() => setRulesOpen(true)}
-                className="text-white/55 hover:text-white/90 transition"
-              >
-                规则手册 →
-              </button>
-            </div>
-          </div>
-        </div>
-      </main>
-
-      <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
-
-      {/* v1.5.0 — daily-drama share-card preview. Lazy-renders the PNG
-          inside a modal so users can copy / download without leaving
-          the landing flow. */}
-      <DailyShareCardModal
-        open={shareOpen}
-        data={shareData}
-        onClose={() => setShareOpen(false)}
-      />
-    </div>
-  );
-}
-
-/* ======================================================================
- * Sub-components
- * ==================================================================== */
-
-function StatCell({ label, value, accent }: { label: string; value: string; accent: string }) {
-  return (
-    <div
-      className="relative pl-3 py-2.5"
-      style={{ borderLeft: `2px solid ${accent}` }}
-    >
-      <div className="text-[10px] tracking-[0.2em] uppercase text-white/40 mb-0.5">{label}</div>
-      <div className="text-lg font-bold text-white/90 tabular-nums leading-none">{value}</div>
-    </div>
-  );
-}
-
-interface ModeBentoProps {
-  spec: ModeSpec;
-  active: boolean;
-  busy: boolean;         // this card's mode is the one currently in flight
-  disabled: boolean;     // socket not connected (classic only)
-  onSelect: () => void;  // hover/tap card body — update preview strip
-  onEnter: () => void;   // click "进入 →" — start this specific mode
-  delay: number;
-  /** When true, the card renders with the larger hero geometry — bigger
-   *  icon, more padding, taller min-height. Used by the centred 3-col layout
-   *  where each card has the full screen width / 3 to itself. */
-  tall?: boolean;
-  /** v6.86 — extra grid classes (e.g. col-span) so a single card can break
-   *  the uniform grid — used to let 双公司 span the full row on 2-col layouts. */
-  className?: string;
-}
-
-// Each card is an independent "enter this mode" button now. Body tap still
-// updates the preview-strip selection, but the dedicated "进入 →" pill fires
-// the actual game:create for that specific mode. This is the fix for the
-// earlier "clicking the arrow does nothing / every mode routes through the
-// big central CTA" bug — and prevents the classic/immersive race that used
-// to happen when setMode() changed mid-handshake.
-function ModeBento({ spec, active, busy, disabled, onSelect, onEnter, delay, tall, className = '' }: ModeBentoProps) {
-  const [pressed, setPressed] = useState(false);
-  // v1.2.1 — resolve title + tagline from i18n dict.
-  const { t: tt } = useT();
-  const title   = tt(spec.titleKey);
-  const tagline = tt(spec.taglineKey);
-  const padCls = tall ? 'p-7 md:p-8' : 'p-5';
-  const minH   = tall ? 'min-h-[320px] md:min-h-[360px]' : 'min-h-[210px]';
-  const iconBox = tall ? 'w-16 h-16' : 'w-11 h-11';
-  const iconSize = tall ? 50 : 32;
-  const titleCls = tall ? 'text-2xl md:text-3xl' : 'text-lg';
-  const taglineCls = tall ? 'text-[13px] md:text-sm' : 'text-[12px]';
-  const featureCls = tall ? 'text-[12px] md:text-[13px]' : 'text-[11px]';
-  return (
-    <motion.div
-      className={`group relative overflow-hidden text-left transition-all duration-300 ${padCls} ${minH} ${className}`}
-      style={{
-        // v6.98 — 崩坏 3 stigma 六边形切角卡。边框用 inset 环跟随六边形轮廓,
-        // 外发光用 drop-shadow(clip-path 会裁掉普通 box-shadow,inset 与 filter 不受影响)。
-        clipPath: mihoyo.shape.hexCard,
-        background: active
-          ? `linear-gradient(155deg, ${spec.accent}26 0%, ${spec.accent2}14 100%)`
-          : 'rgba(255,255,255,0.03)',
-        boxShadow: active
-          ? `inset 0 0 0 1.5px ${spec.accent}99, inset 0 1px 0 rgba(255,255,255,0.07)`
-          : 'inset 0 0 0 1px rgba(255,255,255,0.08)',
-        filter: active ? `drop-shadow(0 10px 28px ${spec.accent}44)` : 'none',
-      }}
-      whileHover={{ y: -3 }}
-      // Animate must include opacity + y so the entry transition resolves —
-      // otherwise the framer-motion `initial` opacity:0 sticks (cards render
-      // invisibly) because animate only declared `scale`.
-      animate={{ scale: pressed ? 0.985 : 1, opacity: 1, y: 0 }}
-      initial={{ opacity: 0, y: 16 }}
-      transition={{ delay, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      onHoverStart={onSelect}
-    >
-      {/* Corner glow — only on active. */}
-      {active && (
-        <motion.div
-          aria-hidden
-          className="absolute -top-12 -right-12 w-36 h-36 rounded-full pointer-events-none"
-          style={{ background: `radial-gradient(circle, ${spec.accent}38 0%, transparent 70%)` }}
-          animate={{ opacity: [0.45, 0.85, 0.45] }}
-          transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      )}
-
-      {/* Body: an accessible button that (a) selects this mode for preview and
-          (b) is visually the whole tile except the explicit "进入" pill below. */}
-      <button
-        type="button"
-        onClick={onSelect}
-        className="absolute inset-0 z-0 w-full h-full cursor-pointer"
-        aria-label={`preview ${title}`}
-      />
-
-      {/* Top row — icon tile + numeric badge */}
-      <div className={`relative z-10 flex items-start justify-between pointer-events-none ${tall ? 'mb-7' : 'mb-6'}`}>
-        <div
-          className={`${iconBox} rounded-xl grid place-items-center overflow-hidden`}
-          style={{
-            background: active
-              ? `linear-gradient(135deg, ${spec.accent}40 0%, ${spec.accent2}25 100%)`
-              : 'rgba(255,255,255,0.04)',
-            border: `1px solid ${active ? spec.accent + '55' : 'rgba(255,255,255,0.06)'}`,
-          }}
-        >
-          <Icon src={spec.icon} emoji={spec.iconFallback} size={iconSize} alt={title} />
-        </div>
-        <div
-          className={`${tall ? 'text-[12px]' : 'text-[10px]'} font-mono tracking-[0.2em]`}
-          style={{ color: active ? spec.accent : 'rgba(255,255,255,0.28)' }}
-        >
-          {spec.badge}
-        </div>
-      </div>
-
-      {/* Title + tagline */}
-      <div className="relative z-10 pointer-events-none">
-        <h3
-          className={`${titleCls} font-black mb-1.5 tracking-tight`}
-          style={{ color: active ? '#fff' : 'rgba(255,255,255,0.92)' }}
-        >
-          {title}
-          {/* v6.120(审计玩法 F13)— 新手/进阶分级 chip;v6.134 文案走 dict */}
-          {spec.tier && (
-            <span style={{
-              marginLeft: 8, verticalAlign: 'middle', display: 'inline-block',
-              fontSize: 9, fontWeight: 800, letterSpacing: '0.06em', lineHeight: 1,
-              padding: '3px 7px', borderRadius: 999,
-              color: spec.tier.color, background: `${spec.tier.color}1a`,
-              border: `1px solid ${spec.tier.color}55`,
-            }}>{tt(spec.tier.textKey)}</span>
-          )}
-        </h3>
-        <p className={`${taglineCls} text-white/55 ${tall ? 'mb-5' : 'mb-3'} leading-relaxed`}>{tagline}</p>
-
-        <ul className={`flex flex-col gap-1.5 ${tall ? 'mb-6' : 'mb-4'}`}>
-          {spec.features.map((f) => (
-            <li
-              key={f}
-              className={`${featureCls} flex items-center gap-2`}
-              style={{ color: active ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.45)' }}
-            >
-              <span
-                className="w-1 h-1 rounded-full"
-                style={{
-                  background: active ? spec.accent : 'rgba(255,255,255,0.28)',
-                  boxShadow: active ? `0 0 6px ${spec.accent}` : 'none',
-                }}
-              />
-              {tt(f)}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {/* ENTER pill — the card's primary action. Sits above the overlay button
-          (z-20) and stops propagation so tapping it starts the game rather
-          than toggling the preview. */}
-      <motion.button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setPressed(true);
-          setTimeout(() => setPressed(false), 200);
-          onEnter();
-        }}
-        disabled={disabled || busy}
-        data-mode-enter={spec.key}
-        whileHover={{ x: 2 }}
-        whileTap={{ scale: 0.97 }}
-        className={`relative z-20 inline-flex items-center gap-1.5 rounded-xl font-bold tracking-wide disabled:opacity-50 disabled:cursor-not-allowed ${
-          tall ? 'px-5 py-2.5 text-sm' : 'px-3.5 py-2 text-xs'
-        }`}
-        style={{
-          background: busy
-            ? `linear-gradient(135deg, ${spec.accent}60 0%, ${spec.accent2}45 100%)`
-            : `linear-gradient(135deg, ${spec.accent}55 0%, ${spec.accent2}35 100%)`,
-          border: `1px solid ${spec.accent}90`,
-          color: '#fff',
-          boxShadow: active ? `0 6px 18px ${spec.accent}55` : `0 2px 8px ${spec.accent}22`,
-        }}
-      >
-        {busy ? '进入中…' : disabled ? '连接中…' : '进入'}
-        {!busy && <span aria-hidden>→</span>}
-      </motion.button>
-
-      {/* Active indicator dot */}
-      {active && (
-        <motion.div
-          aria-hidden
-          className="absolute top-4 right-4 w-1.5 h-1.5 rounded-full"
-          style={{ background: spec.accent, boxShadow: `0 0 10px ${spec.accent}` }}
-          animate={{ opacity: [1, 0.35, 1] }}
-          transition={{ duration: 1.6, repeat: Infinity }}
-        />
-      )}
-    </motion.div>
-  );
-}
-
-// ───────────────────────────────────────────────────────────────────────
-// v1.2.2 — Locale dropdown menu.
-// ───────────────────────────────────────────────────────────────────────
-function LocaleDropdown({ locale }: { locale: Locale }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const active = LOCALE_OPTIONS.find((o) => o.code === locale);
-
-  // Click-outside to close.
+  const [newVisitor, setNewVisitor] = useState(shouldAutoShowRules)
+  const [setup, setSetup] = useState(false)
+  const [error, setError] = useState('')
+  const zh = locale === 'zh-CN'
+  const tr = (cn:string,en:string,ja:string,ko:string) => ({'zh-CN':cn,'en-US':en,'ja-JP':ja,'ko-KR':ko})[locale]
+  const info = {
+    fired: '跟 HR 过招，谈妥离职补偿。',
+    classic: '听同事发言，找出潜伏的资本家。',
+    immersive: '戴上耳机，旁听一场办公室密谈。',
+    talkshow: '把今天的窝火，留给台上的人。',
+    dual: '两家公司抢市场，挖人也得防内鬼。',
+  }
+  const tools = [
+    ['card','班味测评','/quiz'], ['cup','深夜酒馆','/bar/introvert'], ['star','班味占卜','/fortune'], ['pen','周报生成器','/weekly'],
+    ['tag','今日挑战','/fired/daily-challenge'],['vote','人气榜单','/character-votes'],['people','我的档案','/profile/me'],['clock','周年回顾','/anniversary']
+  ] as const
+  const roster = companyPacks?.find(p=>p.packId===companyPackId)
+  const invalid = !!roster && roster.npcs.length < playerCount
+  const openRules = () => { markRulesSeen(); setNewVisitor(false); setRulesOpen(true) }
   useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
-
+    if (!isCreating) return;
+    const timer = window.setTimeout(() => {
+      pendingModeRef.current = null;
+      setIsCreating(false);
+      setError('未收到建局结果，请检查连接后再试。');
+    }, 20000);
+    return () => window.clearTimeout(timer);
+  }, [isCreating]);
+  const startMode = (key:GameMode) => {
+    setError('')
+    if (key==='classic') {setSetup(true);return}
+    handleStart(key)
+  }
   return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        // v6.105(审计 UX F-13)— 去掉 hidden sm:,手机也能切语言;
-        // v6.122(审查修复)— 375px 顶栏右侧常驻元素多,移动端只显 🌐+语言码省宽度。
-        className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wide px-2 sm:px-3 py-1.5 rounded-full transition"
-        style={{
-          color: 'rgba(255,255,255,0.78)',
-          background: 'rgba(255,255,255,0.04)',
-          border: '1px solid rgba(255,255,255,0.10)',
-        }}
-        aria-label="Switch language"
-        aria-expanded={open}
-      >
-        🌐 <span className="hidden sm:inline">{active?.label ?? locale}</span>
-        <span className="sm:hidden uppercase">{locale.slice(0, 2)}</span>
-        <span className="text-[8px] opacity-65">▾</span>
-      </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.12 }}
-            className="absolute right-0 top-full mt-1.5 z-40 rounded-xl py-1 min-w-[150px]"
-            style={{
-              background: 'linear-gradient(180deg, #15122e, #0d0b25)',
-              border: '1px solid rgba(255,255,255,0.10)',
-              boxShadow: '0 14px 32px rgba(0,0,0,0.55)',
-            }}
-          >
-            {LOCALE_OPTIONS.map((o) => (
-              <button
-                key={o.code}
-                onClick={() => { setLocale(o.code); setOpen(false); }}
-                className="w-full text-left px-3 py-2 text-[12px] transition flex items-center justify-between gap-2"
-                style={{
-                  color: o.code === locale ? '#fff' : 'rgba(255,255,255,0.7)',
-                  background: o.code === locale ? 'rgba(76,158,255,0.12)' : 'transparent',
-                }}
-                onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.05)'; }}
-                onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = o.code === locale ? 'rgba(76,158,255,0.12)' : 'transparent'; }}
-              >
-                <span>{o.label}</span>
-                {o.code === locale && <span className="text-[10px] opacity-70">✓</span>}
+    <div className="oz-home">
+      <header className="oz-top">
+        <div className="oz-brand"><img src="/brand-logo.png" alt="" width="40" height="40"/>OFFICE ZOO</div>
+        <nav aria-label="快捷入口">
+          <button onClick={()=>navigate('/squad/new')} aria-label="好友攒局" title="好友攒局"><Glyph name="people"/><span>好友攒局</span></button>
+          <button onClick={openRules} title={t('header.howToPlay')} aria-label={t('header.howToPlay')}><Glyph name="book"/><span>{t('header.howToPlay')}</span></button>
+          <button onClick={()=>openModelSetup('manual','landing-header')} data-testid="model-setup-open" aria-label="模型设置" data-status={modelStatus} title={modelLabel}>
+            <Glyph name="model"/><span>{byokCfg ? findProvider(byokCfg.provider)?.name.split(' ')[0] ?? '模型' : '模型设置'} · {modelLabel}</span>
+          </button>
+          <label title="语言" className="oz-lang"><Glyph name="globe"/><select aria-label="语言 / Language" value={locale} onChange={e=>setLocale(e.target.value as Locale)}>{LOCALE_OPTIONS.map(o=><option key={o.code} value={o.code}>{o.label}</option>)}</select></label>
+          <SfxToggle className="oz-icon"/>
+          <button aria-label="设置" title="设置" onClick={()=>navigate('/settings')}><Glyph name="sliders"/></button>
+        </nav>
+      </header>
+      <ModelStatusBanner source="landing" />
+      <main>
+        <section className="oz-hero">
+          <div className="oz-lead">
+            <div className="oz-kicker"><i/> {tr('午夜剧场　 /　 裁了么','AFTER HOURS　/　YOU’RE FIRED','深夜劇場　/　解雇通告','심야 극장　/　해고당함')}</div>
+            <h1>{tr('今晚，谁先下班？','Who clocks out first?','今夜、誰が先に帰る？','오늘은 누가 먼저 퇴근할까?')}</h1>
+            <p>{tr('入职第七天，HR 说你不合适。\n离职协议就在桌上。这一次，你怎么谈？','One week in, HR wants you out. What would you say?','入社して一週間。人事からの退職の話に、どう答える？','입사 일주일 만에 퇴사 권고를 받았다면 어떻게 대답할까?')}</p>
+            <div className="oz-actions">
+              <button className="oz-main" data-testid="quickstart-fired" disabled={isCreating}
+                onClick={()=>{primeAudio(); if(requireModel('quickstart')) navigate(FIRED_AUTOSTART_PATH)}}>
+                <Glyph name="play" solid size={16}/>{tr('开始谈判','Play now','交渉開始','협상 시작')}
+                <small>{tr('5 分钟','5 min','5 分','5분')}</small>
               </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+              {needsKey && sampleId ? <button className="oz-secondary" data-testid="landing-sample-replay"
+                onClick={()=>{trackEvent('sample_replay_view',{from:'landing'});navigate('/result/'+sampleId)}}>看示例对局</button> :
+                <button className="oz-secondary" onClick={()=>navigate('/fired')}>{tr('挑选关卡','Levels','ステージ','단계 선택')}<Glyph name="right" size={15}/></button>}
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="oz-modes">
+          <div className="oz-title"><h2 id="oz-modes">{tr('选择玩法','Game modes','モードを選択','모드 선택')}</h2>
+            {newVisitor?<button onClick={openRules} className="oz-help"><Glyph name="book" size={16}/>{tr('第一次来？看玩法','How to play','遊び方','플레이 방법')}</button>:
+            <span role="status">{connected?'对局服务已连接':'对局服务连接中'}<i className={connected?'online':''}/></span>}</div>
+          <div className="oz-modes">
+            {MODES.map((spec,index)=>{
+              const waiting=(spec.key==='classic'||spec.key==='dual')&&!connected
+              const opening=isCreating && pendingModeRef.current===spec.key
+              return <button key={spec.key} data-mode-enter={spec.key} disabled={isCreating || (spec.key==='dual'&&waiting)}
+                className="oz-mode" onClick={()=>startMode(spec.key)}>
+                <span aria-hidden className="oz-collectible" style={{backgroundPosition:(index%3)*50+'% '+Math.floor(index/3)*100+'%'}}/>
+                <strong>{t(spec.titleKey)}</strong>
+                <span className="oz-summary">{zh?info[spec.key]:t(spec.taglineKey)}</span>
+                <span className="oz-mode-action">{opening?'创建中…':waiting?'等待连接':zh?['挑选关卡','设置对局','进入会场','听一段','开始对抗'][index]:t(spec.titleKey)}
+                  <Glyph name="next" size={17}/></span>
+              </button>
+            })}
+          </div>
+          {error && !setup && <p role="alert">{error}</p>}
+        </section>
+        <div className="oz-title"><h2>{tr('茶水间','Break room','休憩室','휴게실')}</h2>
+          <button className="oz-help" aria-expanded={moreOpen} aria-controls="oz-extras" onClick={()=>setMoreOpen(v=>!v)}>{moreOpen?'收起':'更多玩法'}<Glyph name="right" size={16}/></button>
+        </div>
+        <div id="oz-extras" className="oz-extras">{tools.slice(0,moreOpen?tools.length:4).map(([icon,name,path])=>
+          <button key={path} onClick={()=>navigate(path)}><Glyph name={icon}/>{name}<Glyph name="right" size={15}/></button>)}</div>
+        <div className="oz-daily">
+          <DailyRatSpotlight/>
+          {daily && <DailyDramaCard drama={daily} onJump={()=>navigate(daily.cta.href)} onRetake={()=>navigate('/quiz')} onShare={()=>openShareForDaily(daily)}/>}
+          <UgcHighlightsCarousel/>
+        </div>
+        <footer><button onClick={openRules}>规则手册</button>
+          {features.b2b && <button onClick={()=>navigate('/b2b')}>企业版</button>}
+          {features.payments && <button onClick={()=>navigate('/premium')}>Premium</button>}
+        </footer>
+      </main>
+      {setup && <Sheet title={t('mode.classic.title')} onClose={()=>setSetup(false)}>
+        <div className="oz-setup">
+          <p>选好参会人数。人少节奏快，人多线索更丰富。</p>
+          <h3>员工人数</h3>
+          <div className="oz-choice">{PLAYER_COUNTS.map(c=><button key={c} disabled={isCreating} aria-pressed={playerCount===c} onClick={()=>setPlayerCount(c)}>{c}</button>)}</div>
+          <h3>公司主题包</h3>
+          <div className="oz-choice"><button disabled={isCreating} aria-pressed={!companyPackId} onClick={()=>setCompanyPackId(null)}>默认阵容</button>
+            {companyPacks?.map(p=><button disabled={isCreating||p.npcs.length<playerCount} key={p.packId} aria-pressed={companyPackId===p.packId} onClick={()=>setCompanyPackId(p.packId)}>{p.name} · {p.npcs.length} 人</button>)}
+            <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}>＋ 创建主题包</button></div>
+          {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}
+          <button className="oz-main" disabled={!connected||invalid||isCreating} onClick={()=>{if(needsKey&&!presetOnly)setSetup(false);setError('');handleStart('classic')}}>{!connected?'等待连接…':isCreating?'创建中…':presetOnly?'用预设台词开局':needsKey?'配置模型':'开始对局'}<Glyph name="next"/></button>
+        </div>
+      </Sheet>}
+      <RulesModal open={rulesOpen} onClose={()=>setRulesOpen(false)}/>
+      <DailyShareCardModal open={shareOpen} data={shareData} onClose={()=>setShareOpen(false)}/>
     </div>
-  );
+  )
 }
 
-// ───────────────────────────────────────────────────────────────────────
-// v1.4.0 — Daily drama hero card. Shown to identified users with a quiz
-// profile; replaces the static "你是哪种打工人?" CTA so the hero feels
-// fresh every day. Y2K-tinged but quieter than the quiz CTA (smaller +
-// rectangular + thinner border) so it doesn't dominate the dark hero.
-// ───────────────────────────────────────────────────────────────────────
+
 function DailyDramaCard({
   drama, onJump, onRetake, onShare,
 }: {
@@ -1314,7 +448,7 @@ function DailyDramaCard({
           </div>
         </div>
         {/* Right body — teaser + CTA */}
-        <div className="flex-1 p-4 md:p-5 text-left">
+        <div className="flex-1 min-w-0 p-4 md:p-5 text-left">
           <div className="flex items-center gap-2 mb-1.5">
             <span className="text-[10px] tracking-[0.22em] uppercase font-bold"
               style={{ color: 'rgba(255,184,76,0.85)' }}>
@@ -1340,7 +474,7 @@ function DailyDramaCard({
           <div className="text-[11px] text-white/55 mb-3 truncate">
             {drama.targetTitle}
           </div>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               onClick={(e) => { e.stopPropagation(); onJump(); }}
               className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full font-black text-xs tracking-wide"
@@ -1360,14 +494,14 @@ function DailyDramaCard({
               className="text-[10px] text-white/55 hover:text-white/95 transition px-2 py-1 rounded shrink-0"
               title="生成今日剧情分享卡 (1080×1350 PNG)"
             >
-              📤 分享
+              <Glyph name="share" size={15}/> 分享
             </button>
             <button
               onClick={(e) => { e.stopPropagation(); onRetake(); }}
               className="text-[10px] text-white/45 hover:text-white/85 transition px-2 py-1 rounded shrink-0"
               title="重测班味卡"
             >
-              ↻ 重测
+              重测
             </button>
           </div>
         </div>

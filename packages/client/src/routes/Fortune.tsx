@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Fortune — 班味占卜 / 今日运势 page.
  *
@@ -95,10 +96,10 @@ export default function Fortune() {
     <div className="relative min-h-screen overflow-hidden"
       style={{ background: mihoyo.mesh.tarotMystic }}>
       <header className="px-6 md:px-10 py-5 flex items-center justify-between">
-        <button onClick={() => navigate('/')}
+        <button data-home-link onClick={() => navigate('/')}
           className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
           style={{ background: 'rgba(255,255,255,0.05)' }}>
-          ← 首页
+          <Glyph name="back" size={17}/> 返回大厅
         </button>
         <EventPill stars={5} subtle><Icon src={navIcons.fortune} emoji="🔮" size={15} alt="" /> 班味占卜</EventPill>
         {/* v5.7.0 — gallery shortcut. Sits where the date stamp used to,

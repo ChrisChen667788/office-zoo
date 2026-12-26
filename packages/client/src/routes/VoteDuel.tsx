@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * VoteDuel — v6.18 P3 双人 1v1 投票 duel route.
  *
@@ -115,9 +116,9 @@ export default function VoteDuel() {
           'radial-gradient(ellipse at 50% 50%, #2D1B69 0%, #1a0d35 60%, #0a0a1e 100%)',
       }}>
       <div className="w-full max-w-2xl flex items-center justify-between mb-4">
-        <button onClick={() => navigate('/')}
+        <button data-home-link onClick={() => navigate('/')}
           className="text-xs px-3 py-1.5 rounded-full font-bold"
-          style={{ background: 'rgba(255,255,255,0.85)', color: '#0a0a0a', border: '2px solid #0a0a0a' }}>← 首页</button>
+          style={{ background: 'rgba(255,255,255,0.85)', color: '#0a0a0a', border: '2px solid #0a0a0a' }}><Glyph name="back" size={17}/> 返回大厅</button>
         <EventPill stars={5} subtle>⚔️ 鼠人选秀 · 1v1 斗投</EventPill>
         <div style={{ width: 60 }} />
       </div>

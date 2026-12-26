@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * B2bBuilder — v1.1.0 /b2b page.
  *
@@ -90,12 +91,12 @@ export default function B2bBuilder() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden"
+    <div className="oz-builder oz-desk relative min-h-screen overflow-hidden"
       style={{ background: executiveGradients.consultation }}
     >
       <header className="px-6 md:px-10 py-5 flex items-center justify-between"
         style={{ borderBottom: `1px solid ${executiveColors.stroke.subtle}` }}>
-        <button
+        <button data-home-link
           onClick={() => navigate('/')}
           className="text-xs tracking-wider hover:opacity-80 transition px-3 py-1.5 rounded"
           style={{
@@ -104,7 +105,7 @@ export default function B2bBuilder() {
             border: `1px solid ${executiveColors.stroke.subtle}`,
           }}
         >
-          ← 返回首页
+          <Glyph name="back" size={17}/> 返回大厅
         </button>
         <span className="text-[11px] uppercase tracking-[0.28em]"
           style={{ color: executiveColors.text.tertiary }}>
@@ -121,11 +122,11 @@ export default function B2bBuilder() {
               color: executiveColors.text.primary,
               letterSpacing: '0.02em',
             }}>
-            白标 embed 生成器
+            在网站嵌入谈判演练
           </h1>
           <p className="text-sm" style={{ color: executiveColors.text.secondary }}>
-            为你的网站生成一个嵌入式裁员谈判演练 — 律所引流 / HR 培训沙盘 / 法学院案例库。
-            embed 用你的品牌色 + logo,Office Zoo 只在底部小字署名。
+            选择咨询或培训场景，设置品牌外观，生成嵌入代码。
+            页面底部保留 OFFICE ZOO 署名。
           </p>
         </div>
 
@@ -235,11 +236,11 @@ function BuilderForm({
     >
       {/* Flavor toggle */}
       <div>
-        <div style={labelStyle} className="mb-1.5">Embed 类型</div>
+        <div style={labelStyle} className="mb-1.5">演练用途</div>
         <div className="grid grid-cols-2 gap-2">
           {(['consultation', 'training'] as Flavor[]).map((f) => (
             <button
-              key={f}
+              key={f} aria-pressed={flavor===f}
               onClick={() => setFlavor(f)}
               className="rounded-lg p-4 text-left transition"
               style={{
@@ -251,7 +252,7 @@ function BuilderForm({
                   : executiveColors.stroke.subtle}`,
               }}
             >
-              <div className="text-2xl mb-1">{f === 'consultation' ? '⚖️' : '🎓'}</div>
+              <div className="mb-2"><Glyph name={f==='consultation'?'book':'people'} size={21}/></div>
               <div className="text-sm font-bold mb-0.5"
                 style={{ color: executiveColors.text.primary }}>
                 {f === 'consultation' ? '法律咨询入口' : 'HR 培训沙盘'}
@@ -269,11 +270,11 @@ function BuilderForm({
 
       {/* Brand name */}
       <div>
-        <div style={labelStyle} className="mb-1.5">品牌名称 (显示在 embed 标题栏)</div>
+        <div style={labelStyle} className="mb-1.5">品牌名称</div>
         <input
-          value={brandName}
+          aria-label="品牌名称" value={brandName}
           onChange={(e) => setBrandName(e.target.value.slice(0, 48))}
-          placeholder="如:中伦律师事务所"
+          placeholder="例　远山律师事务所"
           className={inputClass}
           style={inputStyle}
         />
@@ -281,13 +282,13 @@ function BuilderForm({
 
       {/* Primary color */}
       <div>
-        <div style={labelStyle} className="mb-1.5">主色 (CTA + 高亮)</div>
+        <div style={labelStyle} className="mb-1.5">按钮和高亮颜色</div>
         <div className="flex flex-wrap gap-1.5 mb-2">
           {PRESET_COLORS.map((c) => (
             <button
-              key={c}
+              key={c} aria-pressed={c===primaryColor} aria-label={'主色 ' + c}
               onClick={() => setPrimaryColor(c)}
-              className="w-9 h-9 rounded transition"
+              className="w-11 h-11 rounded-lg transition"
               style={{
                 background: c,
                 outline: primaryColor === c ? '2px solid white' : 'none',
@@ -298,7 +299,7 @@ function BuilderForm({
           ))}
         </div>
         <input
-          value={primaryColor}
+          aria-label="按钮和高亮颜色" value={primaryColor}
           onChange={(e) => setPrimaryColor(e.target.value)}
           placeholder="#RRGGBB"
           className={inputClass}
@@ -308,9 +309,9 @@ function BuilderForm({
 
       {/* Logo URL */}
       <div>
-        <div style={labelStyle} className="mb-1.5">Logo URL (可选)</div>
+        <div style={labelStyle} className="mb-1.5">标志图片地址（可选）</div>
         <input
-          value={logoUrl}
+          aria-label="标志图片地址" value={logoUrl}
           onChange={(e) => setLogoUrl(e.target.value.slice(0, 500))}
           placeholder="https://your-firm.com/logo.png"
           className={inputClass}
@@ -321,10 +322,10 @@ function BuilderForm({
       {/* Lead capture email (consultation only) */}
       {flavor === 'consultation' && (
         <div>
-          <div style={labelStyle} className="mb-1.5">线索接收邮箱 (用户结束谈判后会被引导填表)</div>
+          <div style={labelStyle} className="mb-1.5">咨询表单接收邮箱</div>
           <input
             type="email"
-            value={leadEmail}
+            aria-label="咨询表单接收邮箱" value={leadEmail}
             onChange={(e) => setLeadEmail(e.target.value.slice(0, 120))}
             placeholder="leads@your-firm.com"
             className={inputClass}
@@ -335,9 +336,9 @@ function BuilderForm({
 
       {/* Default scenario */}
       <div>
-        <div style={labelStyle} className="mb-1.5">默认场景 (可选 — 不选则用户自己挑)</div>
+        <div style={labelStyle} className="mb-1.5">默认场景（可选）</div>
         <select
-          value={defaultScenarioId}
+          aria-label="默认场景" value={defaultScenarioId}
           onChange={(e) => setDefaultScenarioId(e.target.value)}
           className={inputClass}
           style={inputStyle}
@@ -357,7 +358,7 @@ function BuilderForm({
           底部小字 (默认 "Powered by Office Zoo")
         </div>
         <input
-          value={footerTagline}
+          aria-label="页脚文案" value={footerTagline}
           onChange={(e) => setFooterTagline(e.target.value.slice(0, 80))}
           placeholder='例如 "本演练由 XX 律师事务所提供"'
           className={inputClass}
@@ -438,7 +439,7 @@ function CreatedPanel({
           预览链接
         </div>
         <div className="flex gap-2">
-          <input readOnly value={embedUrl}
+          <input readOnly aria-label="演练链接" value={embedUrl}
             className="flex-1 rounded-lg px-3 py-2 text-xs font-mono"
             style={{
               color: executiveColors.text.primary,
@@ -465,7 +466,7 @@ function CreatedPanel({
           嵌入代码 (粘贴到你的网站 HTML 即可)
         </div>
         <div className="flex gap-2">
-          <textarea readOnly value={iframeCode} rows={3}
+          <textarea readOnly aria-label="嵌入代码" value={iframeCode} rows={3}
             className="flex-1 rounded-lg px-3 py-2 text-xs font-mono resize-none"
             style={{
               color: executiveColors.text.primary,

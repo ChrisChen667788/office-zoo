@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Squad — v1.4.1 "你们这一桌的故事" route.
  *
@@ -103,11 +104,11 @@ export default function Squad() {
         });
         return;
       }
-    } catch { /* cancelled */ }
+    } catch (e) { if (e instanceof Error && e.name==='AbortError') return; }
     try {
       await navigator.clipboard.writeText(url);
       flashToast('✓ 链接已复制,发到群里凑人');
-    } catch { /* clipboard blocked */ }
+    } catch { flashToast('复制失败，请手动复制地址栏中的链接。'); }
   };
 
   const flashToast = (msg: string) => {
@@ -122,9 +123,9 @@ export default function Squad() {
         <div className="text-center py-16">
           <div className="text-4xl mb-3">⚠️</div>
           <div className="text-white font-bold mb-2">{error}</div>
-          <button onClick={() => navigate('/')} className="mt-4 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide text-white/80"
+          <button data-home-link onClick={() => navigate('/')} className="mt-4 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide text-white/80"
             style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)' }}>
-            ← 返回首页
+            <Glyph name="back" size={17}/> 返回大厅
           </button>
         </div>
       </Shell>
@@ -157,22 +158,22 @@ export default function Squad() {
       <div className="max-w-3xl mx-auto px-4 md:px-8 pb-32">
         {/* Header strip */}
         <div className="flex items-center justify-between mb-4">
-          <button onClick={() => navigate('/')}
+          <button data-home-link onClick={() => navigate('/')}
             className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
             style={{ background: 'rgba(255,255,255,0.05)' }}>
-            ← 退出
+            <Glyph name="back" size={17}/> 退出
           </button>
           <div className="flex items-center gap-2">
             <StatusPill status={room.status} />
-            <button onClick={shareLink}
+            {room.status!=='lobby' && <button onClick={shareLink}
               className="text-xs px-3 py-1.5 rounded-full font-bold tracking-wide"
               style={{
                 color: '#fff',
                 background: 'linear-gradient(135deg,#ff5588,#7c3aed)',
                 boxShadow: '0 4px 12px rgba(255,85,136,0.4)',
               }}>
-              🔗 邀请朋友
-            </button>
+              <Glyph name="share" size={16}/> 邀请朋友
+            </button>}
           </div>
         </div>
 
@@ -226,7 +227,7 @@ export default function Squad() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-screen overflow-hidden"
+    <div className="oz-room oz-desk relative min-h-screen overflow-hidden"
       style={{ background: 'linear-gradient(180deg, #0a0a1e 0%, #1a0d35 50%, #0a0a1e 100%)' }}>
       <header className="px-6 md:px-10 py-5">
         <EventPill stars={5}><Icon src={navIcons.squad} emoji="🎭" size={15} alt="" /> 攒局 · 你们这一桌的故事</EventPill>
@@ -238,7 +239,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function StatusPill({ status }: { status: SquadRoom['status'] }) {
   const cfg =
-    status === 'lobby'     ? { label: '🪑 等人',     color: '#9cff57' }
+    status === 'lobby'     ? { label: '等人加入',     color: '#9cff57' }
   : status === 'directing' ? { label: '🧠 编剧中',   color: '#ffb84c' }
   : status === 'playing'   ? { label: '🎬 开演',     color: '#ff5588' }
   :                          { label: '🏁 已收场',   color: '#a855f7' };
@@ -283,9 +284,9 @@ function MembersStrip({ members, maxMembers }: { members: SquadMember[]; maxMemb
                 {m.archetypeName ?? '未测试'}
               </div>
               {m.isHost && (
-                <div className="mt-0.5 text-[8px] font-black px-1 rounded inline-block"
+                <div className="mt-0.5 text-[12px] font-black px-1 rounded inline-block"
                   style={{ color: '#ffb84c', background: 'rgba(255,184,76,0.15)' }}>
-                  HOST
+                  房主
                 </div>
               )}
             </>
@@ -318,26 +319,26 @@ function Lobby({ room, amHost, onStart, onShare }: {
       className="frost-card rounded-2xl p-6 text-center"
       style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}
     >
-      <div className="text-4xl mb-3 floaty">📨</div>
+      <div className="oz-collectible" aria-hidden/>
       <h2 className="text-lg font-black text-white mb-1">
         {filled}/{room.maxMembers} 人在线
       </h2>
       <p className="text-[13px] text-white/65 mb-5 leading-relaxed">
         {amHost
           ? (canStart
-            ? '人够了,开演吗?(2-4 人都行,等齐再开也成)'
-            : '把链接发到群里,等朋友进来。至少 2 个人才能开演。')
-          : '等 host 开演中…'}
+            ? '可以开演了，也可以再等一会儿。'
+            : '再来一位就能开演。房主可以邀请最多三位朋友。')
+          : '等房主开始演出。'}
       </p>
       <div className="flex justify-center gap-2 flex-wrap">
         <button onClick={onShare}
-          className="px-4 py-2 rounded-full text-xs font-bold tracking-wide"
+          className="oz-invite px-4 py-2 rounded-full text-xs font-bold tracking-wide"
           style={{
             color: '#fff',
             background: 'rgba(255,255,255,0.06)',
             border: '1px solid rgba(255,255,255,0.12)',
           }}>
-          🔗 复制邀请链接
+          <Glyph name="share" size={17}/> 邀请朋友
         </button>
         {amHost && (
           <button onClick={onStart} disabled={!canStart}
@@ -346,7 +347,7 @@ function Lobby({ room, amHost, onStart, onShare }: {
               background: 'linear-gradient(135deg,#ffb84c,#ff5588 50%,#7c3aed)',
               boxShadow: '0 6px 18px rgba(255,184,76,0.4)',
             }}>
-            🎬 开演 ({filled}/{room.maxMembers})
+            <Glyph name="play" size={15} solid/> 开演
           </button>
         )}
       </div>

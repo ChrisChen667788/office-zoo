@@ -1,5 +1,6 @@
+import Glyph from '../components/ui/Glyph'
 /**
- * Quiz — v1.3.0 "你是哪种打工人?" personality quiz.
+ * Quiz — v1.3.0 "你是哪种打工人？" personality quiz.
  *
  * TikTok-native swipe-card UX:
  *   - One question per screen, big chunky type
@@ -39,6 +40,7 @@ export default function Quiz() {
   useEffect(() => {
     if (phase !== 'question') return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || document.querySelector('dialog[open]')) return;
       if (e.key >= '1' && e.key <= '4') {
         const idx = parseInt(e.key, 10) - 1;
         pickAnswer(idx);
@@ -94,7 +96,8 @@ export default function Quiz() {
     : phase === 'submitting' || phase === 'error' ? 100 : 0;
 
   return (
-    <div className="y2k-bg flex flex-col items-center justify-center px-4 py-8">
+    <div className="oz-quiz">
+      <button className="oz-help" onClick={()=>navigate('/')}><Glyph name="back"/> 返回大厅</button>
       {/* Progress strip — 8 dots top, % numeric to its right */}
       <div className="w-full max-w-lg flex items-center gap-3 mb-6">
         <div className="flex-1 flex gap-1.5">
@@ -104,17 +107,17 @@ export default function Quiz() {
               className="flex-1 h-2 rounded-full transition-colors"
               style={{
                 background: i < questionIdx
-                  ? '#0a0a0a'
+                  ? '#98d5c1'
                   : i === questionIdx && phase === 'question'
-                    ? '#ffe300'
-                    : 'rgba(255,255,255,0.45)',
+                    ? '#ffc579'
+                    : '#31384a',
               }}
             />
           ))}
         </div>
         <span
           className="y2k-display text-base font-black tabular-nums"
-          style={{ color: '#0a0a0a' }}
+          style={{ color: 'var(--ink)' }}
         >
           {progress}%
         </span>
@@ -160,19 +163,19 @@ function IntroCard({ onStart }: { onStart: () => void }) {
     <motion.div
       initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}
       transition={{ duration: 0.3 }}
-      className="y2k-sticker y2k-sparkle max-w-md w-full text-center"
+      className="oz-paper w-full text-center"
     >
-      <div className="text-6xl mb-4">🐀</div>
+      <span className="oz-collectible" aria-hidden/>
       <h1 className="y2k-display text-3xl mb-2">
-        你是哪种打工人?
+        你是哪种打工人？
       </h1>
       <p className="text-[14px] mb-1" style={{ color: '#444' }}>
-        8 道题 · 90 秒搞定
+        大约 90 秒
       </p>
       <p className="text-[13px] mb-6" style={{ color: '#666' }}>
-        AI 根据你的回答匹配 12 种职场原型,生成你的"班味卡" — 截图发朋友圈,看看朋友也是哪种打工人。
+        答完 8 道职场小题，领取一张自己的班味卡。
       </p>
-      <button onClick={onStart} className="y2k-cta">
+      <button onClick={onStart} className="oz-main">
         开始测试 →
       </button>
     </motion.div>
@@ -193,11 +196,11 @@ function QuestionCard({
       transition={{ duration: 0.25 }}
       className="max-w-lg w-full"
     >
-      <div className="y2k-sticker mb-4">
+      <div className="oz-paper mb-4" aria-live="polite">
         <div className="text-xs mb-2" style={{ color: '#666' }}>
           Question {num} / {total}
         </div>
-        <div className="y2k-display text-xl leading-tight" style={{ color: '#0a0a0a' }}>
+        <div className="y2k-display text-xl leading-tight" style={{ color: 'var(--ink)' }}>
           {prompt}
         </div>
       </div>
@@ -206,27 +209,7 @@ function QuestionCard({
           <motion.button
             key={idx}
             onClick={() => onPick(idx)}
-            whileHover={{ scale: 1.015, x: 4 }}
-            whileTap={{ scale: 0.98 }}
-            className="w-full text-left p-4 transition-all"
-            style={{
-              background: '#fff',
-              color: '#0a0a0a',
-              border: '3px solid #0a0a0a',
-              borderRadius: 14,
-              boxShadow: '4px 4px 0 0 #0a0a0a',
-              cursor: 'pointer',
-            }}
-            onMouseEnter={(e) => {
-              const colors = ['#ffe300', '#00ddff', '#ff2d92', '#6e00ff'];
-              (e.currentTarget as HTMLButtonElement).style.background = colors[idx];
-              if (idx === 3) (e.currentTarget as HTMLButtonElement).style.color = '#fff';
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.background = '#fff';
-              (e.currentTarget as HTMLButtonElement).style.color = '#0a0a0a';
-            }}
-          >
+            className="oz-answer">
             <span className="font-black mr-2">{idx + 1}.</span>
             <span className="text-[14px]">{ans}</span>
           </motion.button>
@@ -256,7 +239,7 @@ function SubmittingCard() {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
-      className="y2k-sticker y2k-sparkle max-w-md w-full text-center"
+      className="oz-paper w-full text-center"
     >
       <motion.div
         className="mb-4 inline-block"
@@ -313,7 +296,7 @@ function ErrorCard({
             border: '3px solid #0a0a0a',
           }}
         >
-          ← 返回首页
+          <Glyph name="back" size={17}/> 返回大厅
         </button>
       </div>
     </motion.div>

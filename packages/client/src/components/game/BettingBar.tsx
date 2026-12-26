@@ -17,6 +17,7 @@ import {
 import { useGameActions, type GamePlayer } from '../../stores/gameStore';
 import { sfx } from '../../utils/sfx';
 import { getUserId } from '../../utils/userId';
+import Glyph from '../ui/Glyph';
 import BettingLeaderboard from './BettingLeaderboard';
 
 /** 结算后把当前身家快照上报全网战绩榜(锦上添花,失败静默)。 */
@@ -98,6 +99,8 @@ export default function BettingBar({
   // v6.104(审计 UX F-14)— 本局结算流水(最近 5 条):toast 3.2s 飞走后仍可回看
   // 每轮押了谁/中没中/赚赔多少。纯本地,换局清空。
   const [history, setHistory] = useState<Array<{ round: number; label: string; won: boolean; delta: number }>>([]);
+  const [expanded, setExpanded] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [showLb, setShowLb] = useState(false);
   // v6.83 — 干预商店:开关 / 每局限购台账 / 待选目标的道具
   const [shopOpen, setShopOpen] = useState(false);
@@ -277,19 +280,24 @@ export default function BettingBar({
 
   return (
     <>
-    {/* v6.96 — betting-bar class 让 index.css 在 ≤768px 把它从 270px 浮层
-        改成贴底全宽 sheet(不再盖半张地图)+ 放大触控目标到 ≥44px。 */}
-    <div className="betting-bar" style={card}>
+    <button ref={trigger} className="oz-predict" aria-controls="oz-market" aria-expanded={expanded}
+      onClick={() => setExpanded(v => !v)}>
+      <Glyph name={expanded ? 'close' : 'card'} size={17} />{expanded ? '收起' : '竞猜'}
+    </button>
+    {!expanded && toast && <div role="status" className="oz-settle">{toast.text}</div>}
+    <div id="oz-market" role="region" aria-label="本局竞猜" className="betting-bar" style={card} hidden={!expanded}
+      onKeyDown={e => {
+        if (e.key === 'Escape' && !showLb) { setExpanded(false); trigger.current?.focus(); }
+      }}>
       {/* 头:筹码 + 命中率 + 🏆 榜 */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontWeight: 800 }}>🎰 押一把</span>
-          {/* bb-icon:排除在移动端 44px 触控目标规则之外(它们是装饰性小图标,撑高会胀头部) */}
-          <button className="bb-icon" onClick={() => setShowLb(true)} title="全网战绩榜"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, lineHeight: 1, padding: 0, opacity: 0.85 }}>🏆</button>
+          <span style={{ fontWeight: 800 }}>竞猜</span>
+          <button className="bb-icon" aria-label="全网战绩榜" onClick={() => setShowLb(true)} title="全网战绩榜"
+            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, lineHeight: 1, padding: 0, opacity: 0.85 }}><Glyph name="star" size={19}/></button>
           {onIntervene && (
-            <button className="bb-icon" onClick={() => { setShopOpen((v) => !v); setPendingItem(null); }} title="干预商店 · 筹码能花了"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, lineHeight: 1, padding: 0, opacity: 0.85 }}>🛒</button>
+            <button className="bb-icon" aria-label="干预商店" aria-pressed={shopOpen} onClick={() => { setShopOpen((v) => !v); setPendingItem(null); }} title="干预商店 · 筹码能花了"
+              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, lineHeight: 1, padding: 0, opacity: 0.85 }}><Glyph name="model" size={19}/></button>
           )}
         </span>
         <span style={{ fontSize: 11, opacity: 0.85 }}>

@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Anniversary — v6.29 P4 周年纪念 mode.
  *
@@ -134,10 +135,10 @@ export default function Anniversary() {
 
       {/* Top nav */}
       <div className="relative z-10 flex items-center justify-between px-6 py-4">
-        <button
+        <button data-home-link
           onClick={() => navigate('/')}
           className="text-sm text-white/70 hover:text-white font-bold"
-        >← 回 Landing</button>
+        ><Glyph name="back" size={17}/> 返回大厅</button>
         <EventPill><Icon src={navIcons.anniversary} emoji="🎉" size={15} alt="" /> v6 周年回顾 · 28 轮</EventPill>
         <div className="text-xs text-white/40 font-mono tracking-wider">
           {idx + 1} / {MILESTONES.length}
@@ -190,7 +191,7 @@ export default function Anniversary() {
             </div>
 
             {/* Nav row */}
-            <div className="flex items-center justify-between mt-6 px-2">
+            <div className="oz-anniversary flex items-center justify-between mt-6 px-2">
               <button
                 onClick={() => setIdx(Math.max(0, idx - 1))}
                 disabled={idx === 0}
@@ -205,7 +206,7 @@ export default function Anniversary() {
                 {MILESTONES.map((_, i) => (
                   <button
                     key={i}
-                    onClick={() => setIdx(i)}
+                    aria-label={'第 '+(i+1)+' 站'} aria-pressed={idx===i} className="oz-stop" onClick={() => setIdx(i)}
                     style={{
                       width: i === idx ? 24 : 6, height: 6, borderRadius: 4,
                       background: i === idx ? m.accent : 'rgba(255,255,255,0.18)',

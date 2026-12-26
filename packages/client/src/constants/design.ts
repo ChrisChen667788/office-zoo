@@ -60,9 +60,9 @@ export const colors = {
   text: {
     primary: 'rgba(255,255,255,0.96)',
     secondary: 'rgba(255,255,255,0.72)',
-    tertiary: 'rgba(255,255,255,0.48)',
-    muted: 'rgba(255,255,255,0.32)',
-    faint: 'rgba(255,255,255,0.18)',
+    tertiary: 'rgba(255,255,255,0.69)',
+    muted: 'rgba(255,255,255,0.66)',
+    faint: 'rgba(255,255,255,0.60)',
   },
   stroke: {
     faint: 'rgba(255,255,255,0.04)',
@@ -381,21 +381,9 @@ export const mihoyo = {
    *  Use as `background: mihoyo.mesh.heroDawn`. */
   mesh: {
     /** 黄昏 — magenta → indigo → deep navy. Hero / Landing 主背景 */
-    heroDawn:
-      'radial-gradient(at 18% 12%, rgba(192,132,252,0.45) 0%, transparent 45%),' +
-      'radial-gradient(at 82% 18%, rgba(255,85,136,0.35) 0%, transparent 42%),' +
-      'radial-gradient(at 50% 96%, rgba(127,212,255,0.25) 0%, transparent 50%),' +
-      'linear-gradient(180deg, #0a0820 0%, #050510 100%)',
-    /** 深夜酒馆 — amber → wine → black. v6.2 bar 模式背景 */
-    barNight:
-      'radial-gradient(at 30% 20%, rgba(255,184,76,0.20) 0%, transparent 45%),' +
-      'radial-gradient(at 80% 80%, rgba(192,38,82,0.30) 0%, transparent 50%),' +
-      'linear-gradient(160deg, #1a0d18 0%, #050308 100%)',
-    /** 玄学塔罗 — purple → cobalt → black. v5.4 占卜背景升级 */
-    tarotMystic:
-      'radial-gradient(at 25% 25%, rgba(124,58,237,0.32) 0%, transparent 50%),' +
-      'radial-gradient(at 75% 75%, rgba(76,158,255,0.20) 0%, transparent 50%),' +
-      'linear-gradient(180deg, #150a30 0%, #050510 100%)',
+    heroDawn: 'radial-gradient(ellipse at 70% 0%, #26243d, transparent 56%), #0d1019',
+    barNight: 'radial-gradient(ellipse at 40% 0%, #39242d, transparent 62%), #12111a',
+    tarotMystic: 'radial-gradient(ellipse at 40% 6%, #2a2047, transparent 64%), #10121e',
   },
   /** Hexagon clipping — for stigma-style cards. Apply via
    *  `clipPath: mihoyo.shape.hexCard` */
@@ -408,7 +396,7 @@ export const mihoyo = {
   /** Glow presets — drop-in boxShadow / textShadow strings. */
   glow: {
     /** Soft hero text shadow with two layers. */
-    heroText: '0 0 14px rgba(255,85,136,0.35), 0 2px 24px rgba(124,58,237,0.40)',
+    heroText: '0 2px 12px rgba(0,0,0,0.22)',
     /** Card hover lift — element-tinted. */
     cardHover: (elem: MihoyoElement) =>
       `0 12px 36px ${mihoyoElement[elem].glow}, 0 0 0 1px ${mihoyoElement[elem].core}40, inset 0 1px 0 rgba(255,255,255,0.08)`,

@@ -446,7 +446,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
             className="flex-1 min-w-0 rounded-lg bg-white/[0.06] border border-white/15 px-3 py-2 text-sm text-white font-mono"
             data-testid="byok-key"
           />
-          <button type="button" onClick={() => setShowKey((v) => !v)} className="px-3 rounded-lg text-[11px] text-white/60 bg-white/[0.05] border border-white/10">
+          <button type="button" onClick={() => setShowKey((v) => !v)} aria-pressed={showKey} aria-label="显示密钥" className="px-3 rounded-lg text-[11px] text-white/60 bg-white/[0.05] border border-white/10">
             {showKey ? '隐藏' : '显示'}
           </button>
         </div>
@@ -466,7 +466,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
           {[...new Set([...(listed ?? []), ...preset.suggestedModels])].map((m) => <option key={m} value={m} />)}
         </datalist>
         <span className="mt-1 block text-[11px] text-white/40">
-          {listed ? `已从模型商拉到 ${listed.length} 个可用模型,点输入框可选` : '检测时会顺便拉到这个 key 能用的模型列表'}
+          {listed ? `已从模型商拉到 ${listed.length} 个可用模型,点输入框可选` : '测试连接后，可查看此密钥支持的模型。'}
         </span>
       </label>
 
@@ -492,14 +492,14 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
                 </label>
               )}
               <label className="flex items-center gap-2">
-                <input type="radio" checked={ttsMode === 'minimax'} onChange={() => setTtsMode('minimax')} /> MiniMax 语音(另填 key,中文音色最好)
+                <input type="radio" checked={ttsMode === 'minimax'} onChange={() => setTtsMode('minimax')} /> MiniMax 语音(另填 key,按服务商计费)
               </label>
             </div>
             {ttsMode === 'minimax' && (
               <div className="mt-2 flex gap-2">
-                <input type="password" value={minimaxKey} onChange={(e) => setMinimaxKey(e.target.value)} placeholder="MiniMax key" autoComplete="off"
+                <input type="password" aria-label="MiniMax 语音密钥" value={minimaxKey} onChange={(e) => setMinimaxKey(e.target.value)} placeholder="MiniMax key" autoComplete="off"
                   className="flex-1 min-w-0 rounded-lg bg-white/[0.06] border border-white/15 px-3 py-2 text-sm text-white font-mono" />
-                <input value={minimaxGroupId} onChange={(e) => setMinimaxGroupId(e.target.value)} placeholder="GroupId(可选)"
+                <input aria-label="MiniMax GroupId" value={minimaxGroupId} onChange={(e) => setMinimaxGroupId(e.target.value)} placeholder="GroupId(可选)"
                   className="w-32 rounded-lg bg-white/[0.06] border border-white/15 px-3 py-2 text-sm text-white font-mono" />
               </div>
             )}
@@ -509,7 +509,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
 
       <label className="flex items-center gap-2 text-[12px] text-white/70">
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} data-testid="byok-remember" />
-        在本机记住(不勾选则关掉标签页就清除;公用电脑不要勾)
+        在本机记住。关闭此选项时，关掉标签页就会清除。公用电脑请勿勾选。
       </label>
 
       <div className="flex flex-wrap gap-2">
@@ -573,8 +573,8 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
       {msg && <div className="text-[12px] text-white/70" data-testid="byok-msg" role="status">{msg}</div>}
 
       <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/50">
-        <p>🔒 key 只保存在你的浏览器里。每次需要 AI 时,它随请求发给本站服务器,由服务器转发给你选的模型商;服务器不保存、不写日志、不给其他人用。运营者在技术上能看到经过的请求——不放心可以用本地部署版。</p>
-        <p className="mt-1.5">💰 费用由你的模型商账户支付。一局经典局约 2–3.5 万 token(本地实测 + DeepSeek 官方换算,2026-10),按 DeepSeek 等国产模型的公开价一局约几分钱;以官网价格为准。</p>
+        <p>密钥 只保存在你的浏览器里。每次需要 AI 时,它随请求发给本站服务器,由服务器转发给你选的模型商;服务器不保存、不写日志、不给其他人用。运营者在技术上能看到经过的请求——不放心可以用本地部署版。</p>
+        <p className="mt-1.5">用量和费用取决于模型与对局时长，请以服务商账单为准。</p>
       </div>
     </div>
   );

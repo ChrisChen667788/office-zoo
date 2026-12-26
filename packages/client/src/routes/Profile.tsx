@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Profile — v1.3.0 "你的班味卡" shareable identity card.
  *
@@ -103,7 +104,7 @@ export default function Profile() {
         <div className="y2k-sticker text-center">
           <div className="text-3xl mb-2">😵</div>
           <div className="y2k-display text-base mb-3">{loadErr}</div>
-          <button onClick={() => navigate('/')} className="y2k-cta">← 返回首页</button>
+          <button data-home-link onClick={() => navigate('/')} className="y2k-cta"><Glyph name="back" size={17}/> 返回大厅</button>
         </div>
       </div>
     );
@@ -152,11 +153,11 @@ export default function Profile() {
       {/* Top bar — v6.5 mihoyo chrome + EventPill center, Y2K buttons 保留色调
           但加宽以匹配 mihoyo 的金色 accent. */}
       <div className="w-full max-w-lg flex items-center justify-between mb-4">
-        <button
+        <button data-home-link
           onClick={() => navigate('/')}
           className="text-xs px-3 py-1.5 rounded-full font-bold"
           style={{ background: 'rgba(255,255,255,0.85)', color: '#0a0a0a', border: '2px solid #0a0a0a' }}
-        >← 首页</button>
+        ><Glyph name="back" size={17}/> 返回大厅</button>
         <EventPill stars={5} subtle><Icon src={navIcons.profile} emoji="🪪" size={15} alt="" /> 我的班味卡</EventPill>
         <button
           onClick={() => navigate('/quiz')}

@@ -1,3 +1,4 @@
+import Glyph from '../ui/Glyph';
 /**
  * RoleLegend — toggleable side panel showing all roles grouped by faction.
  *
@@ -85,7 +86,7 @@ export default function RoleLegend() {
       <button
         onClick={() => setOpen(true)}
         aria-label="查看角色图鉴"
-        className="fixed right-4 bottom-20 z-40 rounded-full px-3 py-2 text-xs font-bold tracking-wide flex items-center gap-1.5 transition hover:scale-105"
+        className="oz-legend fixed right-4 bottom-20 z-40 rounded-full px-3 py-2 text-xs font-bold tracking-wide flex items-center gap-1.5 transition hover:scale-105"
         style={{
           background: 'rgba(15, 14, 46, 0.85)',
           border: '1px solid rgba(47, 184, 255, 0.3)',
@@ -94,7 +95,7 @@ export default function RoleLegend() {
           backdropFilter: 'blur(10px)',
         }}
       >
-        📖 角色图鉴
+        <Glyph name="book" size={17}/>图鉴
       </button>
 
       <AnimatePresence>

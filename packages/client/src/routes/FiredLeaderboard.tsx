@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * FiredLeaderboard — v4.3.0 "最近的对决" + "最大悬殊" challenge leaderboard.
  *
@@ -78,10 +79,10 @@ export default function FiredLeaderboard() {
     <div className="relative min-h-screen overflow-hidden"
       style={{ background: 'linear-gradient(180deg, #0a0a1e 0%, #1a0d35 50%, #0a0a1e 100%)' }}>
       <header className="px-6 md:px-10 py-5 flex items-center justify-between">
-        <button onClick={() => navigate('/')}
+        <button data-home-link onClick={() => navigate('/')}
           className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
           style={{ background: 'rgba(255,255,255,0.05)' }}>
-          ← 首页
+          <Glyph name="back" size={17}/> 返回大厅
         </button>
         <span className="text-[11px] uppercase tracking-[0.28em] text-white/55">
           🥊 挑战榜

@@ -1,3 +1,5 @@
+import Sheet from '../ui/Sheet';
+import Glyph from '../ui/Glyph';
 /**
  * ModelSetupHost — v6.167 — 全局挂一次:模型设置弹窗 + 模型问题提示条。
  *
@@ -17,10 +19,10 @@ import { trackEvent } from '../../utils/analytics';
 import { isModelBannerShowing } from '../../utils/modelStatus';
 
 const ISSUE_TEXT: Partial<Record<LlmIssue, string>> = {
-  need_key_hint: 'AI 生成的内容需要先配置你自己的模型 key,现在显示的是预置内容',
-  key_rejected: '你的模型 key 被模型商拒绝了(填错或已失效),AI 正在用兜底台词',
-  quota: '你的模型商账户余额不足,AI 正在用兜底台词',
-  rate_limited: '模型商限流了,稍后会恢复',
+  need_key_hint: '正在展示预置内容。生成新内容前，请先设置模型。',
+  key_rejected: '密钥被模型商拒绝，暂用预置台词。',
+  quota: '模型额度不足，暂用预置台词。',
+  rate_limited: '请求过于频繁，请稍后重试。',
 };
 
 export default function ModelSetupHost() {
@@ -73,31 +75,17 @@ export default function ModelSetupHost() {
   return (
     <>
       {toast && ISSUE_TEXT[toast] && (
-        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] rounded-xl px-4 py-2.5 text-[12px] text-white shadow-lg flex items-center gap-3"
-          style={{ background: 'rgba(120,53,15,0.92)', border: '1px solid rgba(251,191,36,0.45)' }} role="status" data-testid="llm-issue-toast">
-          <span>{toast === 'need_key_hint' ? '🔑' : '⚠️'} {ISSUE_TEXT[toast]}</span>
-          <button type="button" className="underline text-amber-200 whitespace-nowrap" onClick={() => { setToast(null); openModelSetup('manual', 'toast'); }}>{toast === 'need_key_hint' ? '去配置' : '检查设置'}</button>
+        <div role="status" className="oz-toast" data-testid="llm-issue-toast">
+          <span>{ISSUE_TEXT[toast]}</span>
+          <button onClick={()=>{setToast(null);openModelSetup('manual','toast')}}>检查设置</button>
+          <button aria-label="关闭提示" onClick={()=>setToast(null)}><Glyph name="close" size={18}/></button>
         </div>
       )}
 
       {setup.open && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="配置你自己的模型 key"
-          style={{ background: 'rgba(5,5,16,0.72)', backdropFilter: 'blur(6px)' }} onClick={closeModelSetup} data-testid="model-setup-modal">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-5 md:p-6"
-            style={{ background: 'linear-gradient(160deg,#1a1333,#0d0b1e)', border: '1px solid rgba(255,255,255,0.12)' }}
-            onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3 mb-3">
-              <div>
-                <h2 className="text-lg font-black text-white">配置你自己的模型 key</h2>
-                <p className="text-[12px] text-white/55 mt-1 leading-relaxed">
-                  {setup.reason === 'invalid_config'
-                    ? '服务器没接受你保存的配置(可能是接口地址被限制),请检查后重新保存。'
-                    : 'OFFICE ZOO 不提供模型 API:AI 鼠人的每句台词都由你自己的模型 key 生成,费用直接记在你的模型商账户上。'}
-                </p>
-              </div>
-              <button type="button" onClick={closeModelSetup} className="text-white/50 hover:text-white text-xl leading-none" aria-label="关闭">×</button>
-            </div>
-
+        <Sheet title="模型设置" onClose={closeModelSetup}>
+          <div className="oz-form" data-testid="model-setup-modal">
+            <p className="mb-4 text-sm text-white/75">{setup.reason==='invalid_config'?'配置未通过校验，请检查接口地址和模型名称。':'使用自己的模型生成台词时，费用由对应的服务商收取。'}</p>
             {samples.length > 0 && !getByok() && (
               <button type="button"
                 onClick={() => { trackEvent('sample_replay_view', { from: 'model_setup' }); closeModelSetup(); navigate(`/result/${samples[0].gameId}`); }}
@@ -110,7 +98,7 @@ export default function ModelSetupHost() {
 
             <ModelSettingsPanel compact onSaved={() => setTimeout(closeModelSetup, 600)} />
           </div>
-        </div>
+        </Sheet>
       )}
     </>
   );

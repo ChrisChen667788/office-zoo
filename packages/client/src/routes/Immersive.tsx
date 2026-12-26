@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSocket, useSocketEvents } from '../hooks/useSocket';
 import { getUserId } from '../utils/userId';
-import EventPill from '../components/EventPill';
+import Glyph from '../components/ui/Glyph';
 // v6.98 — 米哈游化沉浸局(与经典局同模板:mesh 背景 + 元素色相位胶囊 + stigma chip)
 import { mihoyo, stigmaChipStyle } from '../constants/design';
 // v6.106(审计视觉 F-09)— 相位标签/元素色收编到共享模块。
@@ -88,6 +88,7 @@ const PHASE_LABELS = GAME_PHASES;
 import { PERSONALITY_LABELS } from '../constants/personalityLabels';
 import { trackEvent } from '../utils/analytics';
 import AiGeneratedBadge from '../components/ui/AiGeneratedBadge';
+import { useRuntimeConfig } from '../utils/runtimeConfig';
 import { requireModel } from '../utils/modelSetup';
 import { useByok } from '../utils/byok';
 
@@ -397,6 +398,7 @@ export default function Immersive() {
   // Kick off the game once (guarded by `createdRef`) — wait for connection first
   // so the create event doesn't land in the reconnect buffer.
   const byokCfg = useByok();
+  const runtime = useRuntimeConfig();
   // 服务端以 need_key 拒绝建局(配置还没加载完时可能绕过前端拦截):允许配置好后重新开局。
   useEffect(() => {
     const onErr = (d: { code?: string }) => { if (d?.code === 'need_key') createdRef.current = false; };
@@ -404,9 +406,10 @@ export default function Immersive() {
     return () => { socket.off('game:error', onErr); };
   }, [socket]);
   useEffect(() => {
-    if (!connected || createdRef.current) return;
+    if (!connected || !runtime || createdRef.current) return;
     // v6.167 — 托管版没配 key 先弹设置;保存后(byokCfg 变化)这里会重新跑并开局。
-    if (!requireModel('immersive')) return;
+    const presetOnly = runtime.profile === 'local' && runtime.llm.keyMode === 'server' && runtime.llm.serverKeyConfigured === false && !byokCfg;
+    if (!presetOnly && !requireModel('immersive')) return;
     createdRef.current = true;
     reset();
     // v5.8.2 — userId enables per-spectator chunky-style AI memory.
@@ -414,18 +417,18 @@ export default function Immersive() {
     trackEvent('game_start', { mode: 'immersive', locale: gameLocaleFromUiLocale(getLocale()) });
     mountedAtRef.current = Date.now();
     socket.emit('game:create', { playerCount: 8, mode: 'immersive', userId: getUserId(), locale: gameLocaleFromUiLocale(getLocale()) });
-  }, [connected, socket, reset, byokCfg]);
+  }, [connected, socket, reset, byokCfg, runtime]);
 
   // Pause any playing TTS audio when leaving the route.
   useEffect(() => stopTts, []);
 
-  const circleRadius = Math.min(280, typeof window !== 'undefined' ? window.innerWidth * 0.28 : 280);
+  const circleRadius = 244;
   const phaseInfo = PHASE_LABELS[phase] || { label: phase, emoji: '🎮', icon: '' };
   // v6.98 — 相位元素色,v6.106 起与经典局共用 constants/gamePhases.PHASE_ELEMENT。
   const phaseEl = mihoyo.element[PHASE_ELEMENT[phase] ?? 'frost'];
 
   return (
-    <div className="fixed inset-0 overflow-hidden noise"
+    <div className="oz-immersive fixed inset-0 overflow-hidden noise"
       style={{ background: mihoyo.mesh.heroDawn }}>
 
       {/* Ambient aurora layers — restrained pair instead of pulsing orbs */}
@@ -488,10 +491,9 @@ export default function Immersive() {
           transition={{ duration: 0.5 }} />
       </div>
 
-      {/* v6.4 — floating mihoyo badge top-left, 不干扰 phase chip 居中布局 */}
-      <div className="absolute top-4 left-4 z-30">
-        <EventPill stars={5} subtle>🎬 沉浸 · v6</EventPill>
-      </div>
+      <button className="oz-exit absolute top-4 left-4 z-30" onClick={()=>navigate('/')} aria-label="返回大厅">
+        <Glyph name="back"/><span>大厅</span>
+      </button>
 
       {/* Audio-autoplay fallback banner. Only shows if the shared audio
           element couldn't be unlocked from Landing's "进入" gesture (rare —
@@ -506,7 +508,7 @@ export default function Immersive() {
           }}
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="absolute top-4 right-4 z-30 px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-2"
+          aria-label="开启语音" className="oz-unmute absolute top-4 right-4 z-30 px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-2"
           style={{
             background: 'linear-gradient(135deg, #ff3355 0%, #7c3aed 100%)',
             color: '#fff',
@@ -519,7 +521,7 @@ export default function Immersive() {
       )}
 
       {/* Phase indicator */}
-      <motion.div className="absolute top-6 left-1/2 -translate-x-1/2 z-20"
+      <motion.div className="oz-phase absolute top-6 left-1/2 -translate-x-1/2 z-20"
         initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
         <AnimatePresence mode="wait">
           <motion.div key={phase + round}
@@ -553,8 +555,8 @@ export default function Immersive() {
           richer timeline + dossier UX. */}
 
       {/* Player circle */}
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className="relative" style={{ width: circleRadius * 2 + 160, height: circleRadius * 2 + 160 }}>
+      <div className="oz-stage absolute inset-0 flex items-center justify-center">
+        <div className="oz-seats relative" style={{ width: circleRadius * 2 + 160, height: circleRadius * 2 + 160 }}>
           {players.map((player, i) => {
             const angle = (2 * Math.PI * i) / players.length - Math.PI / 2;
             const x = Math.cos(angle) * circleRadius;
@@ -567,7 +569,7 @@ export default function Immersive() {
             const avatarSrc = avatarUrls[player.avatarKey || role]; // v6.55 #2 — unique per player
 
             return (
-              <motion.div key={player.id} className="absolute flex flex-col items-center"
+              <motion.div key={player.id} className="oz-seat absolute flex flex-col items-center" data-speaking={isSpeaking}
                 style={{ left: '50%', top: '50%', width: 130, marginLeft: -65, marginTop: -65 }}
                 initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
                 animate={{ opacity: 1, scale: 1, x, y }}
@@ -621,7 +623,7 @@ export default function Immersive() {
                 </AnimatePresence>
 
                 {/* Player card - glassmorphism */}
-                <motion.div className="relative flex flex-col items-center p-2 rounded-2xl"
+                <motion.div className="oz-person relative flex flex-col items-center p-2 rounded-2xl"
                   style={{
                     background: isSpeaking ? `rgba(${visual.glow}, 0.06)` : 'rgba(15,14,46,0.3)',
                     backdropFilter: 'blur(12px)',
@@ -760,7 +762,7 @@ export default function Immersive() {
       {/* Bottom speech panel — frosted glass */}
       <AnimatePresence>
         {currentSpeech && (
-          <motion.div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 w-full max-w-xl px-4"
+          <motion.div className="oz-speech absolute bottom-6 left-1/2 -translate-x-1/2 z-20 w-full max-w-xl px-4"
             initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.35, ease: 'easeOut' }}>
             <div className="rounded-2xl px-6 py-4 glass-strong">

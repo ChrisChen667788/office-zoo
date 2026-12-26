@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * CompanyPackView — v6.38 P3 公司主题包只读分享页 + 一键导入.
  *
@@ -50,13 +51,23 @@ export default function CompanyPackView() {
   const [importing, setImporting] = useState(false);
   const [importErr, setImportErr] = useState<string | null>(null);
 
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!packId) return;
-    fetch(`/api/company-pack/${packId}`)
+    const ctrl = new AbortController();
+    setPack(null);
+    setErr(null);
+    fetch('/api/company-pack/' + encodeURIComponent(packId), {signal:ctrl.signal})
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d) => setPack(d.pack as Pack))
-      .catch((e) => setErr(`加载失败 (${e})`));
-  }, [packId]);
+      .then((d) => {
+        if (!d.pack || !Array.isArray(d.pack.npcs)) throw new Error();
+        if (!ctrl.signal.aborted) setPack(d.pack);
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) setErr(e===404?'没有找到这份主题包，请检查分享链接。':'暂时无法打开主题包，请检查网络。');
+      });
+    return ()=>ctrl.abort();
+  }, [packId, retry]);
 
   const isMine = pack && pack.ownerUserId === getUserId();
 
@@ -102,7 +113,7 @@ export default function CompanyPackView() {
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-          <button
+          <button data-home-link
             onClick={() => navigate('/')}
             style={{
               fontSize: 11, padding: '6px 12px', borderRadius: 999,
@@ -110,17 +121,18 @@ export default function CompanyPackView() {
               border: '2px solid #0a0a0a', fontWeight: 700, cursor: 'pointer',
               fontFamily: 'inherit',
             }}
-          >← 首页</button>
+          ><Glyph name="back" size={17}/> 返回大厅</button>
           <EventPill stars={5} subtle>🏢 公司主题包</EventPill>
           <div style={{ width: 70 }} />
         </div>
 
+        {!err && !pack && <p role="status">正在打开主题包…</p>}
         {err && (
-          <div style={{
+          <div role="alert" style={{
             padding: 16, borderRadius: 14, textAlign: 'center', fontSize: 13,
             background: 'rgba(15,14,46,0.65)', border: '1px solid rgba(255,79,87,0.35)',
-            color: '#ff4f57',
-          }}>{err}</div>
+            color: '#ffc4c9',
+          }}>{err}<button className="oz-help" onClick={()=>setRetry(v=>v+1)}>重试</button></div>
         )}
 
         {pack && (

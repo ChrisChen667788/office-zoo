@@ -13,6 +13,16 @@ const WS = `http://127.0.0.1:${process.env.WS_PORT ?? '3101'}`;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Let animation code stay cached when route copy or illustrations change.
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/node_modules\/(framer-motion|motion-dom|motion-utils)\//.test(id)) return 'motion';
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@furball/shared': path.resolve(__dirname, '../shared/src')

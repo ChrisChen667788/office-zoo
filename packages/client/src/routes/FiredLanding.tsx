@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * FiredLanding — "裁了么" scenario/difficulty picker.
  *
@@ -19,14 +20,12 @@ import {
   type PackSlot,
 } from '@furball/shared';
 import SfxToggle from '../components/game/SfxToggle';
-import { colors, mihoyo } from '../constants/design';
+import { colors } from '../constants/design';
 import { getUserId } from '../utils/userId';
 import { SkeletonCard } from '../components/ui/SkeletonCard';
 import { EmptyState } from '../components/ui/EmptyState';
 import { isPremium, subscribeEntitlement } from '../utils/entitlement';
 import { findArchetype, type Archetype } from '@furball/shared';
-import EventPill from '../components/EventPill';
-import { navIcons, Icon } from '../constants/icons';
 import { filterFiredScenarios } from '../utils/firedScenarioFilters';
 import type { UserProfile } from '../utils/profileTypes';
 import { premiumGate, useFeatures, useRuntimeConfig } from '../utils/runtimeConfig';
@@ -283,161 +282,28 @@ export default function FiredLanding() {
   const maxStars = FIRED_LEVELS.length * 3;
 
   return (
-    <div
-      className="relative min-h-screen overflow-hidden noise"
-      style={{ background: mihoyo.mesh.heroDawn }}
-    >
-      {/* v6.169.5 — 模型未配置横幅 */}
-      <ModelStatusBanner source="fired-landing" />
-      {/* -- Aurora background — heat-tinted ------------------------------ */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div
-          className="aurora"
-          style={{
-            top: '-20%',
-            left: '-10%',
-            width: '60vmax',
-            height: '60vmax',
-            ['--c' as never]: 'rgba(255, 51, 85, 0.38)',
-            opacity: 0.5,
-          }}
-        />
-        <div
-          className="aurora"
-          style={{
-            top: '5%',
-            right: '-15%',
-            width: '55vmax',
-            height: '55vmax',
-            ['--c' as never]: 'rgba(255, 138, 76, 0.32)',
-            opacity: 0.42,
-          }}
-        />
-        <div
-          className="aurora"
-          style={{
-            bottom: '-25%',
-            left: '30%',
-            width: '50vmax',
-            height: '50vmax',
-            ['--c' as never]: 'rgba(255, 184, 76, 0.22)',
-            opacity: 0.35,
-          }}
-        />
-        <div
-          className="absolute inset-0 grid-dots"
-          style={{ opacity: 0.55, maskImage: 'linear-gradient(180deg, black 20%, transparent 100%)' }}
-        />
-      </div>
-
-      {/* -- Header ------------------------------------------------------- */}
-      <header className="relative z-20 flex items-center justify-between px-8 md:px-14 py-6">
-        <button
-          onClick={() => navigate('/')}
-          className="flex items-center gap-2 text-xs tracking-wider text-white/55 hover:text-white transition"
-        >
-          <span>←</span> 返回首页
-        </button>
-        <div className="flex items-center gap-3">
-          <EventPill stars={5} subtle><Icon src={navIcons.fired} emoji="⚖️" size={15} alt="" /> 裁了么 · v6.3</EventPill>
-          <SfxToggle />
-        </div>
+    <div className="oz-page oz-fired">
+      <header>
+        <button onClick={()=>navigate('/')}><Glyph name="back"/> 返回大厅</button>
+        <SfxToggle className="oz-icon"/>
       </header>
-
-      {/* -- Main --------------------------------------------------------- */}
-      <main className="relative z-10 px-6 md:px-14 pb-20">
-        <div className="mx-auto max-w-6xl">
-          {/* Hero heading */}
-          <motion.div
-            className="text-center mb-12"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-6"
-              style={{
-                background: 'rgba(255,51,85,0.1)',
-                border: '1px solid rgba(255,51,85,0.28)',
-              }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#ff3355', boxShadow: '0 0 10px #ff3355' }} />
-              <span className="text-[11px] tracking-[0.2em] uppercase text-white/75">劳动仲裁模拟</span>
+      <ModelStatusBanner source="fired-landing" />
+      <main>
+        <div>
+          <section className="oz-module">
+            <div className="oz-kicker">谈判练习　/　{FIRED_LEVELS.length} 关</div>
+            <h1>裁了么</h1>
+            <p>坐到 HR 对面。听清条件，选好你的下一句话。</p>
+            <div className="oz-line"><Glyph name="star" size={17} solid/> {totalEarnedStars} / {maxStars}　·　{lastClearedLevel > 0 ? '已通过第 '+lastClearedLevel+' 关' : '从第一关开始'}</div>
+            <span className="oz-collectible" aria-hidden/>
+          </section>
+          <div className="oz-tabbar">
+            <div role="group" aria-label="谈判模式" className="oz-tabs">
+              {(['chapters','custom','packs'] as EntryMode[]).map((m,i)=>
+                <button key={m} aria-pressed={entryMode===m} onClick={()=>setEntryMode(m)}>{['闯关模式','自由练习','闯关包'][i]}</button>)}
             </div>
-
-            <h1
-              className="font-black leading-[0.92] tracking-[-0.03em] mb-3"
-              style={{ fontSize: 'clamp(3rem, 6.5vw, 5.5rem)' }}
-            >
-              <span className="text-gradient-heat">裁了么</span>
-            </h1>
-            <p className="text-white/55 text-sm md:text-base max-w-xl mx-auto leading-relaxed">
-              5 关闯关 · 跟 AI HR 斗智斗勇 · 边玩边学劳动法
-              <br className="hidden md:block" />
-              每关一条法条,通关解锁下一个 BOSS。
-            </p>
-
-            {/* v6.58 — 闯关牌局(方案 A)入口:回合制话术卡谈判,HR 台词由 LLM 实时演。
-                与下面的纯 chat「剧情/简单模式」并存。 */}
-            <button
-              onClick={() => navigate('/fired/battle')}
-              className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-black transition hover:scale-[1.03]"
-              style={{
-                background: 'linear-gradient(90deg, #7048e8, #e64980)',
-                boxShadow: '0 6px 20px rgba(150,80,220,0.35)',
-                color: '#fff',
-              }}
-            >
-              ⚔️ 试试新「闯关牌局」<span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/20">Beta</span>
-            </button>
-
-            {/* Achievement summary chip + mode tabs */}
-            <div className="mt-6 flex flex-col items-center gap-4">
-              <div
-                className="inline-flex items-center gap-3 px-4 py-2 rounded-full"
-                style={{
-                  background: 'rgba(255,184,76,0.10)',
-                  border: '1px solid rgba(255,184,76,0.3)',
-                }}
-              >
-                <span className="text-[15px]" style={{ filter: 'drop-shadow(0 0 6px rgba(255,184,76,0.7))' }}>⭐</span>
-                <span className="text-sm font-black tabular-nums" style={{ color: '#ffb84c' }}>
-                  {totalEarnedStars} / {maxStars}
-                </span>
-                <span className="text-[10px] tracking-[0.2em] uppercase text-white/50">总成就</span>
-                <span className="w-px h-3 bg-white/15" />
-                <span className="text-[11px] text-white/65 font-bold">
-                  {lastClearedLevel > 0 ? `已通过第 ${lastClearedLevel} 关` : '尚未通关'}
-                </span>
-              </div>
-              <div
-                className="inline-flex p-1 rounded-2xl"
-                style={{
-                  background: 'rgba(255,255,255,0.04)',
-                  border: '1px solid rgba(255,255,255,0.08)',
-                }}
-              >
-                {(['chapters', 'custom', 'packs'] as EntryMode[]).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => setEntryMode(m)}
-                    className="relative px-4 py-1.5 rounded-xl text-xs font-bold tracking-wide transition"
-                    style={{
-                      color: entryMode === m ? '#fff' : 'rgba(255,255,255,0.55)',
-                      background: entryMode === m
-                        ? 'linear-gradient(135deg, #ff3355 0%, #ff8a4c 100%)'
-                        : 'transparent',
-                      boxShadow: entryMode === m ? '0 4px 14px rgba(255,51,85,0.35)' : 'none',
-                    }}
-                  >
-                    {m === 'chapters' ? '🎯 闯关模式'
-                   : m === 'custom'   ? '⚙️ 自由练习'
-                   :                    '📦 闯关包'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-
+            <button className="oz-help" onClick={()=>navigate('/fired/battle')}><Glyph name="card"/>闯关牌局 · Beta<Glyph name="right" size={15}/></button>
+          </div>
           {/* Chapter mode — 5 progressive HR levels */}
           <AnimatePresence mode="wait">
           {entryMode === 'chapters' && (
@@ -453,95 +319,16 @@ export default function FiredLanding() {
               const unlocked = unlockedLevels.includes(lvl.level);
               const earned = (stars[lvl.level] ?? 0) as 0 | 1 | 2 | 3;
               return (
-                <motion.button
-                  key={lvl.level}
-                  onClick={() => handleStartLevel(lvl.level)}
-                  disabled={!unlocked}
-                  whileHover={unlocked ? { y: -2 } : {}}
-                  whileTap={unlocked ? { scale: 0.99 } : {}}
-                  className="relative overflow-hidden rounded-2xl p-5 md:p-6 w-full text-left flex items-center gap-4 disabled:cursor-not-allowed"
-                  style={{
-                    background: unlocked
-                      ? `linear-gradient(135deg, ${lvl.accent}14 0%, rgba(255,255,255,0.025) 75%)`
-                      : 'rgba(255,255,255,0.02)',
-                    border: `1px solid ${unlocked ? lvl.accent + '55' : 'rgba(255,255,255,0.06)'}`,
-                    opacity: unlocked ? 1 : 0.45,
-                    boxShadow: unlocked ? `0 8px 28px ${lvl.accent}22, inset 0 1px 0 rgba(255,255,255,0.06)` : 'inset 0 1px 0 rgba(255,255,255,0.03)',
-                  }}
-                >
-                  {/* Big level badge */}
-                  <div
-                    className="w-16 h-16 md:w-20 md:h-20 rounded-2xl grid place-items-center text-3xl md:text-4xl shrink-0"
-                    style={{
-                      background: unlocked
-                        ? `linear-gradient(135deg, ${lvl.accent}40 0%, ${lvl.accent}10 100%)`
-                        : 'rgba(255,255,255,0.04)',
-                      border: `1px solid ${unlocked ? lvl.accent + '66' : 'rgba(255,255,255,0.08)'}`,
-                      filter: unlocked ? `drop-shadow(0 0 12px ${lvl.accent}55)` : 'grayscale(0.6)',
-                    }}
-                  >
-                    {unlocked ? lvl.badge : '🔒'}
-                  </div>
-
-                  {/* Body */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span
-                        className="text-[10px] font-mono tracking-[0.22em] px-2 py-0.5 rounded-full"
-                        style={{
-                          color: unlocked ? lvl.accent : 'rgba(255,255,255,0.35)',
-                          background: unlocked ? `${lvl.accent}15` : 'rgba(255,255,255,0.04)',
-                          border: `1px solid ${unlocked ? lvl.accent + '40' : 'rgba(255,255,255,0.06)'}`,
-                        }}
-                      >
-                        LV {lvl.level.toString().padStart(2, '0')}
-                      </span>
-                      <h3 className="text-lg md:text-xl font-black tracking-tight" style={{ color: unlocked ? '#fff' : 'rgba(255,255,255,0.55)' }}>
-                        {lvl.title}
-                      </h3>
-                    </div>
-                    <p className="text-[12px] md:text-[13px] text-white/55 leading-relaxed mb-2">
-                      {lvl.subtitle}
-                    </p>
-                    <p className="text-[11px] text-white/35 italic">
-                      📚 {lvl.legalLesson}
-                    </p>
-                  </div>
-
-                  {/* Stars + CTA */}
-                  <div className="flex flex-col items-end gap-2 shrink-0">
-                    <div className="flex gap-0.5">
-                      {[1, 2, 3].map((i) => (
-                        <span
-                          key={i}
-                          className="text-[15px]"
-                          style={{
-                            color: i <= earned ? '#ffb84c' : 'rgba(255,255,255,0.18)',
-                            filter: i <= earned ? 'drop-shadow(0 0 6px rgba(255,184,76,0.6))' : 'none',
-                          }}
-                        >
-                          ★
-                        </span>
-                      ))}
-                    </div>
-                    {unlocked ? (
-                      <span
-                        className="text-xs font-bold tracking-wide px-3 py-1.5 rounded-lg"
-                        style={{
-                          background: `${lvl.accent}25`,
-                          border: `1px solid ${lvl.accent}55`,
-                          color: '#fff',
-                        }}
-                      >
-                        {earned > 0 ? '再战 →' : '挑战 →'}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-white/40">
-                        通关 LV{lvl.level - 1} 解锁
-                      </span>
-                    )}
-                  </div>
-                </motion.button>
+                <button className="oz-level" key={lvl.level} disabled={!unlocked} onClick={()=>handleStartLevel(lvl.level)}>
+                  <span className="oz-num">{String(lvl.level).padStart(2,'0')}</span>
+                  <span><strong>{lvl.title}</strong><span>{lvl.subtitle}</span>
+                    <small>{lvl.legalLesson}</small></span>
+                  <span className="oz-lock">
+                    <span className="oz-line" aria-label={'获得 '+earned+' 星'}>{[1,2,3].map(i=><Glyph key={i} name="star" size={16} solid={i<=earned}/>)}</span>
+                    {unlocked ? <span className="oz-line">{earned?'再挑战':'开始挑战'}<Glyph name="next" size={16}/></span> :
+                    <span className="oz-line"><Glyph name="lock" size={15}/>通过第 {lvl.level-1} 关解锁</span>}
+                  </span>
+                </button>
               );
             })}
           </motion.div>
@@ -581,16 +368,16 @@ export default function FiredLanding() {
               <div className="flex flex-wrap gap-1.5 mb-4">
                 <FiredChip active={sortMode === 'default' && !mineOnly}
                   onClick={() => { setSortMode('default'); setMineOnly(false); }}
-                  color="#ffffff">✨ 推荐</FiredChip>
+                  color="#ffffff">推荐</FiredChip>
                 <FiredChip active={sortMode === 'hot' && !mineOnly}
                   onClick={() => { setSortMode('hot'); setMineOnly(false); }}
-                  color="#ff5588">🔥 最热</FiredChip>
+                  color="#ff5588">最热</FiredChip>
                 <FiredChip active={sortMode === 'new' && !mineOnly}
                   onClick={() => { setSortMode('new'); setMineOnly(false); }}
-                  color="#4c9eff">🆕 最新</FiredChip>
+                  color="#4c9eff">最新</FiredChip>
                 <FiredChip active={sortMode === 'monthly' && !mineOnly}
                   onClick={() => { setSortMode('monthly'); setMineOnly(false); }}
-                  color="#ffb84c">🏆 月度榜</FiredChip>
+                  color="#ffb84c">月度榜</FiredChip>
                 {/* v6.160 — 计数按交集算后可能为 0;已激活的芯片必须留着,否则用户关不掉 */}
                 {(mineCountFired > 0 || mineOnly) && (
                   <FiredChip active={mineOnly}
@@ -631,8 +418,10 @@ export default function FiredLanding() {
                   const gate = premiumGate(scenario.premium, premium, runtimeCfg); // v6.168:不收款就没有付费墙
                   const isLocked = gate === 'locked';
                   return (
+                    <article key={scenario.id} className="oz-scenario">
                     <motion.button
-                      key={scenario.id}
+                      aria-pressed={active}
+                      disabled={gate === 'pending'}
                       onClick={() => {
                         if (gate === 'pending') return; // 配置还没到:先不响应(见 premiumGate)
                         if (isLocked) {
@@ -800,40 +589,6 @@ export default function FiredLanding() {
                         >
                           {scenario.description}
                         </p>
-                        {/* v0.8.1 — like pill in the bottom corner. Tap
-                            stops bubbling so the card-level select handler
-                            doesn't fire. Hidden behind a min-3 likes
-                            threshold for seeds (so empty seed cards don't
-                            shout 0 hearts), always visible for user bits
-                            so creators see traction. */}
-                        {(scenario.source === 'user' || (scenario.likes ?? 0) > 0) && (
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => { e.stopPropagation(); toggleLikeFired(scenario.id); }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.stopPropagation();
-                                e.preventDefault();
-                                toggleLikeFired(scenario.id);
-                              }
-                            }}
-                            className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] cursor-pointer transition"
-                            style={{
-                              color: likedIds.has(scenario.id) ? '#ff5588' : 'rgba(255,255,255,0.55)',
-                              background: likedIds.has(scenario.id)
-                                ? 'rgba(255,85,136,0.12)'
-                                : 'rgba(0,0,0,0.25)',
-                              border: `1px solid ${likedIds.has(scenario.id)
-                                ? 'rgba(255,85,136,0.45)'
-                                : 'rgba(255,255,255,0.10)'}`,
-                            }}
-                            title={likedIds.has(scenario.id) ? '已喜欢 · 再点取消' : '喜欢这一关'}
-                          >
-                            <span className="leading-none">{likedIds.has(scenario.id) ? '❤' : '♡'}</span>
-                            <span className="tabular-nums">{scenario.likes ?? 0}</span>
-                          </span>
-                        )}
                         {/* v0.9.2 — play count badge, only when > 0. */}
                         {(scenario.plays ?? 0) > 0 && (
                           <span
@@ -859,6 +614,12 @@ export default function FiredLanding() {
                         />
                       )}
                     </motion.button>
+                    {(scenario.source === 'user' || (scenario.likes ?? 0)>0 || likedIds.has(scenario.id)) &&
+                      <button className="oz-like" aria-label={(likedIds.has(scenario.id)?'取消喜欢 ':'喜欢 ')+scenario.title}
+                        aria-pressed={likedIds.has(scenario.id)} onClick={()=>toggleLikeFired(scenario.id)}>
+                        <Glyph name="heart" size={17} solid={likedIds.has(scenario.id)}/>{scenario.likes ?? 0}
+                      </button>}
+                    </article>
                   );
                 })}
               </div>
@@ -1170,9 +931,9 @@ function CreateScenarioCard({ onOpen }: { onOpen: () => void }) {
       }}
     >
       <div className="text-3xl mb-1">⚖️</div>
-      <div className="text-base font-bold text-white/90">自己造一关</div>
+      <div className="text-base font-bold text-white/90">自定义一关</div>
       <div className="text-[12px] text-white/55 text-center px-2 leading-relaxed">
-        说说你的真实裁员场景<br/>AI 写出完整 HR 剧本
+        描述一个虚构场景<br/>由 AI 写出谈判剧本
       </div>
     </motion.button>
   );
@@ -1559,16 +1320,16 @@ function PacksTab({
       <div className="flex flex-wrap gap-1.5 mb-2">
         <FiredChip active={sortMode === 'default' && !mineOnly}
           onClick={() => { setSortMode('default'); setMineOnly(false); }}
-          color="#ffffff">✨ 推荐</FiredChip>
+          color="#ffffff">推荐</FiredChip>
         <FiredChip active={sortMode === 'hot' && !mineOnly}
           onClick={() => { setSortMode('hot'); setMineOnly(false); }}
-          color="#ff5588">🔥 最热</FiredChip>
+          color="#ff5588">最热</FiredChip>
         <FiredChip active={sortMode === 'new' && !mineOnly}
           onClick={() => { setSortMode('new'); setMineOnly(false); }}
-          color="#4c9eff">🆕 最新</FiredChip>
+          color="#4c9eff">最新</FiredChip>
         <FiredChip active={sortMode === 'monthly' && !mineOnly}
           onClick={() => { setSortMode('monthly'); setMineOnly(false); }}
-          color="#ffb84c">🏆 月度榜</FiredChip>
+          color="#ffb84c">月度榜</FiredChip>
         {/* v1.3.4 — "适合你" archetype-affinity sort. Only when user
             has a quiz profile (so anonymous users don't see a dead chip). */}
         {myArchetype && (
@@ -1632,8 +1393,8 @@ function PacksTab({
             (s) => scenarioById.get(s.scenarioId)?.emoji ?? '⚖️',
           );
           return (
+            <article key={pack.id} className="oz-scenario">
             <motion.button
-              key={pack.id}
               onClick={() => navigate(`/fired/pack/${pack.id}`)}
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.985 }}
@@ -1694,29 +1455,13 @@ function PacksTab({
                   </span>
                 )}
                 <span className="text-white/35 ml-auto">{pack.slots.length} 关</span>
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => { e.stopPropagation(); togglePackLike(pack.id); }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      togglePackLike(pack.id);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full cursor-pointer transition"
-                  style={{
-                    color: liked ? '#ff5588' : 'rgba(255,255,255,0.55)',
-                    background: liked ? 'rgba(255,85,136,0.12)' : 'rgba(0,0,0,0.25)',
-                    border: `1px solid ${liked ? 'rgba(255,85,136,0.45)' : 'rgba(255,255,255,0.10)'}`,
-                  }}
-                >
-                  <span>{liked ? '❤' : '♡'}</span>
-                  <span className="tabular-nums">{pack.likes ?? 0}</span>
-                </span>
               </div>
             </motion.button>
+            <button className="oz-like" aria-label={(liked?'取消喜欢 ':'喜欢 ')+pack.title}
+              aria-pressed={liked} onClick={()=>togglePackLike(pack.id)}>
+              <Glyph name="heart" size={17} solid={liked}/>{pack.likes ?? 0}
+            </button>
+            </article>
           );
         })}
       </div>

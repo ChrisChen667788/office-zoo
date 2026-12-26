@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * CharacterVotes — v6.17 P1 全局选秀排行榜 page (route /character-votes).
  *
@@ -96,7 +97,7 @@ export default function CharacterVotes() {
   }
 
   return (
-    <div className="flex flex-col items-center px-4 py-8 min-h-screen"
+    <div className="oz-poll oz-desk flex flex-col items-center px-4 py-8 min-h-screen"
       style={{
         background:
           'radial-gradient(ellipse at 25% 18%, rgba(255,215,0,0.18) 0%, transparent 45%),' +
@@ -104,10 +105,10 @@ export default function CharacterVotes() {
           'radial-gradient(ellipse at 50% 50%, #2D1B69 0%, #1a0d35 60%, #0a0a1e 100%)',
       }}>
       <div className="w-full max-w-2xl flex items-center justify-between mb-4">
-        <button onClick={() => navigate('/')}
+        <button data-home-link onClick={() => navigate('/')}
           className="text-xs px-3 py-1.5 rounded-full font-bold"
           style={{ background: 'rgba(255,255,255,0.85)', color: '#0a0a0a', border: '2px solid #0a0a0a' }}>
-          ← 首页
+          <Glyph name="back" size={17}/> 返回大厅
         </button>
         <EventPill stars={5} subtle>🗳️ 鼠人选秀 · 本周排行榜</EventPill>
         <div style={{ width: 60 }} />
@@ -128,19 +129,19 @@ export default function CharacterVotes() {
               fontSize: 11, fontWeight: 900, letterSpacing: '0.18em',
               color: '#FFD700', textTransform: 'uppercase',
             }}>本周 · {data.weekKey} · 共 12 只鼠</div>
-            <div style={{ fontSize: 11, color: 'rgba(248,244,227,0.5)', marginTop: 4 }}>
-              click 任意鼠人 → 投票 / 看历史 / 完整档案
+            <div style={{ fontSize: 14, color: 'var(--copy)', marginTop: 8 }}>
+              选择一位同事，查看档案或投票。
             </div>
             <button
               onClick={() => navigate('/duel/new')}
-              className="mt-3 text-xs px-4 py-1.5 rounded-full font-bold tracking-wide transition hover:scale-105"
+              className="oz-invite mt-3 text-xs px-4 py-1.5 rounded-full font-bold tracking-wide transition hover:scale-105"
               style={{
                 background: 'linear-gradient(135deg, #FF4FA3 0%, #B086FF 100%)',
                 color: '#FFFFFF', border: 'none',
                 letterSpacing: '0.05em',
                 boxShadow: '0 0 16px rgba(255,79,163,0.32)',
               }}
-            >⚔️ 跟朋友 1v1 斗投 →</button>
+            ><Glyph name="people" size={17}/> 邀请朋友对投</button>
           </div>
 
           {/* v6.19 P2 — 斗投 MVP top 5 strip. Hidden when 0 duels.
@@ -160,7 +161,7 @@ export default function CharacterVotes() {
                   fontSize: 11, fontWeight: 900, letterSpacing: '0.18em',
                   color: '#FF4FA3', textTransform: 'uppercase',
                 }}>🏆 本周斗投 MVP · {duelLeaders.weekKey}</div>
-                <div style={{ fontSize: 9, color: 'rgba(248,244,227,0.45)' }}>
+                <div style={{ fontSize: 9, color: 'var(--subtle)' }}>
                   全网 {duelLeaders.leaders.reduce((s, l) => s + l.totalPlayed, 0) / 2 | 0} 局
                 </div>
               </div>
@@ -216,7 +217,7 @@ export default function CharacterVotes() {
             const isWinner = i === 0 && rat.tally.totalVotes > 0;
             return (
               <motion.button
-                key={rat.name}
+                key={rat.name} className="oz-rank"
                 onClick={() => openCharacter(rat.name)}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -257,8 +258,8 @@ export default function CharacterVotes() {
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                     }}>{char.epithet}</div>
                     <div style={{
-                      fontSize: 10, fontWeight: 700, letterSpacing: '0.08em',
-                      color: 'rgba(248,244,227,0.45)',
+                      fontSize: 12, fontWeight: 650, letterSpacing: '0.08em',
+                      color: 'var(--subtle)',
                     }}>{rat.name.toUpperCase()}</div>
                   </div>
 
@@ -304,8 +305,8 @@ export default function CharacterVotes() {
                   </div>
                 ) : (
                   <div style={{
-                    fontSize: 10, color: 'rgba(248,244,227,0.4)', fontStyle: 'italic',
-                  }}>未开票 · 你来投第一票?</div>
+                    fontSize: 13, color: 'var(--subtle)',
+                  }}>还没有人投票</div>
                 )}
               </motion.button>
             );
@@ -322,7 +323,7 @@ export default function CharacterVotes() {
                   fontSize: 11, fontWeight: 900, letterSpacing: '0.18em',
                   color: '#B086FF', textTransform: 'uppercase',
                 }}>📈 过去 {history.weeks.length} 周霸榜</div>
-                <div style={{ fontSize: 10, color: 'rgba(248,244,227,0.45)', marginTop: 4 }}>
+                <div style={{ fontSize: 10, color: 'var(--subtle)', marginTop: 4 }}>
                   每只鼠各周得票最高的 personality (一周 1 格)
                 </div>
               </div>

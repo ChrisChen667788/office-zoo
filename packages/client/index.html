@@ -11,7 +11,16 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#FFD700" />
+    <meta name="theme-color" content="#0b0e18" />
+    <script>
+      if (location.pathname === '/') {
+        const hero = document.createElement('link');
+        hero.rel = 'preload';
+        hero.as = 'image';
+        hero.href = '/night-office.webp';
+        document.head.appendChild(hero);
+      }
+    </script>
 
     <!-- Open Graph / Twitter cards — when users share the URL, social
          platforms grab the brand image + tagline instead of an empty card. -->

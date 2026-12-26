@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * CompanyPackEdit — v6.37 P4 用户自定义公司主题包编辑器.
  *
@@ -204,7 +205,7 @@ export default function CompanyPackEdit() {
   }
 
   return (
-    <div style={{
+    <div className="oz-company" style={{
       minHeight: '100vh',
       padding: '32px 16px',
       color: 'rgba(255,255,255,0.92)',
@@ -216,15 +217,15 @@ export default function CompanyPackEdit() {
       <div style={{ maxWidth: 720, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
           <button
-            onClick={() => navigate(-1)}
+            onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate('/')}
             style={{
               fontSize: 11, padding: '6px 12px', borderRadius: 999,
               background: 'rgba(255,255,255,0.85)', color: '#0a0a0a',
               border: '2px solid #0a0a0a', fontWeight: 700, cursor: 'pointer',
               fontFamily: 'inherit',
             }}
-          >← 返回</button>
-          <EventPill stars={5} subtle>🏢 公司主题包</EventPill>
+          ><Glyph name="back" size={17}/> 返回</button>
+          <EventPill stars={5} subtle>公司主题包</EventPill>
           {packId ? (
             <button
               onClick={copyShareLink}
@@ -254,7 +255,7 @@ export default function CompanyPackEdit() {
             <input
               type="text"
               maxLength={32}
-              value={name}
+              aria-label="公司名称" value={name}
               onChange={(e) => setName(e.target.value.slice(0, 32))}
               placeholder='例: "字节跳动 PM 组" / "上海弄堂研发"'
               style={{
@@ -289,10 +290,10 @@ export default function CompanyPackEdit() {
               const isDup = trimmedName && trimmedName === firstDup;
               return (
                 <div
-                  key={i}
+                  key={i} className="oz-npc"
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '26px 46px 1.2fr 0.9fr 0.9fr 24px',
+                    gridTemplateColumns: '26px 58px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) 44px',
                     gap: 6, alignItems: 'center',
                   }}
                 >
@@ -302,7 +303,7 @@ export default function CompanyPackEdit() {
                     fontFamily: 'ui-monospace, SF Mono, Menlo, monospace',
                   }}>{String(i + 1).padStart(2, '0')}</span>
                   <select
-                    value={row.avatar}
+                    aria-label={'员工 '+(i+1)+' 头像'} value={row.avatar}
                     onChange={(e) => setRow(i, { avatar: e.target.value })}
                     title="选个 emoji 头像 (留空=默认)"
                     style={{
@@ -319,7 +320,7 @@ export default function CompanyPackEdit() {
                   <input
                     type="text"
                     maxLength={16}
-                    value={row.name}
+                    aria-label={'员工 '+(i+1)+' 名字'} value={row.name}
                     onChange={(e) => setRow(i, { name: e.target.value.slice(0, 16) })}
                     placeholder="名字"
                     style={{
@@ -330,7 +331,7 @@ export default function CompanyPackEdit() {
                     }}
                   />
                   <select
-                    value={row.role}
+                    aria-label={'员工 '+(i+1)+' 职位'} value={row.role}
                     onChange={(e) => setRow(i, { role: e.target.value })}
                     style={{
                       padding: '6px 4px', fontSize: 11,
@@ -342,7 +343,7 @@ export default function CompanyPackEdit() {
                     {ROLE_HINTS.map((h) => <option key={h.id} value={h.id}>{h.label}</option>)}
                   </select>
                   <select
-                    value={row.personality}
+                    aria-label={'员工 '+(i+1)+' 个性'} value={row.personality}
                     onChange={(e) => setRow(i, { personality: e.target.value })}
                     style={{
                       padding: '6px 4px', fontSize: 11,
@@ -355,7 +356,7 @@ export default function CompanyPackEdit() {
                   </select>
                   <button
                     type="button"
-                    onClick={() => removeRow(i)}
+                    aria-label={'删除员工 '+(i+1)} onClick={() => removeRow(i)}
                     disabled={npcs.length <= MIN_NPCS}
                     style={{
                       padding: '4px 6px', fontSize: 12, lineHeight: 1,

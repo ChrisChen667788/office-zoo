@@ -8,12 +8,14 @@
  */
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { groupReplayByRound, digestReplay, bondTier, type ReplayRecord, type ReplayPlayer, type RelationEdge, type BattleCardInput } from '@furball/shared';
+import { motion, useReducedMotion } from 'framer-motion';
+import { findCharacter, groupReplayByRound, digestReplay, bondTier, type ReplayRecord, type ReplayPlayer, type RelationEdge, type BattleCardInput } from '@furball/shared';
 // v6.145 — 回放深链页也能出双司战报卡(此前只有 HighlightReel 有)
 import { copyCompanyBattleCard, downloadCompanyBattleCard } from '../utils/companyBattleCard';
-import { usePlayers, useWinner, useRound, useGameActions } from '../stores/gameStore';
-import { colors, mihoyo } from '../constants/design';
+import { useGameId, usePhase, usePlayers, useWinner, useRound, useGameActions } from '../stores/gameStore';
+import { colors } from '../constants/design';
+import { ROLE_LABELS } from '../constants/roles';
+import Glyph from '../components/ui/Glyph';
 import { lottie } from '../constants/lottie';
 import LottieAsset from '../components/LottieAsset';
 import PersonaCard from '../components/character/PersonaCard';
@@ -43,10 +45,10 @@ type WinLabel = {
 };
 
 const WIN_LABELS: Record<string, WinLabel> = {
-  cat_win:     { title: '打工人阵营胜利', subtitle: '打工人终于赶走了资本家', emoji: '🎉', accent: colors.brand.neon,     lottie: lottie.trophy, celebratory: true },
-  dog_win:     { title: '资本家阵营胜利', subtitle: '全员被优化,公司完蛋了', emoji: '💀', accent: colors.semantic.danger },
+  cat_win:     { title: '打工人阵营胜利', subtitle: '打工人守住了办公室。', emoji: '🎉', accent: colors.brand.neon,     lottie: lottie.trophy, celebratory: true },
+  dog_win:     { title: '资本家阵营胜利', subtitle: '这场较量，资本家赢了。', emoji: '💀', accent: colors.semantic.danger },
   neutral_win: { title: '摸鱼阵营胜利',   subtitle: '摸鱼才是最终赢家',       emoji: '😎', accent: colors.team.neutral,  lottie: lottie.success, celebratory: true },
-  none:        { title: '散伙饭',         subtitle: '公司倒闭,没有赢家',     emoji: '🤷', accent: colors.semantic.warn },
+  none:        { title: '散伙饭',         subtitle: '本场没有胜方',     emoji: '🤷', accent: colors.semantic.warn },
   // v6.88 — 双公司回放(没有这两条,双司局回放会错标成「散伙饭」)。
   company_a_win: { title: '🅰 A 司笑到最后', subtitle: '抢下市场 / 防住内鬼,B 司搬空工位', emoji: '🅰', accent: '#4c9eff', lottie: lottie.trophy, celebratory: true },
   company_b_win: { title: '🅱 B 司笑到最后', subtitle: '抢下市场 / 防住内鬼,A 司搬空工位', emoji: '🅱', accent: '#ff8a3d', lottie: lottie.trophy, celebratory: true },
@@ -69,7 +71,17 @@ const EVENT_ICON: Record<string, string> = {
 
 export default function Result() {
   const { gameId } = useParams();
+  return <ReplayView key={gameId} gameId={gameId ?? ''} />;
+}
+
+function ReplayView({gameId}: {gameId: string}) {
   const navigate = useNavigate();
+  const reduce = useReducedMotion();
+  const liveId = useGameId();
+  const phase = usePhase();
+  const [state, setState] = useState<'pending'|'missing'|'failed'|'ready'>('pending');
+  const [attempt, retry] = useState(0);
+  const [copyFailed, setCopyFailed] = useState(false);
   const livePlayers = usePlayers();
   const liveWinner = useWinner();
   const liveRound = useRound();
@@ -84,14 +96,25 @@ export default function Result() {
   const [battleMsg, setBattleMsg] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
   const [relEdges, setRelEdges] = useState<RelationEdge[]>([]);
   useEffect(() => {
-    if (!gameId) return;
-    let on = true;
-    fetch(`/api/replay/${encodeURIComponent(gameId)}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((rec: ReplayRecord) => { if (on) setReplay(rec); })
-      .catch(() => { /* evicted / not yet saved — live store carries it */ });
-    return () => { on = false; };
-  }, [gameId]);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    let active = true;
+    fetch(`/api/replay/${encodeURIComponent(gameId)}`, {signal: controller.signal})
+      .then(async r => {
+        if (!active) return;
+        if (r.status === 404) return setState('missing');
+        if (!r.ok) throw new Error('replay');
+        const rec: ReplayRecord = await r.json();
+        if (!active) return;
+        if (rec.gameId !== gameId || !Array.isArray(rec.players) || !rec.players.length ||
+            !Array.isArray(rec.timeline) || !Object.hasOwn(WIN_LABELS, rec.winner)) throw new Error('invalid replay');
+        setReplay(rec);
+        setState('ready');
+      })
+      .catch(() => { if (active) setState('failed'); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+  }, [gameId, attempt]);
 
   // v6.75 ② — 本局恩怨录:拉跨局关系网,赛后只亮「在场这几只」之间的恩怨。
   useEffect(() => {
@@ -103,6 +126,16 @@ export default function Result() {
     return () => { on = false; };
   }, []);
 
+  const hasLiveResult = liveId === gameId && phase === 'game_over' && livePlayers.length > 0;
+  if (!replay && !hasLiveResult) return <main className="oz-lost">
+    <h1 role="status">{state === 'pending' ? '正在读取回放…' : state === 'missing' ? '找不到这场回放' : '暂时无法读取回放'}</h1>
+    <p>{state === 'pending' ? '正在核对本场的发言和投票。' : state === 'missing' ? '回放可能还没保存，或链接已失效。' : '请检查网络连接，稍后再试。'}</p>
+    <div className="oz-actions">
+      {state !== 'pending' && <button className="oz-main" onClick={() => {setState('pending'); retry(n => n + 1);}}>重试</button>}
+      <button className="oz-secondary" onClick={() => navigate('/')}>返回大厅</button>
+    </div>
+  </main>;
+
   const players: ReplayPlayer[] = replay?.players ?? (livePlayers as ReplayPlayer[]);
   const winner = replay?.winner ?? liveWinner;
   const round = replay?.rounds ?? liveRound;
@@ -111,7 +144,7 @@ export default function Result() {
   const replaySpeeches = replay?.speeches ?? [];
   const rounds = groupReplayByRound(timeline, replaySpeeches);
 
-  const shareReplay = () => {
+  const shareReplay = async () => {
     if (!gameId) return;
     const url = `${window.location.origin}/result/${gameId}`;
     // v6.75 ② — 把本局头牌恩怨捎进分享文案(没有就只发链接)。
@@ -120,10 +153,12 @@ export default function Result() {
       ? `「办公室恩怨录」${nameOfArch(top.holderId)}${bondTier(top.score).emoji}${nameOfArch(top.aboutId)}(${bondTier(top.score).label}) · `
       : '';
     const text = `${grudge}OFFICE ZOO 战绩回放 ${url}`;
-    void navigator.clipboard?.writeText(text).then(() => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyFailed(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    });
+    } catch { setCopied(false); setCopyFailed(true); }
   };
 
   const winInfo = WIN_LABELS[winner] || WIN_LABELS.none;
@@ -141,22 +176,8 @@ export default function Result() {
     .slice(0, 3);
 
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center p-8 noise" style={{ background: mihoyo.mesh.heroDawn }}>
-      {/* Aurora background — tinted by winner accent so the scene reads at a glance. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="aurora" style={{
-          top: '-25%', left: '-10%', width: '60vmax', height: '60vmax',
-          ['--c' as never]: `${winInfo.accent}55`, opacity: 0.42,
-        }} />
-        <div className="aurora" style={{
-          bottom: '-25%', right: '-10%', width: '55vmax', height: '55vmax',
-          ['--c' as never]: 'rgba(124,58,237,0.24)', opacity: 0.35,
-        }} />
-        <div className="absolute inset-0 grid-dots" style={{ opacity: 0.5, maskImage: 'linear-gradient(180deg, black 20%, transparent 100%)' }} />
-      </div>
-
-      {/* Confetti overlay — only on celebratory wins, sits above aurora but below content. */}
-      {winInfo.celebratory && (
+    <div className="oz-report relative min-h-screen flex flex-col items-center">
+      {!reduce && winInfo.celebratory && (
         <div aria-hidden className="pointer-events-none absolute inset-0 z-0 flex items-start justify-center overflow-hidden">
           <LottieAsset
             src={lottie.confetti}
@@ -169,32 +190,14 @@ export default function Result() {
       )}
 
       <motion.div
-        initial={{ scale: 0.6, opacity: 0 }}
+        initial={reduce ? false : { y: 8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 text-center mb-10"
+        className="relative z-10 text-center mb-6"
       >
-        {winInfo.lottie ? (
-          <div
-            className="mx-auto mb-2"
-            style={{ width: 200, height: 200, filter: `drop-shadow(0 0 40px ${winInfo.accent}66)` }}
-          >
-            <LottieAsset
-              src={winInfo.lottie}
-              size={200}
-              loop
-              fallback={<div className="text-6xl leading-[200px]">{winInfo.emoji}</div>}
-            />
-          </div>
-        ) : (
-          <div className="text-6xl mb-4" style={{ filter: `drop-shadow(0 0 24px ${winInfo.accent}55)` }}>
-            {winInfo.emoji}
-          </div>
-        )}
-        <h1 className="text-4xl md:text-5xl font-black tracking-[-0.02em] text-white mb-2">
-          {winInfo.title}
-        </h1>
-        <p className="text-white/55 text-base mb-2">{winInfo.subtitle}</p>
+        <div className="oz-report-tag"><Glyph name="office"/> 对局回放 · 第 {round} 个工作日</div>
+        <h1>{winInfo.title}</h1>
+        <p className="text-base mb-2" style={{color:'var(--copy)'}}>{players.length} 人入局 · {players.filter(p => p.isAlive).length} 人留任 · {players.filter(p => !p.isAlive).length} 人离职</p>
         {/* v6.88 — 双公司回放:终局市占率拔河条 + 缘由 + 跳槽次数 */}
         {replay?.mode === 'dual' && replay.market && (
           <div className="mx-auto mb-3 max-w-md">
@@ -212,14 +215,14 @@ export default function Result() {
             </p>
           </div>
         )}
-        <p className="text-white/35 text-xs tracking-[0.2em] uppercase">共经历 {round} 个工作日</p>
+
       </motion.div>
 
       <motion.div
         initial={{ y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ delay: 0.3 }}
-        className="relative z-10 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-4xl w-full mb-10"
+        className="oz-roster relative z-10 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-4xl w-full mb-8"
       >
         {sortedPlayers.map((player, i) => {
           const teamInfo = TEAM_LABELS[player.team || 'neutral'] || TEAM_LABELS.neutral;
@@ -229,42 +232,19 @@ export default function Result() {
               initial={{ y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.05 * i }}
-              className="rounded-2xl p-4 text-center"
-              style={{
-                background: player.isAlive ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.015)',
-                border: `1px solid ${player.isAlive ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)'}`,
-                opacity: player.isAlive ? 1 : 0.6,
-                boxShadow: `inset 3px 0 0 ${teamInfo.color}`,
-              }}
+              className="oz-person"
+              style={{boxShadow: `inset 0 3px 0 ${teamInfo.color}`}}
             >
-              <div className="text-2xl mb-1">{teamInfo.emoji}</div>
-              {/* v6.13 — wrap name in PersonaCard so post-game player can
-                   click any rat to see full IP + 反差 + 战绩 + share. The
-                   战后回看 moment is the natural peak for IP exploration. */}
-              <PersonaCard playerName={player.name} personality={player.personality}>
-                <div className="text-white font-bold text-sm tracking-tight inline-block"
-                  style={{ borderBottom: '1px dashed rgba(255,215,0,0.4)' }}>
-                  {player.name}
-                </div>
-              </PersonaCard>
-              {player.personality && PERSONALITY_LABELS[player.personality] && (
-                <div className="mt-1.5">
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                    style={{
-                      color: PERSONALITY_LABELS[player.personality].color,
-                      background: `${PERSONALITY_LABELS[player.personality].color}18`,
-                      border: `1px solid ${PERSONALITY_LABELS[player.personality].color}35`,
-                    }}>
-                    {PERSONALITY_LABELS[player.personality].emoji} {PERSONALITY_LABELS[player.personality].label}
-                  </span>
-                </div>
-              )}
-              <div className="text-[11px] mt-1.5" style={{ color: teamInfo.color }}>
-                {player.role || '未知'} · {teamInfo.label}
+              <div className="oz-person-line">
+                <span>{teamInfo.label.replace('阵营','')}</span>
+                <span style={{color: player.isAlive ? '#85e0c2' : '#ffacb2'}}>{player.isAlive ? '在职' : '已离职'}</span>
               </div>
-              <div className="text-[11px] mt-1 tracking-wide" style={{ color: player.isAlive ? colors.semantic.success : colors.semantic.danger }}>
-                {player.isAlive ? '在职' : '已离职'}
-              </div>
+              {findCharacter(player.name) ? <PersonaCard asSheet playerName={player.name} personality={player.personality}>
+                <span>{player.name}</span><Glyph name="right" size={16}/>
+              </PersonaCard> : <div className="oz-person-trigger" style={{cursor:'default',color:'var(--ink)'}}>{player.name}</div>}
+              <p>{player.role && Object.hasOwn(ROLE_LABELS,player.role) ? ROLE_LABELS[player.role] : '身份未记录'}
+                {player.personality && PERSONALITY_LABELS[player.personality] && <> · {PERSONALITY_LABELS[player.personality].label}</>}
+              </p>
             </motion.div>
           );
         })}
@@ -379,10 +359,10 @@ export default function Result() {
           transition={{ delay: 0.5 }}
           onClick={shareReplay}
           whileTap={{ scale: 0.97 }}
-          className="relative z-10 mb-3 px-5 py-2 rounded-xl text-xs font-semibold tracking-wide text-white/85"
+          className="oz-secondary relative z-10 mb-3"
           style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)' }}
         >
-          {copied ? '✓ 回放链接已复制' : '🔗 复制回放链接'}
+          <span role="status">{copied ? '回放链接已复制' : copyFailed ? '请手动复制地址栏链接' : '复制回放链接'}</span>
         </motion.button>
       )}
 
@@ -431,19 +411,9 @@ export default function Result() {
         whileHover={{ scale: 1.02, y: -1 }}
         whileTap={{ scale: 0.985 }}
         className="relative z-10 overflow-hidden px-8 py-3.5 rounded-2xl text-sm font-semibold tracking-wide text-white"
-        style={{
-          background: 'linear-gradient(135deg, #4c9eff 0%, #7c3aed 100%)',
-          boxShadow: '0 10px 40px rgba(76,158,255,0.32), inset 0 1px 0 rgba(255,255,255,0.18)',
-        }}
+        style={{ background:'var(--warm)',color:'#21160e',borderRadius:12 }}
       >
-        <motion.span
-          aria-hidden
-          className="absolute inset-0 opacity-35"
-          style={{ background: 'linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.55) 50%, transparent 65%)' }}
-          animate={{ x: ['-110%', '210%'] }}
-          transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut', repeatDelay: 2.5 }}
-        />
-        <span className="relative z-10">回到招聘大厅 →</span>
+        <span className="relative z-10">返回大厅</span>
       </motion.button>
     </div>
   );

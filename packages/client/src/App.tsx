@@ -1,5 +1,6 @@
-import { lazy, Suspense } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { lazy, Suspense, useLayoutEffect } from 'react';
+import { useT } from './utils/i18n';
+import { Routes, Route, Link, useLocation, useNavigationType } from 'react-router-dom';
 import Landing from './routes/Landing';          // 首屏:不分包,直出
 import ErrorBoundary from './components/ErrorBoundary';
 import CharacterFocusModal from './components/character/CharacterFocusModal';
@@ -50,9 +51,9 @@ const CompanyPackView = lazy(() => import('./routes/CompanyPackView'));
 /** lazy 路由切换时的轻量占位(分包加载那一瞬)。 */
 function RouteFallback() {
   return (
-    <div style={{
+    <div role="status" style={{
       minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: '#050510', color: 'rgba(255,255,255,0.5)', fontSize: 14,
+      background: 'var(--night)', color: 'var(--copy)', fontSize: 14,
       fontFamily: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
     }}>
       加载中…
@@ -66,10 +67,35 @@ function RouteFallback() {
 markDayVisited();
 refreshAuto();
 
+const areas: Record<string, string> = {
+  classic:'经典局', immersive:'沉浸局', result:'复盘', fired:'裁了么', talkshow:'班味单口', weekly:'周报',
+  premium:'会员', b2b:'企业版', embed:'企业体验', quiz:'班味测评',profile:'我的档案', maker:'创作工具',
+  'character-votes':'鼠人选秀', duel:'对决', squad:'好友攒局','squad-history':'攒局记录', fortune:'班味占卜',
+  settings:'设置', bar:'深夜酒馆', anniversary:'周年回顾','company-pack':'公司主题包'
+};
+
+function RouteInfo() {
+  const { pathname } = useLocation();
+  const { locale } = useT();
+  const action = useNavigationType();
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale;
+    const title = pathname==='/' ? '班味剧场' : areas[pathname.split('/')[1]] ?? '页面未找到';
+    document.title = locale==='zh-CN' ? title+' · OFFICE ZOO' : 'OFFICE ZOO';
+  }, [pathname, locale]);
+  useLayoutEffect(() => {
+    if (action==='PUSH' && !window.location.hash) window.scrollTo(0, 0);
+    // Query-only player updates must not reset the list scroll position.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <>
     <Suspense fallback={<RouteFallback />}>
+    <RouteInfo />
     <Routes>
       <Route path="/" element={<Landing />} />
       {/* v6.90 — 对局视图套 ErrorBoundary:任何渲染崩溃降级成「回大厅」,不再整端白屏 */}
@@ -149,6 +175,11 @@ export default function App() {
       <Route path="/company-pack/edit/:packId" element={<CompanyPackEdit />} />
       {/* v6.38 P3 — read-only shared pack view + one-click import. */}
       <Route path="/company-pack/view/:packId" element={<CompanyPackView />} />
+      <Route path="*" element={<main className="oz-lost">
+        <h1>找不到这个页面</h1>
+        <p>链接可能已失效。你可以回大厅重新选择玩法。</p>
+        <Link to="/" className="oz-main">返回大厅</Link>
+      </main>}/>
     </Routes>
     </Suspense>
     {/* v6.11 P4 — global overlay watching ?character=<name> deep-links

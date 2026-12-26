@@ -28,7 +28,7 @@ import PhaseTransitionOverlay from '../components/game/PhaseTransitionOverlay';
 import VoteEjectAnimation from '../components/game/VoteEjectAnimation';
 import HighlightReel from '../components/game/HighlightReel';
 import { ROLE_LABELS, teamForRole } from '../constants/roles';
-import EventPill from '../components/EventPill';
+import Glyph from '../components/ui/Glyph';
 import PersonaCard from '../components/character/PersonaCard';
 import IdleBeat from '../components/character/IdleBeat';
 import { uid } from '../utils/uid';
@@ -789,9 +789,9 @@ export default function Classic() {
   const alive = alivePlayers.length;
 
   return (
-    <div style={{
+    <div className="oz-classic" style={{
       position: 'relative',
-      display: 'flex', flexDirection: 'column', height: '100vh',
+      display: 'flex', flexDirection: 'column', height: '100dvh',
       // v6.98 — 米哈游 gradient mesh 取代纯黑,办公室不再坐在 SaaS 死黑底上。
       background: mihoyo.mesh.heroDawn,
       color: 'rgba(255,255,255,0.92)', overflow: 'hidden',
@@ -811,7 +811,7 @@ export default function Classic() {
       </div>
 
       {/* Top bar — frosted glass, tighter type scale */}
-      <div style={{
+      <div className="oz-match-head" style={{
         position: 'relative', zIndex: 10,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '12px 20px',
@@ -821,8 +821,9 @@ export default function Classic() {
         borderBottom: '1px solid rgba(76,158,255,0.1)',
       }}>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-          {/* v6.4 — EventPill 替换旧 gradient text title, 跟其他路由统一 */}
-          <EventPill stars={5} subtle>🏢 职场杀 · v6</EventPill>
+          <button className="oz-exit" onClick={()=>navigate('/')} aria-label="返回大厅">
+            <Glyph name="back"/><span>大厅</span>
+          </button>
           {/* v6.98 — stigma caption chip(崩坏 3 「STIGMA · TYPE」风) */}
           <span style={{ ...stigmaChipStyle('frost'), fontVariantNumeric: 'tabular-nums' }}>ROUND {round}</span>
           <span style={{
@@ -847,7 +848,7 @@ export default function Classic() {
               color: 'rgba(127,212,255,0.85)', background: 'rgba(127,212,255,0.08)',
               border: '1px solid rgba(127,212,255,0.3)',
             }}>
-            🔗 邀请
+            邀请
           </button>
         </div>
 
@@ -1421,7 +1422,7 @@ export default function Classic() {
       </AnimatePresence>
 
       {/* ── v6.128 · Phase C 真人嘉宾席(底部居中,PhaseHint 上方)────────── */}
-      <div style={{ position: 'fixed', bottom: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 72,
+      <div className="oz-guest" style={{ position: 'fixed', bottom: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 72,
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
         {myRole ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 999,
@@ -1498,7 +1499,7 @@ export default function Classic() {
 
       {/* ── v6.155 · 真人席位面板(底部居中,嘉宾席右侧,PhaseHint 上方)──── */}
       {/* 沉浸局不做席位 UI(Phase C MVP 范围外) */}
-      <div style={{ position: 'fixed', bottom: 64, right: 16, zIndex: 72,
+      <div className="oz-claim" style={{ position: 'fixed', bottom: 64, right: 16, zIndex: 72,
         display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
 
         {/* ── 席位倒计时提示:seat_timeout 后短暂显示 ── */}

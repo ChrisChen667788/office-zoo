@@ -1,3 +1,5 @@
+import Sheet from '../components/ui/Sheet'
+import Glyph from '../components/ui/Glyph'
 /**
  * Bar — v6.2.0 🍺 深夜酒馆 1v1 chat surface.
  *
@@ -18,11 +20,10 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { navIcons, Icon } from '../constants/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getUserId } from '../utils/userId';
-import { mihoyo, stigmaChipStyle } from '../constants/design';
+import { mihoyo } from '../constants/design';
 import BarClusterShareModal from '../components/BarClusterShareModal';
 import { requireModel } from '../utils/modelSetup';
 
@@ -36,18 +37,6 @@ interface BarMessage {
   content: string;
   id: string;
 }
-
-const ARCHETYPE_EMOJI: Record<string, string> = {
-  passive_aggressive: '🐍',
-  sass_master: '🗡️',
-  sycophant: '🐶',
-  hot_tempered: '🔥',
-  introvert: '🐢',
-  workaholic: '🥇',
-  smooth_operator: '🦊',
-  social_butterfly: '🦋',
-  contrarian: '⚔️',
-};
 
 const ARCHETYPE_DISPLAY: Record<string, string> = {
   passive_aggressive: '阴阳人',
@@ -75,6 +64,12 @@ const ELEMENT_FOR: Record<string, keyof typeof mihoyo.element> = {
 };
 
 export default function Bar() {
+  const { archetype } = useParams();
+  const [params] = useSearchParams();
+  return <BarSession key={JSON.stringify([archetype, params.get('cluster')])} />;
+}
+
+function BarSession() {
   const navigate = useNavigate();
   const params = useParams<{ archetype: string }>();
   const archetype = (params.archetype ?? 'passive_aggressive');
@@ -88,27 +83,30 @@ export default function Bar() {
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  // v6.1 — 朋友拼版 cluster 检测 + 自动 join。如果 URL ?cluster=<id>
-  // 就是别人邀你来拼版, 你聊够 3 条之后自动加入。
   const [searchParams] = useSearchParams();
   const incomingClusterId = searchParams.get('cluster');
-  const [clusterId, setClusterId] = useState<string | null>(incomingClusterId);
-  const [clusterMeta, setClusterMeta] = useState<{ participantCount: number } | null>(null);
-  const [joinedCluster, setJoinedCluster] = useState(false);
-
+  const [clusterId, setClusterId] = useState<string | null>(null);
+  const [review, setReview] = useState<BarMessage[] | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
+  const [retry, setRetry] = useState(0)
+  const [offline, setOffline] = useState(false)
   useEffect(() => {
-    fetch(`/api/bar/profile/${archetype}`)
-      .then((r) => r.json() as Promise<Profile>)
-      .then((p) => {
-        setProfile(p);
-        setMessages([{ role: 'assistant', content: p.opener, id: 'opener' }]);
-      })
-      .catch(() => {});
-  }, [archetype]);
+    const controller=new AbortController()
+    setOffline(false)
+    fetch('/api/bar/profile/'+encodeURIComponent(archetype),{signal:controller.signal})
+      .then(r=>{if(!r.ok)throw new Error(); return r.json() as Promise<Profile>})
+      .then(p=>{
+        if(!p.opener)throw new Error()
+        setProfile(p)
+        setMessages([{role:'assistant', content:p.opener, id:'opener'}])
+      }).catch(()=>{if(!controller.signal.aborted)setOffline(true)})
+    return ()=>controller.abort()
+  },[archetype,retry])
 
   useEffect(() => {
     // Auto-scroll on new message
-    scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: 'smooth' });
+    scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
   }, [messages]);
 
   const send = async () => {
@@ -126,7 +124,7 @@ export default function Bar() {
         headers: { 'Content-Type': 'application/json', 'X-User-Id': myId },
         body: JSON.stringify({
           archetype,
-          history: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          history: messages.map((m) => ({ role: m.role, content: m.content })),
           userMessage: text,
         }),
       });
@@ -143,137 +141,66 @@ export default function Bar() {
     }
   };
 
-  const share = async () => {
-    // v6.3 — share() 流程改造:
-    //   1. 没聊够 3 条 → 降级为复制纯链接 (没东西做成拼版)
-    //   2. 聊够了 + 没 cluster → 先 POST create, 再开 PNG 预览 modal
-    //   3. 已有 cluster → 直接开 modal (用现有 id)
-    if (messages.length < 3) {
-      const url = `${window.location.origin}/bar/${archetype}`;
-      const text = `Chris 邀请你到「${ARCHETYPE_DISPLAY[archetype]}」的酒馆喝一杯 🍺  #班味剧场`;
-      try {
-        await navigator.clipboard.writeText(`${text}\n${url}`);
-        setShareMsg('✓ 邀请文案已复制, 聊几句后再分享就有"拼版"');
-      } catch {
-        setShareMsg('复制失败');
-      }
-      setTimeout(() => setShareMsg(null), 2800);
-      return;
-    }
-    // Need cluster first
-    let cid = clusterId;
-    if (!cid) {
-      try {
-        const resp = await fetch('/api/bar/cluster/create', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-User-Id': myId },
-          body: JSON.stringify({
-            archetype,
-            transcript: messages.map((m) => ({ role: m.role, content: m.content })),
-          }),
-        });
-        const json = await resp.json() as { id?: string };
-        if (json.id) {
-          cid = json.id;
-          setClusterId(cid);
-        }
-      } catch { /* fall through */ }
-    }
-    if (!cid) {
-      setShareMsg('拼版创建失败, 网络可能断了');
-      setTimeout(() => setShareMsg(null), 2400);
-      return;
-    }
-    // Open the preview modal — let user see the PNG before sharing
-    setShareModalOpen(true);
-  };
-
-  // v6.1 — 自动加入别人邀请的 cluster: 当 ?cluster=<id> 且用户聊够 3 条,
-  // POST join 一次, 后续不再重复。
-  useEffect(() => {
-    if (!incomingClusterId || joinedCluster) return;
-    const userMessages = messages.filter((m) => m.role === 'user').length;
-    if (userMessages < 2) return; // 至少聊 2 句再 join (避免空 join)
-    let cancelled = false;
-    (async () => {
-      try {
-        const resp = await fetch(`/api/bar/cluster/${incomingClusterId}/join`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-User-Id': myId },
-          body: JSON.stringify({
-            transcript: messages.map((m) => ({ role: m.role, content: m.content })),
-          }),
-        });
-        if (cancelled) return;
-        const json = await resp.json() as { id?: string; participantCount?: number; error?: string };
-        if (json.id) {
-          setJoinedCluster(true);
-          setClusterMeta({ participantCount: json.participantCount ?? 1 });
-        }
-      } catch { /* silent */ }
-    })();
-    return () => { cancelled = true; };
-  }, [messages, incomingClusterId, joinedCluster, myId]);
-
+  const invite = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin+'/bar/'+encodeURIComponent(archetype))
+      setShareMsg('已复制酒馆链接，未附带聊天内容')
+    } catch { setShareMsg('复制失败，请检查剪贴板权限。') }
+  }
+  const publish = async () => {
+    if (!review || publishing || review.length<2) return
+    setPublishing(true)
+    setPublishError('')
+    try {
+      const endpoint=incomingClusterId?encodeURIComponent(incomingClusterId)+'/join':'create'
+      const response=await fetch('/api/bar/cluster/'+endpoint,{
+        method:'POST',headers:{'Content-Type':'application/json','X-User-Id':myId},
+        body:JSON.stringify({archetype,transcript:review.map(({role,content})=>({role,content}))})
+      })
+      if(!response.ok)throw new Error()
+      const result=await response.json()
+      if(!result.id)throw new Error()
+      setClusterId(result.id)
+      setReview(null)
+      setShareModalOpen(true)
+    } catch { setPublishError('未能确认拼版结果，请检查网络或邀请是否仍然有效。') }
+    finally {setPublishing(false)}
+  }
+  const share = () => {
+    if (clusterId) {setShareModalOpen(true);return}
+    setPublishError('')
+    setReview(messages.filter(m=>!m.id.startsWith('err-')).map(m=>({...m,content:m.content.slice(0,500)})))
+  }
   return (
-    <div className="relative min-h-screen overflow-hidden flex flex-col"
-      style={{ background: mihoyo.mesh.barNight }}>
-      {/* subtle film grain / lo-fi texture overlay */}
-      <div className="absolute inset-0 pointer-events-none opacity-[0.06]"
-        style={{
-          backgroundImage: `repeating-linear-gradient(45deg, #fff 0 1px, transparent 1px 4px)`,
-        }} />
-
-      <header className="relative z-10 px-6 md:px-10 py-5 flex items-center justify-between">
-        <button onClick={() => navigate('/')}
-          className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
-          style={{ background: 'rgba(255,255,255,0.05)' }}>
-          ← 出店
-        </button>
-        <div className="text-center">
-          <div style={stigmaChipStyle(elem)} className="inline-flex items-center gap-1"><Icon src={navIcons.bar} emoji="🍺" size={14} alt="" /> NIGHT BAR · 4★</div>
-          <div className="mt-1.5 text-sm font-black tracking-wide text-white/95"
-            style={{ textShadow: mihoyo.glow.heroText }}>
-            {ARCHETYPE_EMOJI[archetype] ?? '🐀'} {ARCHETYPE_DISPLAY[archetype] ?? archetype} 的酒馆
-          </div>
-        </div>
-        <button onClick={share}
-          className="text-xs font-bold text-white px-3 py-1.5 rounded transition active:scale-95"
-          style={{
-            background: `linear-gradient(135deg, ${mihoyo.element[elem].core}, #ff5588)`,
-            boxShadow: `0 4px 14px ${mihoyo.element[elem].glow}`,
-          }}>
-          🍷 约一杯
-        </button>
+    <div className="oz-page oz-bar">
+      <header>
+        <button onClick={()=>navigate('/')}><Glyph name="back"/> 返回大厅</button>
+        <button onClick={invite}><Glyph name="people"/> 复制邀请链接</button>
       </header>
-
-      <main className="relative z-10 flex-1 max-w-2xl w-full mx-auto px-4 md:px-6 pb-2 flex flex-col">
-        {/* Tagline */}
-        <div className="text-center text-[11px] text-white/55 leading-relaxed mb-4 mt-1"
-          style={mihoyo.type.caption}>
-          凌晨 2 点 · lo-fi · 没人催 KPI
+      <main>
+        <div className="oz-host">
+          <span aria-hidden className="oz-collectible"/>
+          <div><h1>{ARCHETYPE_DISPLAY[archetype] ?? archetype}的酒馆</h1>
+          <p>对话可能用于跨局记忆。请勿输入私人信息。</p></div>
         </div>
-
-        {/* v6.1 — 朋友拼版状态 banner */}
-        {(incomingClusterId || clusterId) && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-3 text-center text-[11px] font-bold py-2 rounded-xl"
-            style={{
-              background: 'linear-gradient(135deg, rgba(255,215,0,0.10), rgba(176,134,255,0.06))',
-              border: '1px solid rgba(255,215,0,0.32)',
-              color: '#FFD58A',
-            }}>
-            {incomingClusterId && !joinedCluster && '🔗 朋友邀你加入拼版 · 再聊 2 句就自动加进去'}
-            {incomingClusterId && joinedCluster && clusterMeta &&
-              `✓ 已加入拼版 · 你是第 ${clusterMeta.participantCount} 位金句贡献者`}
-            {!incomingClusterId && clusterId && '✦ 你已开拼版 · 把链接发给朋友收集更多金句'}
-          </motion.div>
-        )}
-
+        <div className="oz-line">
+          <span>{clusterId?'已生成拼版':incomingClusterId?'朋友邀你加入拼版，是否分享由你决定。':'和 AI 同事聊聊今天的事。'}</span>
+          <button className="oz-help" disabled={sending || publishing || messages.length<3} onClick={share}>{clusterId?'查看拼版':'预览拼版'} <Glyph name="right" size={15}/></button>
+        </div>
+        {offline && <div role="alert">未能载入开场白。<button className="oz-help" onClick={()=>setRetry(i=>i+1)}>重新加载</button></div>}
+        {review && <Sheet title="确认分享内容" onClose={()=>setReview(null)}>
+          <div className="oz-setup">
+            <p>以下对话将提交给服务器制作拼版。获得链接的人可能看到摘录。取消后可继续聊天。</p>
+            <ol>{review.map(m=><li key={m.id}><b>{m.role==='user'?'我':'AI'}</b>　{m.content}</li>)}</ol>
+            {publishError && <p role="alert">{publishError}</p>}
+            <div className="oz-line">
+              <button className="oz-secondary" disabled={publishing} onClick={()=>setReview(null)}>取消</button>
+              <button className="oz-main" disabled={publishing||review.length<2} onClick={publish}>{publishing?'提交中…':incomingClusterId?'确认加入拼版':'确认创建拼版'}</button>
+            </div>
+          </div>
+        </Sheet>}
         {/* Messages stream */}
-        <div ref={scrollerRef} className="flex-1 overflow-y-auto pr-1 space-y-3 pb-4">
+        <div role="log" aria-label="聊天记录" ref={scrollerRef} className="flex-1 overflow-y-auto pr-1 space-y-3 pb-4">
           <AnimatePresence initial={false}>
             {messages.map((m) => (
               <motion.div key={m.id}
@@ -318,10 +245,10 @@ export default function Bar() {
           }}>
           <div className="flex gap-2 items-end">
             <textarea
-              value={input}
+              value={input} aria-label="发送给 AI 同事"
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
               }}
               placeholder={profile ? `跟「${ARCHETYPE_DISPLAY[archetype]}」说点啥…` : '加载中…'}
               rows={1}
@@ -341,16 +268,13 @@ export default function Bar() {
                 background: `linear-gradient(135deg, ${mihoyo.element[elem].core}, ${mihoyo.element.void.core})`,
                 boxShadow: `0 6px 18px ${mihoyo.element[elem].glow}`,
               }}>
-              干杯
+              {sending?'等待中':'发送'}
             </button>
           </div>
           {shareMsg && (
             <div className="text-center text-[11px] text-white/70 mt-2">{shareMsg}</div>
           )}
-          <div className="text-center text-[10px] text-white/35 mt-3">
-            你说的话会进 {ARCHETYPE_DISPLAY[archetype]} 的记忆 ·
-            下次他在职场撕逼里见到你, 会想起这一晚
-          </div>
+          <div className="text-right mt-2 text-xs text-white/70">{input.length} / 500</div>
         </div>
       </main>
       {/* v6.3 — 拼版分享 PNG 预览 modal. clusterId 由 share() 创建后塞入. */}

@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Maker — v6.11 P2 admin moderation page for Talkshow UGC.
  *
@@ -95,11 +96,11 @@ export default function Maker() {
       }}
     >
       <div className="w-full max-w-2xl flex items-center justify-between mb-4">
-        <button
+        <button data-home-link
           onClick={() => navigate('/')}
           className="text-xs px-3 py-1.5 rounded-full font-bold"
           style={{ background: 'rgba(255,255,255,0.85)', color: '#0a0a0a', border: '2px solid #0a0a0a' }}
-        >← 首页</button>
+        ><Glyph name="back" size={17}/> 返回大厅</button>
         <EventPill stars={5} subtle>🛠️ MAKER · UGC 审核</EventPill>
         <div style={{ width: 60 }} />
       </div>

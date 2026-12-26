@@ -32,9 +32,9 @@
   /* Text on dark */
   --text-primary: rgba(255, 255, 255, 0.96);
   --text-secondary: rgba(255, 255, 255, 0.72);
-  --text-tertiary: rgba(255, 255, 255, 0.48);
-  --text-muted: rgba(255, 255, 255, 0.32);
-  --text-faint: rgba(255, 255, 255, 0.18);
+  --text-tertiary: rgba(255, 255, 255, 0.69);
+  --text-muted: rgba(255, 255, 255, 0.66);
+  --text-faint: rgba(255, 255, 255, 0.60);
 
   /* Strokes */
   --stroke-faint: rgba(255, 255, 255, 0.04);

@@ -64,7 +64,7 @@ const DICT = {
 
   // v6.169.5 — 模型未配置横幅(ModelStatusBanner)
   'modelBanner.unconfigured': {
-    'zh-CN': '还没有可用的 AI 模型,现在角色只会说固定台词。',
+    'zh-CN': '模型尚未配置，角色使用预设台词。',
     'en-US': 'No AI model configured — characters will only say fixed lines.',
     'ja-JP': 'AIモデルが設定されていません。キャラクターは固定セリフのみ話します。',
     'ko-KR': 'AI 모델이 설정되지 않았습니다. 캐릭터는 고정 대사만 말합니다.',
@@ -76,7 +76,7 @@ const DICT = {
     'ko-KR': '닫기',
   },
   'modelBanner.cta': {
-    'zh-CN': '配置我的模型 key',
+    'zh-CN': '配置模型',
     'en-US': 'Set up my model key',
     'ja-JP': 'モデルキーを設定する',
     'ko-KR': '모델 키 설정하기',
@@ -154,7 +154,7 @@ const DICT = {
   'mode.talkshow.f1': { 'zh-CN': '真人音色播报',        'en-US': 'Lifelike TTS voices',        'ja-JP': 'リアル音声',            'ko-KR': '실감나는 음성' },
   'mode.talkshow.f2': { 'zh-CN': '8 种人格切换',        'en-US': '8 switchable personas',      'ja-JP': '8つのペルソナ',         'ko-KR': '8가지 페르소나' },
   'mode.talkshow.f3': { 'zh-CN': '段子库每周更新',      'en-US': 'Weekly new bits',            'ja-JP': 'ネタ毎週更新',          'ko-KR': '매주 새 개그' },
-  'mode.talkshow.f4': { 'zh-CN': '⏱ 1-2 分钟/段',      'en-US': '⏱ 1-2 min per bit',         'ja-JP': '⏱ 1本1〜2分',          'ko-KR': '⏱ 편당 1-2분' },
+  'mode.talkshow.f4': { 'zh-CN': '⏱ 单段数十秒',      'en-US': '⏱ Short sets',         'ja-JP': '⏱ 短いネタ',          'ko-KR': '⏱ 짧은 코너' },
   'mode.dual.f1':     { 'zh-CN': 'A 司 4 + B 司 4',     'en-US': '4v4 rival companies',        'ja-JP': '4対4の2社対決',         'ko-KR': '4대4 두 회사' },
   'mode.dual.f2':     { 'zh-CN': '抢市场 / 防内鬼',     'en-US': 'Race share, hunt moles',     'ja-JP': 'シェア争い&スパイ捜し', 'ko-KR': '시장 쟁탈+스파이 색출' },
   'mode.dual.f3':     { 'zh-CN': '挖角带走身份',        'en-US': 'Poaching keeps secrets',     'ja-JP': '引き抜きは正体ごと',    'ko-KR': '스카웃은 정체째로' },

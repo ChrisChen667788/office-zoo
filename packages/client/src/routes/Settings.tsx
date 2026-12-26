@@ -1,3 +1,4 @@
+import Glyph from '../components/ui/Glyph';
 /**
  * Settings — v5.8.2 minimum-viable settings surface.
  *
@@ -113,35 +114,28 @@ export default function Settings() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden"
-      style={{ background: 'radial-gradient(circle at 30% 20%, #1a0d35 0%, #050510 70%)' }}>
-      <header className="px-6 md:px-10 py-5 flex items-center justify-between">
-        <button onClick={() => navigate('/')}
-          className="text-xs text-white/55 hover:text-white/90 transition px-3 py-1.5 rounded"
-          style={{ background: 'rgba(255,255,255,0.05)' }}>
-          ← 首页
-        </button>
-        <EventPill stars={4} subtle>⚙️ 设置 · v6.2</EventPill>
-        <span className="w-12" />
-      </header>
-
-      <main className="max-w-md mx-auto px-4 md:px-6 pb-16">
+    <div className="oz-page oz-prefs">
+      <header><button onClick={()=>navigate('/')}><Glyph name="back"/> 返回大厅</button></header>
+      <main>
+        <h1>设置</h1>
+        <nav className="oz-tabs" aria-label="设置分区">
+          <a href="#model">模型与声音</a><a href="#memory">同事记忆</a><a href="#weekly">周报偏好</a>
+        </nav>
         {/* v6.167 — BYOK:配置你自己的模型 key */}
         <section className="mt-4 mb-8" id="model">
-          <h2 className="text-base font-black text-white/95 mb-1">🔑 模型设置</h2>
+          <h2 className="text-base font-black text-white/95 mb-1">模型与声音</h2>
           <p className="text-[11px] text-white/55 leading-relaxed mb-4">
-            AI 鼠人的台词、HR 对话、编剧都由你配置的模型生成,费用记在你自己的模型商账户。
+            使用自己的模型生成台词、对话或剧本时，费用由对应的服务商收取。
           </p>
           <div className="rounded-2xl p-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.10)' }}>
             <ModelSettingsPanel />
           </div>
         </section>
 
-        <section className="mt-4">
-          <h2 className="text-base font-black text-white/95 mb-1">🧠 AI 同事记忆</h2>
+        <section id="memory" className="mt-4">
+          <h2 className="text-base font-black text-white/95 mb-1">AI 同事记忆</h2>
           <p className="text-[11px] text-white/55 leading-relaxed mb-4">
-            "经典模式" 里那些 AI 同事会跨局记得你 — 你救过谁、谁阴阳过你、上局是谁
-            把你投出局的。下面你可以清空他们对你的记忆,或针对单个人格类型清。
+            经典局里的 AI 同事可能记住之前的互动。你可以按人格清除记忆，或全部清空。
           </p>
 
           {/* Global summary */}
@@ -163,8 +157,7 @@ export default function Settings() {
               {stats ? stats.total : '…'}
             </div>
             <div className="text-[10px] text-white/40 mt-1">
-              注: v5.8.1 stats 显示全库总数, 不只是关于你的部分; v5.8.2 后将精确
-              到 per-user 视图
+              此处显示全库数量。下方的清空操作只针对当前用户。
             </div>
           </div>
 
@@ -351,8 +344,8 @@ function WeeklyPrefsForget({ userId }: { userId: string }) {
   if (!prefs || prefs.total === 0) return null; // 没数据不渲染整段
 
   return (
-    <section className="mt-8">
-      <h2 className="text-base font-black text-white/95 mb-1">📊 周报风格偏好</h2>
+    <section id="weekly" className="mt-8">
+      <h2 className="text-base font-black text-white/95 mb-1">周报风格偏好</h2>
       <p className="text-[11px] text-white/55 leading-relaxed mb-4">
         你给周报 4 种风格的点赞会累积, 下次生成时最爱的风格会自动 boost。
         想让 AI 重新学习你的偏好? 一键清空。

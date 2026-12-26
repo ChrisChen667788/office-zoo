@@ -1,3 +1,4 @@
+import Glyph from './ui/Glyph';
 /**
  * ModelStatusBanner — v6.169.5 — 模型未配置时在页面顶部显示的横幅。
  *
@@ -46,39 +47,10 @@ export default function ModelStatusBanner({ source }: ModelStatusBannerProps) {
   };
 
   return (
-    <div
-      role="alert"
-      data-testid="model-status-banner"
-      className="w-full px-4 py-2.5 flex items-center gap-3 text-[13px]"
-      style={{
-        background: 'rgba(255,85,88,0.12)',
-        borderBottom: '1px solid rgba(255,85,88,0.25)',
-        color: 'rgba(255,200,200,0.95)',
-      }}
-    >
-      <span className="flex-1">{t('modelBanner.unconfigured')}</span>
-      <button
-        type="button"
-        onClick={handleCta}
-        className="shrink-0 px-3 py-1 rounded-lg text-[12px] font-semibold"
-        style={{
-          background: 'rgba(255,85,88,0.22)',
-          border: '1px solid rgba(255,85,88,0.45)',
-          color: 'rgba(255,210,210,1)',
-        }}
-        data-testid="model-banner-cta"
-      >
-        {t('modelBanner.cta')}
-      </button>
-      <button
-        type="button"
-        onClick={handleDismiss}
-        aria-label={t('modelBanner.close')}
-        className="shrink-0 text-white/40 hover:text-white/70 text-lg leading-none"
-        data-testid="model-banner-close"
-      >
-        ×
-      </button>
-    </div>
+    <aside className="oz-signal" role="status" data-testid="model-status-banner">
+      <span>{t('modelBanner.unconfigured')}</span>
+      <button type="button" onClick={handleCta} data-testid="model-banner-cta">{t('modelBanner.cta')}</button>
+      <button type="button" onClick={handleDismiss} aria-label={t('modelBanner.close')} data-testid="model-banner-close"><Glyph name="close" /></button>
+    </aside>
   );
 }

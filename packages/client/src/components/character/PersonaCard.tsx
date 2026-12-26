@@ -34,6 +34,7 @@ import {
   copyCharacterShareCard,
   type CharacterShareCardData,
 } from '../../utils/characterShareCard';
+import Sheet from '../ui/Sheet';
 import CharacterVoteModal from './CharacterVoteModal';
 
 // v6.8 P5 — lifetime stats returned by GET /api/characters/:name.
@@ -120,14 +121,14 @@ const UI_LABELS: Record<string, { 'zh-CN': string; en: string }> = {
   oftenPlays:     { 'zh-CN': '常演',           en: 'Often' },
   unit:           { 'zh-CN': '局',             en: 'games' },
   votedOut:       { 'zh-CN': '被裁',           en: 'cut' },
-  copyImg:        { 'zh-CN': '📤 复制图片',    en: '📤 Copy image' },
+  copyImg:        { 'zh-CN': '复制图片',    en: 'Copy image' },
   copiedFlash:    { 'zh-CN': '✓ 已复制图片',   en: '✓ Image copied' },
-  download:       { 'zh-CN': '📥 下载',        en: '📥 Download' },
+  download:       { 'zh-CN': '下载',        en: 'Download' },
   ugcSubmit:      { 'zh-CN': '✍️ 编段子',     en: '✍️ Tag in UGC' },
   ugcSubmitted:   { 'zh-CN': '✓ 已投稿',       en: '✓ Submitted' },
   ugcGotoUgc:     { 'zh-CN': '→ 去看精选',     en: '→ See highlights' },
-  voteBallot:     { 'zh-CN': '🗳️ 选秀',         en: '🗳️ Vote' },
-  copyLink:       { 'zh-CN': '🔗 链接',        en: '🔗 Link' },
+  voteBallot:     { 'zh-CN': '选秀',         en: 'Vote' },
+  copyLink:       { 'zh-CN': '复制链接',        en: 'Link' },
   linkCopied:     { 'zh-CN': '✓ 已复制链接',   en: '✓ Link copied' },
   ugcRateLimit:   { 'zh-CN': '投稿太快 (3/h)',  en: 'Too fast (3/h)' },
   ugcFail:        { 'zh-CN': '✗ 投稿失败',     en: '✗ Submit failed' },
@@ -201,15 +202,33 @@ interface Props {
    *  context) passes true; the C-end community surface shouldn't accept
    *  submissions from inside the customer's white-label iframe. */
   disableUgc?: boolean;
+  asSheet?: boolean;
   /** Element the popover hangs off. Typically the speaker's name span. */
   children: ReactNode;
 }
 
-export default function PersonaCard({ playerName, personality, disableUgc = false, children }: Props) {
+export default function PersonaCard({ playerName, personality, disableUgc = false, asSheet = false, children }: Props) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false); // click pins so popover stays for inspection
   const [stats, setStats] = useState<LifetimeStats | null | undefined>(undefined); // undefined = loading
   const [voteOpen, setVoteOpen] = useState(false);
+  const [draft, setDraft] = useState<{title:string; text:string; tag:string} | null>(null);
+  const [submission, setSubmission] = useState<'idle'|'sending'|'done'|'limit'|'failed'>('idle');
+  const busy = useRef(false);
+  async function submitDraft() {
+    if (!draft || busy.current || disableUgc || submission === 'done') return;
+    busy.current = true;
+    setSubmission('sending');
+    try {
+      const r = await fetch('/api/talkshow/ugc/submit', {
+        method:'POST',
+        headers:{'Content-Type':'application/json','X-User-Id':(await import('../../utils/userId')).getUserId()},
+        body:JSON.stringify({...draft,region:'beijing'}),
+      });
+      setSubmission(r.ok ? 'done' : r.status === 429 ? 'limit' : 'failed');
+    } catch { setSubmission('failed'); }
+    finally { busy.current = false; }
+  }
   const wrapRef = useRef<HTMLSpanElement | null>(null);
 
   // v6.8 P5 — fetch lifetime stats on first open. Cached for 5 min per
@@ -248,7 +267,7 @@ export default function PersonaCard({ playerName, personality, disableUgc = fals
 
   // Close pinned popover when clicking outside.
   useEffect(() => {
-    if (!pinned) return;
+    if (!pinned || asSheet) return;
     function onDocClick(e: MouseEvent) {
       if (!wrapRef.current?.contains(e.target as Node)) {
         setPinned(false);
@@ -257,7 +276,7 @@ export default function PersonaCard({ playerName, personality, disableUgc = fals
     }
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
-  }, [pinned]);
+  }, [pinned, asSheet]);
 
   const { locale } = useT();
   const rawCharacter = findCharacter(playerName);
@@ -267,22 +286,14 @@ export default function PersonaCard({ playerName, personality, disableUgc = fals
   const persona = personality ? PERSONALITY_LABELS[personality] : null;
   const isReversal = character && personality && (REVERSAL[playerName] ?? []).includes(personality);
 
-  return (
-    <span
-      ref={wrapRef}
-      style={{ position: 'relative', display: 'inline-flex', cursor: 'help' }}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => { if (!pinned) setOpen(false); }}
-      onClick={(e) => {
-        e.stopPropagation();
-        setPinned((p) => !p);
-        setOpen(true);
-      }}
-    >
-      {children}
-      {open && (
+  useEffect(() => {
+    if (!open && submission !== 'sending') setDraft(null);
+  }, [open, submission]);
+
+  const details = open && (
         <div
-          role="tooltip"
+          role={asSheet ? undefined : 'tooltip'}
+          className={asSheet ? 'oz-person-file' : undefined}
           style={{
             position: 'absolute',
             top: 'calc(100% + 6px)',
@@ -388,7 +399,7 @@ export default function PersonaCard({ playerName, personality, disableUgc = fals
                    pinned (click to pin first). Two actions: copy to clipboard
                    (silent, fast) + download PNG fallback. */}
               {pinned && character && (
-                <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                <div className="oz-person-actions" style={{ display: 'flex', flexWrap:'wrap', gap: 6, marginBottom: 8 }}>
                   <button
                     type="button"
                     onClick={async (e) => {
@@ -494,79 +505,17 @@ export default function PersonaCard({ playerName, personality, disableUgc = fals
                       border: '1px solid rgba(78,205,196,0.45)',
                     }}
                   >{tr('copyLink', locale)}</button>
-                  {/* v6.10 P3 — UGC submit. Generates a workplace-tagged
-                       segment from the character's epithet + catchphrase +
-                       backstory (+ stats when present) and POSTs to
-                       /api/talkshow/ugc/submit. Hidden when disableUgc=true
-                       (B2bEmbed). */}
-                  {!disableUgc && (
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        const btn = e.currentTarget as HTMLButtonElement;
-                        const orig = btn.textContent;
-                        // Build the auto-segment. Uses raw character data
-                        // (NOT i18n'd) — UGC store is zh-only for now.
-                        // Falls back to undefined stats line gracefully.
-                        const rawChar = rawCharacter!;
-                        const tag = CHARACTER_TO_UGC_TAG[rawChar.name] ?? 'meta';
-                        const statsLine = stats && stats.totalGames > 0
-                          ? ` 上桌 ${stats.totalGames} 局, ${Math.round((stats.wins / stats.totalGames) * 100)}% 胜率`
-                          : '';
-                        const text =
-                          `我们公司有个 ${rawChar.epithet} 名叫 ${rawChar.name}, ` +
-                          `见面口头禅: "${rawChar.catchphrases[0]}". ${rawChar.backstory}.${statsLine} ` +
-                          `— 这就是 2026 班味本色.`;
-                        try {
-                          const r = await fetch('/api/talkshow/ugc/submit', {
-                            method: 'POST',
-                            headers: {
-                              'Content-Type': 'application/json',
-                              'X-User-Id': (await import('../../utils/userId')).getUserId(),
-                            },
-                            body: JSON.stringify({
-                              title: rawChar.epithet,
-                              text,
-                              tag,
-                              region: 'beijing',
-                            }),
-                          });
-                          if (r.ok) {
-                            btn.textContent = tr('ugcSubmitted', locale);
-                            // v6.12 P1 — on success, after the 1.8s flash,
-                            // swap to a clickable "去看精选 →" so the user
-                            // discovers where approved segments surface.
-                            // Reverts to original label after another 3s.
-                            setTimeout(() => {
-                              btn.textContent = tr('ugcGotoUgc', locale);
-                              btn.onclick = (ev) => {
-                                ev.stopPropagation();
-                                window.location.href = '/talkshow/ugc';
-                              };
-                            }, 1800);
-                            setTimeout(() => {
-                              btn.textContent = orig;
-                              btn.onclick = null;
-                            }, 4800);
-                            return; // skip the generic revert below
-                          } else if (r.status === 429) {
-                            btn.textContent = tr('ugcRateLimit', locale);
-                          } else {
-                            btn.textContent = tr('ugcFail', locale);
-                          }
-                        } catch {
-                          btn.textContent = tr('ugcFail', locale);
-                        }
-                        setTimeout(() => { btn.textContent = orig; }, 1800);
-                      }}
-                      style={{
-                        fontSize: 10, padding: '4px 8px', borderRadius: 6,
-                        background: 'rgba(176,134,255,0.12)', color: '#B086FF',
-                        fontWeight: 700, cursor: 'pointer',
-                        border: '1px solid rgba(176,134,255,0.45)',
-                      }}
-                    >{tr('ugcSubmit', locale)}</button>
+                  {!disableUgc && rawCharacter && !draft && (
+                    <button type="button" onClick={e=>{
+                      e.stopPropagation();
+                      const statsLine = stats && stats.totalGames > 0
+                        ? `上桌 ${stats.totalGames} 局，胜率 ${Math.round(stats.wins / stats.totalGames * 100)}%。` : '';
+                      setSubmission('idle');
+                      setDraft({
+                        title:rawCharacter.epithet,tag:CHARACTER_TO_UGC_TAG[rawCharacter.name] ?? 'meta',
+                        text:`我们公司有个「${rawCharacter.epithet}」，叫 ${rawCharacter.name}。见面总说「${rawCharacter.catchphrases[0]}」。${rawCharacter.backstory}${statsLine}`
+                      });
+                    }}>{locale === 'en-US' ? 'Preview post' : '预览投稿'}</button>
                   )}
                   {/* v6.16 P1 — vote ballot button. Opens centered modal
                        with 8 personality vote chips. Hidden in disableUgc
@@ -588,6 +537,22 @@ export default function PersonaCard({ playerName, personality, disableUgc = fals
                     >{tr('voteBallot', locale)}</button>
                   )}
                 </div>
+              )}
+
+              {pinned && !disableUgc && draft && (
+                <section className="oz-person-draft" onClick={e=>e.stopPropagation()}>
+                  <strong>{draft.title}</strong>
+                  <p>{draft.text}</p>
+                  {submission==='done' ? <div role="status">
+                    {tr('ugcSubmitted',locale)} <a href="/talkshow/ugc">{tr('ugcGotoUgc',locale)}</a>
+                  </div> : <>
+                    <p>{locale === 'en-US' ? 'If approved, this will be public.' : '审核通过后，这段文字会公开展示。'}</p>
+                    {submission==='failed' && <div role="alert">{tr('ugcFail',locale)}</div>}
+                    {submission==='limit' && <div role="alert">{tr('ugcRateLimit',locale)}</div>}
+                    <button disabled={submission==='sending'} onClick={()=>setDraft(null)}>{locale === 'en-US'?'Cancel':'取消'}</button>
+                    <button disabled={submission==='sending'} onClick={submitDraft}>{submission==='sending'?'…':locale === 'en-US'?'Submit':'确认投稿'}</button>
+                  </>}
+                </section>
               )}
 
               {/* v6.16 P1 — vote modal mount (always inside the popover so
@@ -664,7 +629,31 @@ export default function PersonaCard({ playerName, personality, disableUgc = fals
             </div>
           )}
         </div>
-      )}
+  );
+
+  if (asSheet) return <>
+    <button type="button" aria-haspopup="dialog" className="oz-person-trigger"
+      onClick={() => { setPinned(true); setOpen(true); }}>{children}</button>
+    {open && <Sheet title={playerName} onClose={() => {
+      if (voteOpen) { setVoteOpen(false); return; }
+      setOpen(false); setPinned(false);
+    }}>{details}</Sheet>}
+  </>;
+
+  return (
+    <span
+      ref={wrapRef}
+      style={{ position: 'relative', display: 'inline-flex', cursor: 'help' }}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => { if (!pinned) setOpen(false); }}
+      onClick={(e) => {
+        e.stopPropagation();
+        setPinned((p) => !p);
+        setOpen(true);
+      }}
+    >
+      {children}
+      {details}
       {/* Tiny keyframes — scoped via a <style> tag once on the root. */}
       <style>{`
         @keyframes pcardIn {

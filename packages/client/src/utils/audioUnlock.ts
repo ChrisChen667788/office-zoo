@@ -205,7 +205,7 @@ function pickVoice(genderHint?: 'male' | 'female'): SpeechSynthesisVoice | null 
  */
 export async function speakViaBrowserTTS(
   text: string,
-  opts?: { genderHint?: 'male' | 'female'; rate?: number; pitch?: number },
+  opts?: { genderHint?: 'male' | 'female'; rate?: number; pitch?: number; reportFailure?: boolean },
 ): Promise<void> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
   // Cancel any currently-speaking utterance so we don't get overlapping voices.
@@ -215,7 +215,8 @@ export async function speakViaBrowserTTS(
     try { sharedAudio.pause(); } catch { /* noop */ }
   }
 
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve, reject) => {
+    const fail = () => opts?.reportFailure ? reject(new Error('Device speech unavailable')) : resolve();
     try {
       const u = new SpeechSynthesisUtterance(text);
       const voice = pickVoice(opts?.genderHint);
@@ -225,12 +226,12 @@ export async function speakViaBrowserTTS(
       u.pitch = opts?.pitch ?? 1.0;
       u.volume = 1.0;
       u.onend = () => resolve();
-      u.onerror = () => resolve();
+      u.onerror = fail;
       window.speechSynthesis.speak(u);
       // Mark unlocked: once speak() succeeded once it's gesture-free thereafter.
       unlocked = true;
     } catch {
-      resolve();
+      fail();
     }
   });
 }
@@ -308,4 +309,20 @@ if (typeof window !== 'undefined') {
 // should even show).
 export function audioUnlockAttempted(): boolean {
   return unlockAttempted;
+}
+
+/** Listen to the real playback end, including when speed changes mid-clip. */
+export function watchTtsCompletion(url: string, finish: (ok:boolean)=>void) {
+  const el = sharedAudio;
+  if (!el || el.src !== url) return;
+  const done = () => { if (el.src === url) finish(true); };
+  const fail = () => { if (el.src === url) finish(false); };
+  if (el.ended) { done(); return; }
+  if (el.error) { fail(); return; }
+  el.addEventListener('ended', done);
+  el.addEventListener('error', fail);
+  return () => {
+    el.removeEventListener('ended', done);
+    el.removeEventListener('error', fail);
+  };
 }
