@@ -1,154 +1,20 @@
-# OFFICE ZOO 发版流程
+# 怎样发布 OFFICE ZOO
 
-> 每个 user-facing 版本(v0.x.0 / v0.x.1 ...)发布之前,必须把对应的真机截图
-> + 版本说明同步到 GitHub。这条流程把"代码 push" 和"宣发素材" 绑成一次操作,
-> 避免 README 长期挂着占位图。
+对外版本以已验证的 Git 标签为准。主分支可能含预览代码。工作区内部包为 private，其版本号不代表游戏版本。
 
----
+## 编号
 
-## 一、版本完成 → 截图清单
+使用[语义化版本](https://semver.org/lang/zh-CN/)。修复用 PATCH，兼容的新能力用 MINOR。改变既有公开接口、存档或事件协议且旧客户端无法兼容时才升 MAJOR。对外接口包括 HTTP、Socket.IO、存档和导入包。预览用如 v6.170.0-alpha.1，稳定候选用 rc.1。补丁、预览与正式版分列。历史标签不重打。研究、样片与文档没有独立发行号。
 
-每个版本应该截 1-3 张关键画面。命名约定:
+## 发布前
 
-```
-assets/screenshots/<NN>-<feature>.png
-```
+1. 对照 [路线](ROADMAP.md)、远端 HEAD、开放 PR 和所有工作树。核对变更覆盖，保留未提交工作。冻结的版本须单独决策，禁止跳号或补空标签。
+2. 按[贡献说明](../CONTRIBUTING.md)全量执行。核查中英文首页、模型卡、三个截图、部署端口和全新安装。开一局，模拟模型失败、语音不可用、弱网和刷新。涉及数据时用脱敏样本完成迁移与恢复。
+3. 在 [CHANGELOG](CHANGELOG.md) 顶部写清谁受影响、怎么体验、变化、已测范围、已知问题、升级和回退。等待目标提交的 CI 全绿。不可用率、延迟及真实用户反馈各有独立证据，未测项明示。
 
-`NN` 是 2 位数字序号(README 引用的顺序),`feature` 是 kebab-case 功能名。
+## 分发与撤回
 
-### 当前版本(v0.7.0)需要的截图清单:
-
-| 序号 | 文件名 | 截哪一帧 | 状态 |
-|---|---|---|---|
-| 01 | `01-landing.png` | 首页 4 张大模式卡 | ✅ 已上传 |
-| 02 | `02-talkshow-list.png` | `/talkshow` 段子瀑布流 | ⏳ 待截 |
-| 03 | `03-talkshow-player.png` | 段子播放中(头像+字幕) | ⏳ 待截 |
-| 04 | `04-classic-game.png` | 经典模式 9 个鼠人 + 房间 | ⏳ 待截 |
-| 05 | `05-immersive-game.png` | 沉浸模式圆桌 + 发言气泡 | ⏳ 待截 |
-| 04 | `04-fired-landing.png` | 裁了么 5 关闯关进度 | ⏳ 待截 |
-| 07 | `07-fired-chat.png` | 裁了么 1v1 跟 HR 见招拆招 | ⏳ 待截 |
-| 08 | `08-share-video.png` | HighlightReel 战报 + 下载视频按钮 | ⏳ 待截 |
-
----
-
-## 二、截图三连(macOS)
-
-不需要任何 Screen Recording 权限。三步:
-
-### Step 1 — 启动开发环境
-
-```bash
-npm run dev          # 起 Vite + Hono + WS
-open -a Safari http://localhost:5173/
-```
-
-### Step 2 — 用系统快捷键截图
-
-`Cmd + Shift + 4` → 拖选 Safari 浏览器视口(不要含地址栏 / 标签栏)→ 松开
-保存到桌面。重命名为 `NN-feature.png` 移到 `assets/screenshots/`。
-
-或 `Cmd + Shift + 5` → 选 "捕捉所选窗口" → 点 Safari 窗口 → 全窗截图。
-
-### Step 3 — 压缩到 1280px 宽
-
-```bash
-SHOTDIR=assets/screenshots
-sips -Z 1280 -s format png "$SHOTDIR/02-talkshow-list.png" \
-  --out "$SHOTDIR/02-talkshow-list.png"
-```
-
-或者批量:
-
-```bash
-for f in assets/screenshots/*.png; do
-  sips -Z 1280 -s format png "$f" --out "$f"
-done
-```
-
-目标:**单图 < 1.5MB**。如果还大就降到 1024。
-
----
-
-## 三、把截图嵌入 README
-
-README 里的"截图"段落格式(已经在 `README.md` 里):
-
-```markdown
-## 📸 截图
-
-| 模式 | 截图 |
-|:---:|:---:|
-| 首页 4 模式 | ![Landing](./assets/screenshots/01-landing.png) |
-| 班味单口段子库 | ![Talkshow](./assets/screenshots/02-talkshow-list.png) |
-| 经典模式 2.5D 写字楼 | ![Classic](./assets/screenshots/04-classic-game.png) |
-| 沉浸模式圆桌 | ![Immersive](./assets/screenshots/05-immersive-game.png) |
-| 裁了么闯关 | ![Fired](./assets/screenshots/04-fired-landing.png) |
-```
-
----
-
-## 四、版本号 → tag → push
-
-每个版本的最后一步:
-
-```bash
-# 1. 把所有 staged 改动 commit
-git add -A
-git commit -m "v0.X.Y: <user-facing summary>"
-
-# 2. 打 tag
-git tag -a v0.X.Y -m "v0.X.Y release notes"
-
-# 3. push 代码 + tag
-git push
-git push --tags
-```
-
-GitHub releases 页面会自动出现新 tag。如果想加正式 release notes:
-
-```bash
-gh release create v0.X.Y \
-  --title "v0.X.Y · <feature name>" \
-  --notes-file docs/CHANGELOG.md \
-  assets/screenshots/*.png
-```
-
-(可选)`gh release create` 把截图作为 release attachments 一起上传,
-GitHub 会在 release 页面自动渲染缩略图,等于二次曝光。
-
----
-
-## 五、宣发联动(可选)
-
-每次 v0.x.0 大版本可以同步发到:
-
-| 平台 | 触发方式 | 备注 |
-|---|---|---|
-| Twitter/X | 自动:GitHub release → IFTTT → X | 用 `[#build-in-public]` |
-| 即刻 | 手动发图文 | 引用 PROMO_COPY.md |
-| 小红书 | 9 图图文 + #打工人 #开源 #AI | 截图直接复用 assets/ |
-| V2EX | "分享创造" 节点 | 中午 12:00 / 晚 21:00 流量峰 |
-
-详细文案模板见 [`PROMO_COPY.md`](./PROMO_COPY.md)。
-
----
-
-## 六、CHANGELOG 维护
-
-每次发版同时往 `docs/CHANGELOG.md` 追加一段:
-
-```markdown
-## v0.X.Y — YYYY-MM-DD
-
-### Added
-- xxx
-
-### Fixed
-- xxx
-
-### Screenshots
-- assets/screenshots/NN-feature.png
-```
-
-让 README + CHANGELOG + assets 三件套永远对齐,GitHub 用户随便点哪个
-入口都能看到最新状态。
+- GitHub 为主源。确认候选提交后创建带说明的签名或附注标签。Release 使用固定标签的截图与文档地址。预览标记 prerelease，不替换稳定版。
+- ModelScope 使用相同来源提交，根卡片取 docs/modelscope-intro.md。确认远端 master、卡片、图片和代表性源码一致。记录源提交与镜像提交两者，避免直接比较两个不同树的 SHA。
+- AtomGit 已建镜像时按 GitHub → AtomGit 单向更新。核对默认分支、提交和标签；权限或仓库缺失时标为待同步。禁止把密钥写进 URL。
+- 若新版本破坏开局或数据，关闭对应实验，恢复前一已验标签和锁文件。有数据迁移时先备份并验证恢复。发布修复版，保留原标签与已知问题说明。

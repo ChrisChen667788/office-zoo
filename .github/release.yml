@@ -1,0 +1,10 @@
+changelog:
+  categories:
+    - title: 新玩法与体验
+      labels: [enhancement]
+    - title: 修复与稳定性
+      labels: [bug]
+    - title: 文档与部署
+      labels: [documentation, dependencies]
+    - title: 其他变更
+      labels: ["*"]

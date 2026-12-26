@@ -1,0 +1,29 @@
+name: 玩法、画面或模型问题
+description: 用最短路径重现一次异常，请移除个人信息
+title: "[体验] "
+body:
+  - type: dropdown
+    id: scene
+    attributes:
+      label: 发生在哪个入口
+      options: [大厅与模型设置, 裁了么, 经典局, 沉浸局, 班味单口, 双公司对抗, 酒馆与其他, 部署与镜像]
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: 版本、浏览器、屏幕宽度和部署方式
+      placeholder: v6.169.6 / Chrome / 390px / 本机预设台词
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 怎样重现
+      description: 从进入玩法到出错的最少步骤。模型问题仅填厂商和型号。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 你期待看到什么，实际看到了什么
+      description: 可附脱敏截图、耗时和发生次数。请勿上传会话或配置文件。
+    validations:
+      required: true

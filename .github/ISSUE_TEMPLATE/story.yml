@@ -1,0 +1,15 @@
+name: 剧场体验建议
+description: 指出哪里让你想继续看，或哪一步让你离开
+title: "[建议] "
+body:
+  - type: textarea
+    attributes:
+      label: 当时你在做什么，在哪里停下
+      description: 例如在地铁里戴耳机听单口，进入下一站时没找到暂停。请用虚构人物。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 如果只改一个细节，什么结果会让你愿意再试一次
+    validations:
+      required: true
