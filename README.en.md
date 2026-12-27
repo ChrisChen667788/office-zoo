@@ -23,7 +23,7 @@ Open [localhost:5173](http://localhost:5173). Wait for the connection, choose **
 
 ![Classic game in progress](assets/screenshots/16-classic.jpg)
 
-[Try the first-line preview](docs/STREAMING.md) in v6.170.0-alpha.1. Local experiment, off by default. The guide is in Chinese.
+**v6.170.0-alpha.2 preview** · [Revisit testimony](docs/CLASSIC_READER.md) · [Cancel an HR reply](docs/HR_INTERRUPT.md) · [Live first line](docs/STREAM_COMPATIBILITY.md) (local experiment, off by default). Guides in Chinese.
 
 ## When you want improvisation
 
