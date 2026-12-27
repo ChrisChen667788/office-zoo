@@ -7,6 +7,7 @@ export function captureFrames(
   fps: number,
   durationMs: number,
   draw: (elapsedMs: number) => void,
+  audioTime?: () => number,
 ) {
   return new Promise<void>((resolve, reject) => {
     let stop: (() => void) | undefined,
@@ -32,10 +33,15 @@ export function captureFrames(
     try {
       signal?.addEventListener('abort', abort, { once: true });
       recorder.addEventListener('error', failed);
-      timer = setTimeout(() => end(), durationMs + 100);
+      // An audio device can take longer than the first frame to start.
+      // Reject a stalled recording instead of downloading an incomplete file.
+      timer = setTimeout(
+        () => end(audioTime && audioTime() < durationMs - 200 ? new Error('Audio clock stalled') : undefined),
+        durationMs + (audioTime ? 3000 : 100),
+      );
       stop = startFrameTicker(fps, () => {
         if (finished) return;
-        const ms = performance.now() - start;
+        const ms = audioTime ? Math.max(0, audioTime()) : performance.now() - start;
         if (ms >= durationMs) {
           end();
           return;

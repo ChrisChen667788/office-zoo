@@ -467,7 +467,8 @@ export async function exportTalkshowVideo(input: TalkshowVideoInput): Promise<Ex
   drawTalkshowFrame(ctx, 0, input, assets, tl, dims);
   const start = performance.now();
   recorder.start();
-  if (source && audioCtx) source.start(audioCtx.currentTime);
+  const at = audioCtx?.currentTime ?? 0
+  if (source && audioCtx) source.start(at);
 
   let lastWhole = -1;
   await captureFrames(recorder,input.signal,VIDEO_FPS,tl.totalSec*1000,ms=>{
@@ -475,7 +476,7 @@ export async function exportTalkshowVideo(input: TalkshowVideoInput): Promise<Ex
     drawTalkshowFrame(ctx,t,input,assets,tl,dims)
     const whole=Math.floor(t)
     if(whole!==lastWhole){lastWhole=whole;input.onProgress?.(t/tl.totalSec)}
-  })
+  },source&&audioCtx?()=>1000*(audioCtx.currentTime-at):undefined)
   drawTalkshowFrame(ctx,tl.totalSec,input,assets,tl,dims)
   await stopRecorder(recorder)
   input.signal?.throwIfAborted()

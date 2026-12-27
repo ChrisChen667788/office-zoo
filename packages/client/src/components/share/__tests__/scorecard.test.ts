@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
-import { cardCopy, fitTitle, type Scorecard } from './scorecard';
-import { captureFrames } from '../../utils/captureFrames';
+import { cardCopy, fitTitle, type Scorecard } from '../scorecard';
+import { captureFrames } from '../../../utils/captureFrames';
 
 const cases: Scorecard[] = [
   { kind: 'classic', winner: 'cat_win', rounds: 5, joined: 8, retained: 3 },
@@ -45,4 +45,25 @@ it('aborts before creating timers and frame workers', async () => {
   await expect(
     captureFrames(new EventTarget() as MediaRecorder, AbortSignal.abort(), 30, 30000, () => {}),
   ).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+it('refuses a recording whose audio clock never starts', async () => {
+  const { vi } = await import('vitest');
+  vi.useFakeTimers();
+  try {
+    const recorder = new EventTarget() as MediaRecorder;
+    const capture = captureFrames(
+      recorder,
+      undefined,
+      30,
+      500,
+      () => {},
+      () => 0,
+    );
+    const rejected = expect(capture).rejects.toThrow('Audio clock stalled');
+    await vi.advanceTimersByTimeAsync(3600);
+    await rejected;
+  } finally {
+    vi.useRealTimers();
+  }
 });
