@@ -52,6 +52,8 @@ export interface PlayerTickInfo {
 }
 
 export interface SerializedGameState {
+  /** Only regular Chinese classic tables with an explicit audience opt-in. */
+  audienceTopics?: boolean;
   id: string;
   phase: GamePhase;
   players: SerializedPlayer[];

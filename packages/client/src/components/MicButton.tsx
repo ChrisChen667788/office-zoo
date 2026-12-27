@@ -1,3 +1,4 @@
+import Glyph from './ui/Glyph';
 /**
  * MicButton.tsx — v6.151 — 语音输入触发按钮。
  *
@@ -65,6 +66,8 @@ function MicButtonInner({
     <button
       type="button"
       onClick={isListening ? stop : start}
+      aria-label={isListening ? '停止录音' : '语音输入'}
+      aria-pressed={isListening}
       title={isListening ? '停止录音' : '语音输入(点击后说话)'}
       style={{
         // v6.151 — 麦克风按钮:圆形小按钮,听写中有红色脉冲
@@ -89,7 +92,7 @@ function MicButtonInner({
         ...style,
       }}
     >
-      {isListening ? '⏹' : '🎙'}
+      <Glyph name={isListening ? 'stop' : 'mic'} solid={isListening} size={17} />
     </button>
   );
 }

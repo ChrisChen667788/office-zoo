@@ -148,7 +148,46 @@ export default function Classic() {
   const [roleTaken, setRoleTaken] = useState<Record<string, boolean>>({});
   const [myRole, setMyRole] = useState<HumanRoleId | null>(null);
   const [guestOpen, setGuestOpen] = useState(false);
+  const [publicTable, setPublicTable] = useState<string>();
+  const publicTopics = !!gameId && publicTable === gameId;
   const [guestInput, setGuestInput] = useState('');
+  const [guestStatus, setGuestStatus] = useState('');
+  const [sendingGuest, setSendingGuest] = useState(false);
+  const guestReceipt = useRef<{ id: string; text: string; timer: number } | null>(null);
+  const guestField = useRef<HTMLInputElement>(null);
+  const releaseReceipt = () => {
+    if (guestReceipt.current) window.clearTimeout(guestReceipt.current.timer);
+    guestReceipt.current = null;
+  };
+  useEffect(() => {
+    setGuestInput('');
+    setGuestStatus('');
+    setSendingGuest(false);
+    setMyRole(null);
+    setGuestOpen(false);
+    return releaseReceipt;
+  }, [gameId]);
+  useEffect(() => {
+    if (connected) return;
+    if (guestReceipt.current) setGuestStatus('连接中断，请先核对发言记录。');
+    releaseReceipt();
+    setSendingGuest(false);
+    setMyRole(null);
+  }, [connected]);
+  const sendGuestLine = () => {
+    if (!myRole || !connected || !guestInput.trim() || guestReceipt.current || phase === 'game_over') return;
+    const id = uid();
+    guestReceipt.current = { id, text: guestInput, timer: window.setTimeout(() => {
+      if (guestReceipt.current?.id !== id) return;
+      guestReceipt.current = null;
+      setSendingGuest(false);
+      setGuestStatus('还没收到确认，请先核对本局发言。');
+    }, 8000) };
+    setGuestStatus('');
+    setSendingGuest(true);
+    socket.emit('game:human_speech', { text: guestInput.trim(), receipt: id, gameId });
+  };
+
 
   // v6.155 — 真人席位 UI 状态
   // seatTaken: 已被占的席位位图(playerId → true),来自广播 game:seat_claims
@@ -332,6 +371,7 @@ export default function Classic() {
     'game:state': (state: any) => {
       // A socket can still receive the previous room's final snapshot.
       if (state.id && state.id !== gameId) return;
+      setPublicTable(state.audienceTopics === true ? state.id : undefined);
       updateState(state);
       setSnapshot(socket.id);
     },
@@ -348,22 +388,37 @@ export default function Classic() {
       if (data.ok) {
         setMyRole(data.roleId as HumanRoleId);
         setGuestOpen(false);
-        pushEvent('system', `🎤 你已上桌:${HUMAN_ROLES.find((r) => r.id === data.roleId)?.label ?? data.roleId} —— 发言会真的进 AI 的耳朵`);
+        requestAnimationFrame(() => guestField.current?.focus({ preventScroll: true }));
+        pushEvent('system', publicTopics ? '已加入公开提问。发言全桌可见，导演只把话题交给角色。' : `🎤 你已上桌:${HUMAN_ROLES.find((r) => r.id === data.roleId)?.label ?? data.roleId} —— 发言会真的进 AI 的耳朵`);
         // v6.143 — 🎤 guest_first 成就
         void import('../utils/achievements').then((m) => m.bumpProgress('guest_claimed', 1));
       } else {
         pushEvent('system', data.reason === 'role_taken' ? '这个角色刚被别人抢了' : data.reason === 'already_has_role' ? '你已经有角色了,先退下再换' : '上桌失败');
       }
     },
-    'game:human_speech': (data: { role: string; label: string; emoji: string; text: string }) => {
+    'game:audience_topics': (data: { gameId: string; questions: string[] }) => {
+      if (data.gameId === gameId && publicTopics) pushEvent('system', '本场导演 · ' + data.questions.join(' '));
+    },
+    'game:human_speech': (data: { gameId?: string; role: string; label: string; emoji: string; text: string }) => {
+      if (data.gameId && data.gameId !== gameId) return;
       pushEvent('human', `🎤 ${data.emoji} ${data.label}:${data.text}`);
     },
-    'game:human_speech_result': (data: { ok: boolean; reason?: string }) => {
-      if (!data.ok) {
-        pushEvent('system', data.reason === 'rate_limited' ? '🎤 说太快了,缓一分钟'
-          : data.reason === 'round_cap' ? '🎤 本轮该角色的发言次数用完了(下轮再来)'
-          : data.reason === 'no_role' ? '🎤 先上桌认领一个角色' : '🎤 发言没送出去');
+    'game:human_speech_result': (data: { gameId?: string; receipt?: string; ok: boolean; reason?: string }) => {
+      const sent = guestReceipt.current;
+      if (!sent || (data.gameId && data.gameId !== gameId) || (data.receipt && data.receipt !== sent.id)) return;
+      releaseReceipt();
+      setSendingGuest(false);
+      if (data.ok) {
+        setGuestInput(value => value === sent.text ? '' : value);
+        setGuestStatus('已发到本桌');
+        return;
       }
+      if (data.reason === 'no_role') setMyRole(null);
+      const error = data.reason === 'rate_limited' ? '发言太快，请稍后再试。'
+        : data.reason === 'round_cap' ? '本轮发言次数已用完，下轮可继续。'
+        : data.reason === 'no_role' ? '请重新选择嘉宾身份。' : '没有发出，草稿已保留。';
+      setGuestStatus(error);
+      pushEvent('system', error);
     },
 
     // ── v6.155 · Phase C 真人席位事件 ─────────────────────────────────
@@ -1251,49 +1306,49 @@ export default function Classic() {
       <div className="oz-guest" style={{ position: 'fixed', bottom: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 72,
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
         {myRole ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 999,
-            background: 'rgba(13,14,22,0.94)', border: '1px solid rgba(127,212,255,0.45)',
-            backdropFilter: 'blur(12px)', boxShadow: '0 0 20px rgba(127,212,255,0.2)' }}>
-            <span style={{ fontSize: 11, fontWeight: 800, color: '#7fd4ff', whiteSpace: 'nowrap' }}>
-              {HUMAN_ROLES.find((r) => r.id === myRole)?.emoji} {HUMAN_ROLES.find((r) => r.id === myRole)?.label}
-            </span>
-            <input
-              value={guestInput}
-              onChange={(e) => setGuestInput(e.target.value.slice(0, 120))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && guestInput.trim()) {
-                  socket.emit('game:human_speech', { text: guestInput.trim() });
-                  setGuestInput('');
-                }
-              }}
-              placeholder="场边发言,AI 真的听得到…"
-              style={{ width: 'min(40vw, 260px)', padding: '5px 8px', borderRadius: 8, fontSize: 12,
-                background: 'rgba(255,255,255,0.06)', color: '#fff',
-                border: '1px solid rgba(255,255,255,0.12)', outline: 'none' }}
-            />
-            {/* v6.151 — 语音输入按钮,追加识别结果到输入框 */}
-            <MicButton
-              value={guestInput}
-              onChange={(v) => setGuestInput(v.slice(0, 120))}
-              maxLen={120}
-              onMessage={(msg) => pushEvent('system', `🎙 ${msg}`)}
-            />
-            <button
-              onClick={() => { if (guestInput.trim()) { socket.emit('game:human_speech', { text: guestInput.trim() }); setGuestInput(''); } }}
-              style={{ padding: '5px 12px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 800,
-                color: '#0a0a1e', background: '#7fd4ff', border: 'none' }}>发言</button>
-            <button
-              onClick={() => { socket.emit('game:release_role'); setMyRole(null); }}
-              title="退下嘉宾席(保留旁观)"
-              style={{ padding: '5px 8px', borderRadius: 8, cursor: 'pointer', fontSize: 11,
-                color: 'rgba(255,255,255,0.55)', background: 'none', border: '1px solid rgba(255,255,255,0.14)' }}>退下</button>
+          <div className="oz-guest-compose">
+            <div className="oz-guest-title">
+              <strong>{HUMAN_ROLES.find(r => r.id === myRole)?.label}</strong>
+              <span>{publicTopics ? '全桌可见 · 导演选题' : '全桌可见 · AI 可读'}</span>
+              <button type="button" disabled={sendingGuest} onClick={() => {
+                socket.emit('game:release_role');
+                setMyRole(null);
+                setGuestInput('');
+                setGuestStatus('');
+              }} aria-label="退出嘉宾席">退下</button>
+            </div>
+            <div className="oz-guest-field">
+              <input
+                ref={guestField}
+                value={guestInput}
+                maxLength={120}
+                onChange={(e) => { setGuestInput(e.target.value); setGuestStatus(''); }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) sendGuestLine();
+                }}
+                aria-label={publicTopics ? '公开发言，全桌可见' : '场边发言'}
+                placeholder={publicTopics ? '追问时间、路线或证据…' : '说说你的看法…'}
+              />
+              <MicButton value={guestInput} onChange={v => { setGuestInput(v.slice(0, 120)); setGuestStatus(''); }}
+                maxLen={120} style={{ width: 44, height: 44, borderRadius: 12 }}
+                onMessage={msg => setGuestStatus(msg)} />
+              <button type="button" aria-label="发送发言" className="oz-guest-submit"
+                disabled={!connected || !guestInput.trim() || sendingGuest || phase === 'game_over'}
+                onClick={sendGuestLine}>
+                <Glyph name="send" size={19} />
+              </button>
+            </div>
+            <div className="oz-guest-caption">
+              <span role="status">{sendingGuest ? '正在发送…' : guestStatus}</span>
+              <span>{guestInput.length} / 120</span>
+            </div>
           </div>
         ) : guestOpen ? (
           <div style={{ padding: 10, borderRadius: 12, background: 'rgba(13,14,22,0.94)',
             border: '1px solid rgba(127,212,255,0.35)', backdropFilter: 'blur(12px)',
             display: 'flex', flexDirection: 'column', gap: 5, width: 'min(320px, 90vw)' }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.75)', textTransform: 'uppercase' }}>
-              嘉宾席 · 选择你的发言身份
+              {publicTopics ? '公开提问 · 原文全桌可见，导演每分钟选题' : '嘉宾席 · 选择你的发言身份'}
             </div>
             {HUMAN_ROLES.map((r) => (
               <button key={r.id} disabled={!!roleTaken[r.id]}
@@ -1305,7 +1360,7 @@ export default function Classic() {
                 <span style={{ fontSize: 16 }}>{r.emoji}</span>
                 <span style={{ flex: 1 }}>
                   <span style={{ fontSize: 12, fontWeight: 800 }}>{r.label}</span>
-                  <span style={{ display: 'block', fontSize: 10, opacity: 0.55 }}>{roleTaken[r.id] ? '已被占' : r.desc}</span>
+                  <span style={{ display: 'block', fontSize: 12, color: "#bdc6d9" }}>{roleTaken[r.id] ? '已被占' : publicTopics ? '可追问时间、路线、证据、矛盾和进度' : r.desc}</span>
                 </span>
               </button>
             ))}

@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid';
 import { isHosted } from '../utils/deployProfile';
 import { currentByok, keyMode, serverKeyConfigured } from '../utils/aiClient';
+import { AudienceDirector } from './AudienceDirector';
 import { EventEmitter } from 'events';
 import {
   type GameState,
@@ -420,6 +421,7 @@ export class GameEngine extends EventEmitter {
 
   /** v6.125 — Phase C 真人场边发言(已格式化带角色署名)。滑窗 cap 6,走 PSYWAR
    *  同款注入链进 AI 讨论 prompt;每轮每角色限 HUMAN_SPEECH_PER_ROUND_CAP 条防刷屏。 */
+  private readonly audience?: AudienceDirector;
   private humanSpeeches: string[] = [];
   private humanSpeechRoundCount = new Map<string, number>(); // `${round}:${role}` → count
 
@@ -478,6 +480,11 @@ export class GameEngine extends EventEmitter {
       ghostVotes: {},
       config: mergedConfig,
     };
+    if (classicPreview && mergedConfig.audienceTopics && mergedConfig.locale === 'zh' &&
+        mergedConfig.mode !== 'dual' && !mergedConfig.companyPackId) {
+      this.audience = new AudienceDirector(direction => this.emit('audience_topics', direction));
+      this.once('game_over', () => this.audience?.close());
+    }
     this.taskManager = new TaskManager(ROOMS);
   }
 
@@ -783,11 +790,13 @@ export class GameEngine extends EventEmitter {
         /* even the graceful-exit emit failed — nothing more we can safely do */
       }
     } finally {
+      this.audience?.close();
       this.running = false;
     }
   }
 
   stop(): void {
+    this.audience?.close();
     this.running = false;
   }
 
@@ -803,6 +812,7 @@ export class GameEngine extends EventEmitter {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.audience?.close();
     this.speechLifetime.abort();
     this.running = false;
 
@@ -1303,6 +1313,8 @@ export class GameEngine extends EventEmitter {
               leakedHints: this.leakedHints,
               // v6.125 — 真人场边发言(带角色署名),AI 需正面接招不能装没听见
               humanSpeeches: this.humanSpeeches,
+              // One speaker gets a question. No director input in vote prompts.
+              audienceQuestion: this.audience?.take(),
               // v6.83 — 观众聚光灯:取走即消费(delete 返回 true = 本次加戏)。
               spotlight: this.spotlightIds.delete(player.id),
             });
@@ -1365,6 +1377,7 @@ export class GameEngine extends EventEmitter {
               round: this.state.round,
               leakedHints: this.leakedHints,
               humanSpeeches: this.humanSpeeches,
+              audienceQuestion: this.audience?.take(),
               spotlight: false,
             }).catch(() => this.fallbackSpeech(player))
           : this.fallbackSpeech(player);
@@ -2104,6 +2117,7 @@ export class GameEngine extends EventEmitter {
     return {
       id: this.state.id,
       phase: this.state.phase,
+      ...(this.audience ? { audienceTopics: true } : {}),
       players: this.state.players.map((p): SerializedPlayer => ({
         id: p.id,
         name: p.name,
@@ -2167,6 +2181,7 @@ export class GameEngine extends EventEmitter {
    * AI 真的听得到并可能点名回应。每轮每角色限 HUMAN_SPEECH_PER_ROUND_CAP 条。
    */
   pushHumanSpeech(roleId: HumanRoleId, rawText: string): { accepted: boolean; reason?: string } {
+    if (this.destroyed || this.state.phase === GamePhase.GAME_OVER) return { accepted: false, reason: 'game_over' };
     const role = humanRoleById(roleId);
     if (!role) return { accepted: false, reason: 'unknown_role' };
     const text = (rawText ?? '').trim().slice(0, HUMAN_SPEECH_MAX_LEN);
@@ -2176,6 +2191,13 @@ export class GameEngine extends EventEmitter {
     if (used >= HUMAN_SPEECH_PER_ROUND_CAP) return { accepted: false, reason: 'round_cap' };
     this.humanSpeechRoundCount.set(key, used + 1);
 
+    if (this.audience) {
+      // The room can display this line, but neither the raw sliding window
+      // nor the timeline (also used for votes) may carry it to the model.
+      this.audience.add(text);
+      this.emit('human_speech', { role: roleId, label: role.label, emoji: role.emoji, text });
+      return { accepted: true };
+    }
     this.humanSpeeches.push(formatHumanSpeechForPrompt(roleId, text, this.state.config.locale ?? 'zh'));
     if (this.humanSpeeches.length > 6) this.humanSpeeches.shift();
 

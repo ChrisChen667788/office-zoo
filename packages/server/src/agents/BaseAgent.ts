@@ -792,6 +792,8 @@ export class BaseAgent {
       /** v6.125 — Phase C 真人场边发言(已格式化带角色署名,如「【真人HR】…」)。
        *  真人在场是稀缺事件,AI 必须正面接招:回应/反驳/接梗都行,不能装没听见。 */
       humanSpeeches?: string[];
+      /** Prewritten director cue for one speaker, never audience text. */
+      audienceQuestion?: string;
       /** v6.83 — 观众筹码买的「聚光灯」:true = 这轮该鼠加戏(多讲 + 上情绪)。
        *  Engine 取走即消费,一次性。 */
       spotlight?: boolean;
@@ -937,7 +939,9 @@ export class BaseAgent {
       relationBlock,
       snippetBlock,
       leakedBlock,
-      humanBlock,
+      humanBlock: opts?.audienceQuestion
+        ? '\n\n【本场导演提问】' + opts.audienceQuestion + ' 请用角色已知的事实回应一句，不知道就坦白说不清。'
+        : humanBlock,
       spotlightBlock,
       roleIntelBlock: this.roleIntelBlock(),
       priorSpeeches: priorSpeeches ?? [],
