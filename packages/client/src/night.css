@@ -610,3 +610,44 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
   .oz-classic .game-side .oz-event-list { flex: none; max-height: max(116px, 32dvh); }
   .oz-classic:has(.game-side[data-phase="discussion"]) .oz-phase-tip { display: none; }
 }
+
+/* Explicitly opt in for this table only. */
+.oz-setup .oz-public-toggle {
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  width:100%; min-height:54px; padding:14px 16px; margin:18px 0;
+  text-align:left; color:var(--ink); font-weight:650;
+  border:1px solid #ffffff2e; border-radius:16px; background:#ffffff05;
+}
+.oz-public-toggle small {display:block; margin-top:6px; color:#c7cbd8; font-size:13px; line-height:1.6; font-weight:400}
+.oz-public-toggle i {display:flex; flex:none; align-items:center; width:44px; height:26px; padding:3px; border-radius:20px; background:#72798d}
+.oz-public-toggle i::after {content:""; border-radius:50%; background:white; width:20px; height:20px}
+.oz-public-toggle[aria-checked=true] {border-color:#e6b482; background:#fcb6670c}
+.oz-public-toggle[aria-checked=true] i {background:#ffc180}
+.oz-public-toggle[aria-checked=true] i::after {transform:translateX(18px);background:#2a1d19}
+.oz-classic .oz-guest input {min-height:44px;font-size:16px!important}
+.oz-classic .oz-guest input:focus-visible {outline:2px solid #a5e2ff!important;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference) {
+ .oz-public-toggle i::after{transition:transform 150ms ease}
+}
+.oz-classic .oz-guest:has(.oz-guest-compose) {width:min(500px,calc(100vw - 24px));border-radius:18px}
+.oz-guest-compose{
+ width:100%; padding:0 12px 8px; border-radius:18px; color:#ecf4ff;
+ border:1px solid #82caff5e; background:linear-gradient(115deg,#1c283a,#161b2b);
+}
+.oz-guest-title,.oz-guest-field,.oz-guest-caption{display:flex;align-items:center;gap:8px}
+.oz-guest-title strong{font-size:14px;color:#a8ddff}
+.oz-guest-title span,.oz-guest-caption{font-size:12px;color:#c2cbde}
+.oz-guest-title button{margin-left:auto;color:#e3ebfd;font-size:13px;border-radius:10px}
+.oz-guest-field input{flex:1;background:#0d1220;border:1px solid #667593;padding:0 10px;border-radius:12px;color:#f1f6ff}
+.oz-guest-field input::placeholder{color:#acb8ce}
+.oz-guest-field button{width:44px;height:44px;display:grid;place-items:center;flex-shrink:0}
+.oz-guest-submit{color:#0d1a2c;background:#a0dcff;border-radius:12px}
+.oz-guest-submit:disabled{background:#2f3b50;color:#a3adbc}
+.oz-guest-caption{margin-top:6px;justify-content:space-between;line-height:1.5;font-variant-numeric:tabular-nums}
+.oz-guest-caption span:last-child{white-space:nowrap}
+#root:has(.oz-classic .oz-guest-compose) .oz-unlock{bottom:auto;top:calc(12px + env(safe-area-inset-top));z-index:95}
+.oz-classic:has(.oz-guest-compose) .oz-claim:has(>button:only-child){display:none}
+@media(max-width:480px){
+ .oz-guest-compose{padding-inline:9px}
+ .oz-guest-field{gap:6px}
+}

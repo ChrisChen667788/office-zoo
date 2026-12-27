@@ -36,6 +36,7 @@ const GameCreateSchema = z.object({
   // Supported player counts — match ROLE_PRESETS in shared/src/data.
   playerCount: z.number().int().min(4).max(20),
   mode: z.string().max(32).optional(),
+  audienceTopics: z.boolean().optional(),
   // v5.8.2 — spectator's X-User-Id, optional for back-compat (older
   // clients that haven't been updated still create games successfully,
   // they just don't accumulate per-user memory). Length cap mirrors
@@ -224,6 +225,8 @@ export function setupSocketHandler(io: SocketServer) {
         {
           playerCount: config.playerCount,
           companyPackId: config.companyPackId,
+          ...(config.audienceTopics && config.mode === 'classic' && config.locale === 'zh' && !config.companyPackId
+            ? { audienceTopics: true } : {}),
           // v6.156 — 游戏语言(客户端传 locale,缺省 'zh')
           ...(config.locale ? { locale: config.locale } : {}),
           // v6.85 P2 — 双公司对抗(payload 里早有 mode 字段,白名单只放 dual;
@@ -422,22 +425,26 @@ export function setupSocketHandler(io: SocketServer) {
       if (!currentGameId) return;
       const engine = games.get(currentGameId);
       if (!engine) return;
+      const data = raw as { gameId?: unknown; receipt?: unknown } | null;
+      if (data?.gameId !== undefined && data.gameId !== currentGameId) return;
+      const receipt = typeof data?.receipt === 'string' && /^[a-zA-Z0-9_-]{1,72}$/.test(data.receipt)
+        ? { gameId: currentGameId, receipt: data.receipt } : {};
       const claims = humanClaims.get(currentGameId) ?? {};
       const role = roleOfUser(claims, socket.id);
       if (!role) {
-        socket.emit('game:human_speech_result', { ok: false, reason: 'no_role' });
+        socket.emit('game:human_speech_result', { ...receipt, ok: false, reason: 'no_role' });
         return;
       }
       const now = Date.now();
       while (humanSpeechTimes.length > 0 && humanSpeechTimes[0] < now - 60_000) humanSpeechTimes.shift();
       if (humanSpeechTimes.length >= 6) {
-        socket.emit('game:human_speech_result', { ok: false, reason: 'rate_limited' });
+        socket.emit('game:human_speech_result', { ...receipt, ok: false, reason: 'rate_limited' });
         return;
       }
       const text = typeof (raw as { text?: unknown })?.text === 'string' ? (raw as { text: string }).text : '';
       const r = engine.pushHumanSpeech(role, text);
       if (r.accepted) humanSpeechTimes.push(now);
-      socket.emit('game:human_speech_result', { ok: r.accepted, reason: r.reason });
+      socket.emit('game:human_speech_result', { ...receipt, ok: r.accepted, reason: r.reason });
     });
 
     // ── v6.154 · Phase C 真人席位 ──────────────────────────────────────────────
@@ -981,9 +988,13 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
     io.to(gameId).emit('game:grudge_vote', data);
   });
 
+  engine.on('audience_topics', (direction) => {
+    io.to(gameId).emit('game:audience_topics', { ...direction, gameId });
+  });
+
   // v6.126 — 真人场边发言:全房实时广播(event log / 弹幕两端渲染)
   engine.on('human_speech', (data: { role: string; label: string; emoji: string; text: string }) => {
-    io.to(gameId).emit('game:human_speech', data);
+    io.to(gameId).emit('game:human_speech', { ...data, gameId });
   });
 
   // v6.154 — 真人席位事件转发 ──────────────────────────────────────────────────

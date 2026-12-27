@@ -150,6 +150,7 @@ export default function Landing() {
   }, []);
   // v6.169 — 默认选中裁了么(与第一张卡一致)
   const [mode, setMode] = useState<GameMode>('fired');
+  const [audienceTopics, setAudienceTopics] = useState(false);
   const [playerCount, setPlayerCount] = useState<number>(8);
   const [isCreating, setIsCreating] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -240,6 +241,7 @@ export default function Landing() {
     if (target === 'immersive') { navigate('/immersive/new'); return; }
     pendingModeRef.current = target;
     pendingTrial.current = localTable;
+    setAudienceTopics(false);
     setIsCreating(true);
     // v5.8.2 — userId enables per-spectator chunky-style memory in
     // BaseAgent. Server treats it as optional (back-compat).
@@ -276,10 +278,11 @@ export default function Landing() {
       playerCount: target === 'dual' ? 8 : quickTable ? 6 : playerCount,
       mode: target, userId: getUserId(),
       ...(packId ? { companyPackId: packId } : {}),
+      ...(!quickTable && target === 'classic' && !packId && audienceTopics ? { audienceTopics: true } : {}),
       // v6.156 — 透传 UI locale 到服务端,由 server 决定 AI 说话语言
       locale: gameLocaleFromUiLocale(getLocale()),
     });
-  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks, presetOnly]);
+  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks, presetOnly, audienceTopics]);
 
   const [newVisitor, setNewVisitor] = useState(shouldAutoShowRules)
   const [setup, setSetup] = useState(false)
@@ -311,7 +314,7 @@ export default function Landing() {
   }, [isCreating]);
   const startMode = (key:GameMode) => {
     setError('')
-    if (key==='classic') {setSetup(true);return}
+    if (key==='classic') {setAudienceTopics(false);setSetup(true);return}
     handleStart(key)
   }
   return (
@@ -424,6 +427,12 @@ export default function Landing() {
             {companyPacks?.map(p=><button disabled={isCreating||p.npcs.length<playerCount} key={p.packId} aria-pressed={companyPackId===p.packId} onClick={()=>setCompanyPackId(p.packId)}>{p.name} · {p.npcs.length} 人</button>)}
             <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}><Glyph name="plus" size={16}/>创建主题包</button></div>
           {roster&&<button className="oz-help" disabled={isCreating} onClick={()=>navigate('/company-pack/view/'+roster.packId)}><Glyph name="people"/>查看与管理名单<Glyph name="right"/></button>}
+          {zh && !companyPackId && <button type="button" className="oz-public-toggle" role="switch"
+            aria-checked={audienceTopics} disabled={isCreating} aria-label="本局公开提问"
+            aria-describedby="oz-audience-info" onClick={() => setAudienceTopics(v => !v)}>
+            <span>本局公开提问<small id="oz-audience-info">嘉宾发言全桌可见。导演每分钟选一至两个话题，原文不交给 AI。预设角色不会即兴回应。</small></span>
+            <i aria-hidden="true" />
+          </button>}
           {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}
           <button className="oz-main" disabled={!connected||invalid||isCreating} onClick={()=>{if(needsKey&&!presetOnly)setSetup(false);setError('');handleStart('classic')}}>{!connected?'等待连接…':isCreating?'创建中…':presetOnly?'用预设台词开局':needsKey?'配置模型':'开始对局'}<Glyph name="next"/></button>
         </div>

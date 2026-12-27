@@ -216,6 +216,8 @@ export interface GameState {
 }
 
 export interface GameConfig {
+  /** Only regular Chinese classic tables with an explicit audience opt-in. */
+  audienceTopics?: boolean;
   playerCount: number;
   mapId: string;
   discussionTime: number;
