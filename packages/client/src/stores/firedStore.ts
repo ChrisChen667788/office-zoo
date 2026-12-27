@@ -1,3 +1,4 @@
+import type { NegotiationCue } from '@furball/shared';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
@@ -6,6 +7,9 @@ export interface FiredMessage {
   role: 'user' | 'hr' | 'lawyer' | 'system';
   content: string;
   timestamp: number;
+  cue?: NegotiationCue;
+  round?: number;
+  outcomeSource?: 'model' | 'round-limit' | 'unrated-limit' | null;
   scoreUnavailable?: boolean;
   scores?: FiredScores;
   keyMoment?: string;
@@ -40,6 +44,11 @@ interface FiredStore {
 
   // Conversation
   messages: FiredMessage[];
+
+  draft: string;
+  interrupted: 'opening' | 'reply' | null;
+  saveDraft: (draft: string, interrupted?: 'opening' | 'reply') => void;
+  commitReply: (reply: FiredMessage[], outcome?: FiredOutcome | null) => void;
 
   // State
   isLoading: boolean;
@@ -76,6 +85,8 @@ export const useFiredStore = create<FiredStore>()(
     (set) => ({
       scenarioId: null,
       personalityId: 'veteran',
+      draft: '',
+      interrupted: null,
       messages: [],
       isLoading: false,
       isOver: false,
@@ -83,9 +94,20 @@ export const useFiredStore = create<FiredStore>()(
       suggestions: [],
       outcome: null,
 
-      setScenario: (id) => set({ scenarioId: id }),
+      saveDraft: (draft, interrupted) => set({ draft, interrupted: interrupted ?? null }),
+      // Messages, scores and the draft change in one sessionStorage write.
+      commitReply: (reply, outcome) => set((s) => ({
+        messages: [...s.messages.filter(m => !m.retryAction), ...reply],
+        currentScores: reply.find(m => m.role === 'hr')?.scores ?? s.currentScores,
+        isOver: !!outcome,
+        outcome: outcome ?? null,
+        draft: '',
+        interrupted: null,
+      })),
 
-      setPersonality: (id) => set({ personalityId: id }),
+      setScenario: (id) => set(s => s.scenarioId === id ? s : { scenarioId: id, draft: '', interrupted: null }),
+
+      setPersonality: (id) => set(s => s.personalityId === id ? s : { personalityId: id, draft: '', interrupted: null }),
 
       addMessage: (msg) => set((s) => ({
         messages: [...s.messages, msg],
@@ -106,6 +128,8 @@ export const useFiredStore = create<FiredStore>()(
         set({
           scenarioId: null,
           personalityId: 'veteran',
+          draft: '',
+          interrupted: null,
           messages: [],
           isLoading: false,
           isOver: false,
@@ -123,6 +147,8 @@ export const useFiredStore = create<FiredStore>()(
         scenarioId: state.scenarioId,
         personalityId: state.personalityId,
         messages: state.messages,
+        draft: state.draft,
+        interrupted: state.interrupted,
         isOver: state.isOver,
         currentScores: state.currentScores,
         outcome: state.outcome,

@@ -1,4 +1,8 @@
 import { Hono } from 'hono';
+import { canStreamTurn, turnStream } from '../utils/turnStream';
+import type { SpeechPreview } from '../utils/speechStream';
+import { practiceCue, isPracticeCue } from '@furball/shared';
+import { callPreview } from '../utils/llm';
 import { completeOutput, readScore } from '../utils/modelOutput';
 import { z } from 'zod';
 import {
@@ -84,6 +88,7 @@ const ChatMessageSchema = z.object({
 });
 
 const ChatRequestSchema = z.object({
+  turnId: z.string().regex(/^[a-zA-Z0-9_-]{12,72}$/).optional(),
   scenarioId: z.string().min(1).max(64),
   personalityId: z.enum(['rookie', 'veteran', 'demon']),
   // Cap conversation length — upstream MAX_ROUNDS is 10, but we also need
@@ -314,7 +319,7 @@ firedRouter.post('/chat', async (c) => {
   try {
     const v = await validateBody(c, ChatRequestSchema);
     if (!v.ok) return v.response;
-    const { scenarioId, personalityId, messages } = v.data;
+    const { scenarioId, personalityId, messages, turnId } = v.data;
 
     const scenario = await getScenario(scenarioId);
     if (!scenario) {
@@ -367,64 +372,70 @@ firedRouter.post('/chat', async (c) => {
     // forceOver=true after the player has spoken MAX_ROUNDS times
     const forceOver = userTurnCount >= MAX_ROUNDS;
 
-    // v0.9.2 — bump play count when this is a fresh chat session.
-    // Fire-and-forget so a slow disk write never blocks LLM call below.
-    // Counts a "play" when the chat opens (isInit), not per turn — that
-    // way a 10-round game = 1 play, not 10.
-    if (isInit) {
-      const isUserScenario = !FIRED_SCENARIOS.some((s) => s.id === scenarioId);
-      if (isUserScenario) {
-        void incrementScenarioPlay(scenarioId);
-      } else {
-        seedScenarioPlays.set(scenarioId, (seedScenarioPlays.get(scenarioId) ?? 0) + 1);
+    const execute = async (preview?: SpeechPreview): Promise<Response> => {
+      const signal = preview?.signal ?? c.req.raw.signal;
+      // v0.9.2 — bump play count when this is a fresh chat session.
+      // Fire-and-forget so a slow disk write never blocks LLM call below.
+      // Counts a "play" when the chat opens (isInit), not per turn — that
+      // way a 10-round game = 1 play, not 10.
+      if (isInit) {
+        const isUserScenario = !FIRED_SCENARIOS.some((s) => s.id === scenarioId);
+        if (isUserScenario) {
+          void incrementScenarioPlay(scenarioId);
+        } else {
+          seedScenarioPlays.set(scenarioId, (seedScenarioPlays.get(scenarioId) ?? 0) + 1);
+        }
       }
-    }
 
-    const hrPrompt = isInit
-      ? `你是HR，现在把员工叫到会议室，开始这场裁员谈判。请说出你的开场白（2-3句话，符合你的性格特点和场景设定）。`
-      : forceOver
-        ? `以下是到目前为止的对话:\n${conversation}\n\n双方已经谈判了${MAX_ROUNDS}轮,现在必须给出最终答复——告诉员工公司的最终决定和赔偿方案(2-3句话)。`
-        : `以下是到目前为止的对话:\n${conversation}\n\n请以HR的身份回复员工最新的发言。`;
+      const hrPrompt = isInit
+        ? `你是HR，现在把员工叫到会议室，开始这场裁员谈判。请说出你的开场白（2-3句话，符合你的性格特点和场景设定）。`
+        : forceOver
+          ? `以下是到目前为止的对话:\n${conversation}\n\n双方已经谈判了${MAX_ROUNDS}轮,现在必须给出最终答复——告诉员工公司的最终决定和赔偿方案(2-3句话)。`
+          : `以下是到目前为止的对话:\n${conversation}\n\n请以HR的身份回复员工最新的发言。`;
 
-    // v3.7.0 — HR reply runs on the premium model (default
-    // claude-opus-4-7). All other fired-mode LLM calls stay on
-    // getModel() which is the cheap default.
-    if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
-    const hrRes = await callLLMWithTimeout('CHAT_REPLY', {
-      abortSignal: c.req.raw.signal,
-      model: chatModel('premium', getHRModel()),
-      system: systemPrompt,
-      prompt: hrPrompt,
-      maxOutputTokens: 400,
-      temperature: 0.9,
-    });
-    if (c.req.raw.signal.aborted || hrRes.cancelled) return new Response(null, { status: 499 });
-    if (!completeOutput(hrRes) || !hrRes.text.trim() || hrRes.text.trim().length > 2000) {
-      // v6.169 — 访客的 key 没配 / 被拒 / 欠费 / 限流是访客侧的事:warn 而不是 error,提示也说清原因
-      const fixable = isUserFixable(hrRes.reason);
-      routeLog[fixable ? 'warn' : 'error'](
-        { route: 'chat', reason: hrRes.reason },
-        'HR response LLM failed',
-      );
-      return c.json(
-        {
-          error:
-            fixable ? USER_FIXABLE_MESSAGE[hrRes.reason!]
-            : hrRes.reason === 'timeout'
-              ? 'HR 响应超时，请稍后重试'
-              : 'HR 服务暂时不可用，请稍后重试',
-          reason: hrRes.reason,
-        },
-        503,
-      );
-    }
-    const hrResponse = hrRes.text;
+      // v3.7.0 — HR reply runs on the premium model (default
+      // claude-opus-4-7). All other fired-mode LLM calls stay on
+      // getModel() which is the cheap default.
+      if (signal.aborted) return new Response(null, { status: 499 });
+      const request = {
+        model: chatModel('premium', getHRModel()),
+        system: systemPrompt,
+        prompt: hrPrompt,
+        maxOutputTokens: 400,
+        temperature: 0.9,
+      };
+      const hrRes = preview
+        ? await callPreview('CHAT_REPLY', request, preview)
+        : await callLLMWithTimeout('CHAT_REPLY', { ...request, abortSignal: signal });
+      if (signal.aborted || hrRes.cancelled) return new Response(null, { status: 499 });
+      if (!completeOutput(hrRes) || !hrRes.text.trim() || hrRes.text.trim().length > 2000) {
+        // v6.169 — 访客的 key 没配 / 被拒 / 欠费 / 限流是访客侧的事:warn 而不是 error,提示也说清原因
+        const fixable = isUserFixable(hrRes.reason);
+        routeLog[fixable ? 'warn' : 'error'](
+          { route: 'chat', reason: hrRes.reason },
+          'HR response LLM failed',
+        );
+        return c.json(
+          {
+            error:
+              fixable ? USER_FIXABLE_MESSAGE[hrRes.reason!]
+              : hrRes.reason === 'timeout'
+                ? 'HR 响应超时，请稍后重试'
+                : 'HR 服务暂时不可用，请稍后重试',
+            reason: hrRes.reason,
+          },
+          503,
+        );
+      }
+      const hrResponse = hrRes.text.trim();
+      const cue = practiceCue(personalityId, messages.filter(m => m.role === 'user').map(m => m.content));
+      if (!isPracticeCue(cue)) return c.json({ error: 'Invalid turn' }, 500);
 
-    // ------ 2. Score the player's performance (consistent, temperature 0.3) ------
-    // Skip scoring for initial greeting (no user input yet)
-    let scoringRaw = '';
-    if (!isInit) {
-      const scoringPrompt = `你是一位劳动法专家和谈判教练。请评估以下裁员谈判中员工的表现。
+      // ------ 2. Score the player's performance (consistent, temperature 0.3) ------
+      // Skip scoring for initial greeting (no user input yet)
+      let scoringRaw = '';
+      if (!isInit) {
+        const scoringPrompt = `你是一位劳动法专家和谈判教练。请评估以下裁员谈判中员工的表现。
 
 ${LEGAL_ADVISOR_GUARDRAIL}
 (护栏同样适用于 lawyerTip 与 outcome.summary 两个字段的文字。)
@@ -451,103 +462,111 @@ HR最新回复: ${hrResponse}
   "outcome": <如果isOver为true则返回{"compensationMonths": <number>, "maxPossible": <number>, "summary": "<结果总结>"}，否则为null>
 }`;
 
-      if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
-      const scoringRes = await callLLMWithTimeout('SCORING', {
-        abortSignal: c.req.raw.signal,
-        model: chatModel('main', getModel()),
-        system: '你是一个严格输出JSON的评分系统。只输出合法的JSON，不要输出任何其他内容。',
-        prompt: scoringPrompt,
-        maxOutputTokens: 500,
-        temperature: 0.3,
-      });
-      if (c.req.raw.signal.aborted || scoringRes.cancelled) return new Response(null, { status: 499 });
-      if (!completeOutput(scoringRes)) {
-        routeLog.warn(
-          { route: 'chat', reason: scoringRes.reason },
-          'scoring LLM failed — falling back to default scores',
-        );
-        // scoringRaw stays empty; the try/catch below will skip parsing and keep defaults
-      } else {
-        scoringRaw = scoringRes.text;
+        if (signal.aborted) return new Response(null, { status: 499 });
+        const scoringRes = await callLLMWithTimeout('SCORING', {
+          abortSignal: signal,
+          model: chatModel('main', getModel()),
+          system: '你是一个严格输出JSON的评分系统。只输出合法的JSON，不要输出任何其他内容。',
+          prompt: scoringPrompt,
+          maxOutputTokens: 500,
+          temperature: 0.3,
+        });
+        if (signal.aborted || scoringRes.cancelled) return new Response(null, { status: 499 });
+        if (!completeOutput(scoringRes)) {
+          routeLog.warn(
+            { route: 'chat', reason: scoringRes.reason },
+            'scoring LLM failed — falling back to default scores',
+          );
+          // scoringRaw stays empty; the try/catch below will skip parsing and keep defaults
+        } else {
+          scoringRaw = scoringRes.text;
+        }
       }
-    }
 
-    // Parse scoring JSON
-    let scores: TurnScores = {
-      legalKnowledge: isInit ? 0 : 50,
-      negotiationSkill: isInit ? 0 : 50,
-      emotionalControl: isInit ? 0 : 50,
-      evidenceAwareness: isInit ? 0 : 50,
+      // Parse scoring JSON
+      let scores: TurnScores = {
+        legalKnowledge: isInit ? 0 : 50,
+        negotiationSkill: isInit ? 0 : 50,
+        emotionalControl: isInit ? 0 : 50,
+        evidenceAwareness: isInit ? 0 : 50,
+      };
+      let lawyerTip: string | null = null;
+      let keyMoment: string | null = null;
+      let isOver = false;
+      let outcome: Outcome | null = null;
+
+      const parsed = scoringRaw ? readScore(scoringRaw) : null;
+      if (parsed) {
+        for (const key of Object.keys(scores) as Array<keyof TurnScores>) {
+          scores[key] = clampScore(parsed.scores[key]);
+        }
+        lawyerTip = parsed.lawyerTip ?? null;
+        keyMoment = parsed.keyMoment ?? null;
+        isOver = parsed.isOver;
+        if (parsed.outcome) {
+          outcome = {
+            ...parsed.outcome,
+            maxPossible: scenario.maxCompensation,
+            compensationMonths: Math.min(parsed.outcome.compensationMonths, scenario.maxCompensation),
+          };
+        }
+      } else if (scoringRaw) {
+        // Do not log the model's reply or JSON.parse errors containing quotes.
+        routeLog.warn({ route: 'chat' }, 'invalid model score — keeping defaults');
+      }
+
+      // Force game over after MAX_ROUNDS user exchanges
+      if (forceOver) {
+        isOver = true;
+        if (!outcome) {
+          const avgScore =
+            (scores.legalKnowledge +
+              scores.negotiationSkill +
+              scores.emotionalControl +
+              scores.evidenceAwareness) /
+            4;
+          const compensationMonths = Math.min(scenario.maxCompensation, Math.round((avgScore / 100) * scenario.maxCompensation));
+          outcome = {
+            compensationMonths,
+            maxPossible: scenario.maxCompensation,
+            summary: !parsed ? '本轮评分不可用，按游戏默认值模拟结算，不代表实际权益。' : `谈判已达${MAX_ROUNDS}轮上限,根据你的表现,最终获得${compensationMonths}个月工资补偿。`,
+          };
+        }
+      }
+
+      // Round number = how many user exchanges have been processed (including current).
+      // For init, round=0. After first user reply processed, round=1. etc.
+      // v1.3.2 — surface archetype context to the client so it can render
+      // the "🧠 HR 看了你的档案" notice on the first turn.
+      const response = {
+        hrMessage: hrResponse,
+        cue,
+        outcomeSource: !outcome ? null : parsed?.outcome ? 'model' : parsed ? 'round-limit' : 'unrated-limit',
+        scores,
+        scoreSource: isInit ? "opening" : parsed ? "model" : "default",
+        lawyerTip,
+        keyMoment,
+        isOver,
+        outcome,
+        round: userTurnCount,
+        maxRounds: MAX_ROUNDS,
+        archetypeContext: archetypeCtx ? {
+          id:    archetypeCtx.id,
+          name:  archetypeCtx.name,
+          emoji: archetypeCtx.emoji,
+          aggressiveness: archetypeCtx.aggressiveness,
+        } : null,
+      };
+
+      if (signal.aborted) return new Response(null, { status: 499 });
+      return c.json(response);
     };
-    let lawyerTip: string | null = null;
-    let keyMoment: string | null = null;
-    let isOver = false;
-    let outcome: Outcome | null = null;
-
-    const parsed = scoringRaw ? readScore(scoringRaw) : null;
-    if (parsed) {
-      for (const key of Object.keys(scores) as Array<keyof TurnScores>) {
-        scores[key] = clampScore(parsed.scores[key]);
-      }
-      lawyerTip = parsed.lawyerTip ?? null;
-      keyMoment = parsed.keyMoment ?? null;
-      isOver = parsed.isOver;
-      if (parsed.outcome) {
-        outcome = {
-          ...parsed.outcome,
-          maxPossible: scenario.maxCompensation,
-          compensationMonths: Math.min(parsed.outcome.compensationMonths, scenario.maxCompensation),
-        };
-      }
-    } else if (scoringRaw) {
-      // Do not log the model's reply or JSON.parse errors containing quotes.
-      routeLog.warn({ route: 'chat' }, 'invalid model score — keeping defaults');
+    if (canStreamTurn(c.req.header('accept'), turnId)) {
+      return turnStream(turnId, c.req.raw.signal, execute);
     }
-
-    // Force game over after MAX_ROUNDS user exchanges
-    if (forceOver) {
-      isOver = true;
-      if (!outcome) {
-        const avgScore =
-          (scores.legalKnowledge +
-            scores.negotiationSkill +
-            scores.emotionalControl +
-            scores.evidenceAwareness) /
-          4;
-        const compensationMonths = Math.round((avgScore / 100) * scenario.maxCompensation);
-        outcome = {
-          compensationMonths,
-          maxPossible: scenario.maxCompensation,
-          summary: `谈判已达${MAX_ROUNDS}轮上限,根据你的表现,最终获得${compensationMonths}个月工资补偿。`,
-        };
-      }
-    }
-
-    // Round number = how many user exchanges have been processed (including current).
-    // For init, round=0. After first user reply processed, round=1. etc.
-    // v1.3.2 — surface archetype context to the client so it can render
-    // the "🧠 HR 看了你的档案" notice on the first turn.
-    const response = {
-      hrMessage: hrResponse.trim(),
-      scores,
-      scoreSource: isInit ? "opening" : parsed ? "model" : "default",
-      lawyerTip,
-      keyMoment,
-      isOver,
-      outcome,
-      round: userTurnCount,
-      maxRounds: MAX_ROUNDS,
-      archetypeContext: archetypeCtx ? {
-        id:    archetypeCtx.id,
-        name:  archetypeCtx.name,
-        emoji: archetypeCtx.emoji,
-        aggressiveness: archetypeCtx.aggressiveness,
-      } : null,
-    };
-
-    return c.json(response);
+    return await execute();
   } catch (err) {
-    routeLog.error({ route: 'chat', err }, 'unexpected error');
+    routeLog.error({ route: 'chat' }, 'unexpected error');
     return c.json({ error: 'Internal server error' }, 500);
   }
 });

@@ -1,3 +1,6 @@
+import Glyph from '../components/ui/Glyph';
+import { readChatResponse, type ChatTurn } from '../utils/negotiationTurn';
+import { LiveTurn, PracticeHint } from '../components/NegotiationReview';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -54,6 +57,7 @@ async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   externalSignal?: AbortSignal,
+  turn?: ChatTurn,
 ) {
   const controller = new AbortController();
   const timeout = new DOMException('Request timed out', 'TimeoutError');
@@ -64,7 +68,7 @@ async function fetchWithTimeout(
   try {
     const res = await fetch(url, { ...init, signal: controller.signal });
     if (!res.ok) throw await firedChatErrorFrom(res);
-    return await res.json();
+    return turn ? await readChatResponse(res, turn, controller.signal) : await res.json();
   } catch (err) {
     if (controller.signal.reason === timeout) throw timeout;
     throw err;
@@ -80,13 +84,16 @@ async function sendChat(
     personalityId: string;
     messages: FiredMessage[];
   },
-  signal?: AbortSignal,
-) {
+  signal: AbortSignal,
+  preview: ChatTurn['preview'],
+): Promise<Awaited<ReturnType<typeof readChatResponse>>> {
+  const turnId = genId();
   return fetchWithTimeout(
     `${API_BASE}/chat`,
     {
       method: 'POST',
       headers: {
+        Accept: 'text/event-stream, application/json',
         'Content-Type': 'application/json',
         // v0.8.2 — pseudonymous id so the server can pull this user's
         // PRIOR scenario memories and inject them into the HR system
@@ -94,12 +101,14 @@ async function sendChat(
         'X-User-Id': getUserId(),
       },
       body: JSON.stringify({
+        turnId,
         scenarioId: body.scenarioId,
         personalityId: body.personalityId,
         messages: toChatMessages(body.messages),
       }),
     },
     signal,
+    { id: turnId, round: body.messages.filter(m => m.role === 'user').length, preview },
   );
 }
 
@@ -147,16 +156,18 @@ export default function FiredChat() {
     addMessage,
     setLoading,
     setSuggestions,
-    updateScores,
-    setOutcome,
-    setIsOver,
     setScenario,
     setPersonality,
     reset: resetFired,
   } = useFiredStore();
   const location = useLocation();
 
-  const [inputText, setInputText] = useState('');
+  const { draft, interrupted, saveDraft, commitReply } = useFiredStore();
+  const [preview, setPreview] = useState('');
+  const inputText = isLoading ? '' : draft;
+  const publishFor = (controller: AbortController) => (text: string) => {
+    if (inflightRef.current === controller && !controller.signal.aborted) setPreview(text);
+  };
   const [keyMomentFlash, setKeyMomentFlash] = useState<string | null>(null);
   const [showPanel, setShowPanel] = useState(false);
   useEffect(() => {
@@ -179,7 +190,12 @@ export default function FiredChat() {
 
   const suggestionsRef = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<FiredMessage | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(() => {
+    // Safari may report a failed fetch before pagehide on reload.
+    const retry = messages.at(-1)?.retryAction;
+    return !isAutostart(location.search) && draft && retry && retry !== 'init' && retry.text === draft
+      ? '已找回上次的草稿。本轮未计分，请确认后再发送。' : '';
+  });
   const resultTimer = useRef<number | undefined>(undefined);
   const flashTimer = useRef<number | undefined>(undefined);
 
@@ -217,9 +233,35 @@ export default function FiredChat() {
     });
   }, [messages, pending, isLoading, suggestions]);
 
+  const following = useRef(true);
+  useEffect(() => {
+    if (preview && following.current) messagesEndRef.current?.scrollIntoView({ block: 'end', behavior: 'instant' });
+  }, [preview]);
+
   // Abort any inflight request when navigating away
   useEffect(() => {
+    const leave = () => {
+      const active = inflightRef.current;
+      if (!active) return;
+      inflightRef.current = null;
+      active.abort();
+      suggestionsRef.current?.abort();
+      setPreview('');
+      setPending(null);
+      setLoading(false);
+    };
+    // An interrupted document can receive a fetch rejection before React
+    // unmounts. Preserve its receipt and do not replay on history restore.
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted && useFiredStore.getState().interrupted) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', restore);
     return () => {
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', restore);
       const active = inflightRef.current;
       inflightRef.current = null;
       active?.abort();
@@ -236,7 +278,18 @@ export default function FiredChat() {
   // 这样 autostart 清掉旧对话后、场景 id 没变的情况下也会补发开场白。
   useEffect(() => {
     if (autostart) return;
-    if (scenarioId && messages.length === 0 && !greetingSent.current) {
+    if (interrupted && !inflightRef.current && useFiredStore.getState().interrupted) {
+      saveDraft(draft);
+      if (interrupted === 'opening') {
+        greetingSent.current = true;
+        addMessage({ id: genId(), role: 'system', content: '上次开场中断，可重新开场或直接发言。',
+          timestamp: Date.now(), retryAction: 'init' });
+      } else {
+        setNotice('已找回上次的草稿。本轮未计分，请确认后再发送。');
+      }
+      return;
+    }
+    if (scenarioId && messages.length === 0 && !greetingSent.current && !interrupted) {
       greetingSent.current = true;
       // React's development mount probe must not submit a second paid request.
       let disposed = false;
@@ -251,8 +304,11 @@ export default function FiredChat() {
   }, [scenarioId, messages.length, autostart]);
 
   const handleInitialGreeting = async () => {
-    if (inflightRef.current) return;
+    if (inflightRef.current || messages.some(m => m.role !== 'system')) return;
     setNotice('');
+    setPreview('');
+    inputRef.current?.blur();
+    saveDraft(draft, 'opening');
     setLoading(true);
     const controller = new AbortController();
     inflightRef.current = controller;
@@ -263,7 +319,7 @@ export default function FiredChat() {
           personalityId,
           messages: [],
         },
-        controller.signal,
+        controller.signal, publishFor(controller),
       );
       if (controller.signal.aborted || inflightRef.current !== controller) return;
       if (!data.hrMessage?.trim()) throw new Error('Empty HR greeting');
@@ -273,11 +329,10 @@ export default function FiredChat() {
           role: 'hr',
           content: data.hrMessage,
           timestamp: Date.now(),
-          scores: data.scores,
-          keyMoment: data.keyMoment,
+          round: 0,
+          keyMoment: data.keyMoment ?? undefined,
         };
         addMessage(hrMsg);
-        if (data.scores) updateScores(data.scores);
         if (data.keyMoment) flashKeyMoment(data.keyMoment);
       }
       // v1.3.2 — surface archetype notice on first turn so the user knows
@@ -289,7 +344,6 @@ export default function FiredChat() {
       if (data.lawyerTip) {
         addMessage({ id: genId(), role: 'lawyer', content: data.lawyerTip, timestamp: Date.now() });
       }
-      if (data.suggestions) setSuggestions(data.suggestions);
     } catch (err) {
       if (!controller.signal.aborted && inflightRef.current === controller) {
         const isTimeout = (err as Error)?.name === 'TimeoutError';
@@ -308,6 +362,8 @@ export default function FiredChat() {
     }
     if (inflightRef.current === controller) {
       inflightRef.current = null;
+      setPreview('');
+      saveDraft(draft);
       setLoading(false);
     }
   };
@@ -323,10 +379,11 @@ export default function FiredChat() {
     if (!active) return;
     inflightRef.current = null;
     active.abort();
+    setPreview('');
+    saveDraft(draft);
     setPending(null);
     setLoading(false);
     if (pending) {
-      setInputText(pending.content);
       setNotice('已停止。草稿已恢复，本轮不计分。');
     } else {
       addMessage({ id: genId(), role: 'system', content: '开场已停止，可以重新开场或直接发言。',
@@ -350,7 +407,10 @@ export default function FiredChat() {
       };
       // Optimistic UI only. Cancelled messages never enter history or round counts.
       setPending(userMsg);
-      setInputText('');
+      inputRef.current?.blur();
+      following.current = true;
+      setPreview('');
+      saveDraft(msg, 'reply');
       setLoading(true);
       setSuggestions([]);
 
@@ -364,12 +424,11 @@ export default function FiredChat() {
             personalityId,
             messages: [...messages, userMsg],
           },
-          controller.signal,
+          controller.signal, publishFor(controller),
         );
 
         if (controller.signal.aborted || inflightRef.current !== controller) return;
         if (!data.hrMessage?.trim()) throw new Error('Empty HR reply');
-        addMessage(userMsg);
         const hrMsg: FiredMessage = {
           id: genId(),
           role: 'hr',
@@ -377,20 +436,24 @@ export default function FiredChat() {
           timestamp: Date.now(),
           scoreUnavailable: data.scoreSource === 'default',
           scores: data.scoreSource === 'default' ? undefined : data.scores,
-          keyMoment: data.keyMoment,
+          keyMoment: data.keyMoment ?? undefined,
+          cue: data.cue,
+          round: data.round,
+          outcomeSource: data.outcomeSource,
         };
-        addMessage(hrMsg);
-        if (data.scores && data.scoreSource !== 'default') updateScores(data.scores);
+        const reply = [userMsg, hrMsg];
+        if (data.lawyerTip) {
+          reply.push({ id: genId(), role: 'lawyer', content: data.lawyerTip, timestamp: Date.now() });
+        }
+        commitReply(reply, data.outcome);
         if (data.keyMoment) flashKeyMoment(data.keyMoment);
 
-        if (data.lawyerTip) {
-          addMessage({ id: genId(), role: 'lawyer', content: data.lawyerTip, timestamp: Date.now() });
-        }
-
         if (data.isOver) {
-          trackEvent('fired_chapter_complete', { scenario: scenarioId, outcome: data.outcome ?? 'unknown', turns: userTurnCount + 1 });
-          setIsOver(true);
-          if (data.outcome) setOutcome(data.outcome);
+          if (data.outcomeSource !== 'unrated-limit') {
+            trackEvent('fired_chapter_complete', {
+              scenario: scenarioId, outcome: data.outcomeSource ?? 'unknown', turns: userTurnCount + 1,
+            });
+          }
           resultTimer.current = window.setTimeout(() => navigate('/fired/result'), 2000);
         } else {
           // Optional suggestions never lock the composer or overwrite a newer turn.
@@ -412,7 +475,7 @@ export default function FiredChat() {
         }
       } catch (err) {
         if (controller.signal.aborted || inflightRef.current !== controller) return;
-        setInputText(msg);
+        saveDraft(msg);
         const isTimeout = (err as Error)?.name === 'TimeoutError';
         addMessage({
           id: genId(),
@@ -424,11 +487,12 @@ export default function FiredChat() {
       } finally {
         if (inflightRef.current === controller) {
           inflightRef.current = null;
+          setPreview('');
           setPending(null);
           setLoading(false);
           if (!useFiredStore.getState().isOver) {
             requestAnimationFrame(() => {
-              if (!document.querySelector('dialog[open]')) inputRef.current?.focus();
+              if (!inflightRef.current && !document.querySelector('dialog[open]')) inputRef.current?.focus();
             });
           }
         }
@@ -436,7 +500,7 @@ export default function FiredChat() {
     },
     [
       inputText, isLoading, isOver, scenarioId, personalityId, messages, userTurnCount,
-      addMessage, setLoading, setSuggestions, updateScores, setOutcome, setIsOver, navigate,
+      addMessage, setLoading, setSuggestions, navigate, saveDraft, commitReply,
     ],
   );
 
@@ -481,10 +545,14 @@ export default function FiredChat() {
   }, [scenarioId]);
 
   /* ---- Shared right-panel content (desktop panel + mobile drawer) ---- */
+  const lastScored = messages.filter(m => m.role === 'hr' && m.scores && m.round).at(-1);
+  const hasScore = !!lastScored || (userTurnCount > 0 && messages.some(m => m.role === 'hr' && m.round === undefined && m.scores && !m.scoreUnavailable));
   const insertSuggestion = (text: string) => {
     setShowPanel(false);
     setNotice('');
-    setInputText(prev => prev ? prev.trimEnd() + ' ' + text : text);
+    const next = inputText ? inputText.trimEnd() + ' ' + text : text;
+    if (next.length > 2000) { setNotice('草稿超过 2000 字，删减后再插入。'); return; }
+    saveDraft(next);
     requestAnimationFrame(() => inputRef.current?.focus());
   };
   const panelContent = (
@@ -547,7 +615,7 @@ export default function FiredChat() {
           className="text-xs font-bold tracking-wider uppercase mb-4"
           style={{ color: '#bbb8c6' }}
         >
-          实时评分
+          {lastScored ? 'AI 评分 · 第 ' + lastScored.round + ' 轮' : hasScore ? 'AI 评分' : '等待有效评分'}
         </h4>
         <div className="space-y-3">
           {SCORE_DIMENSIONS.map((dim) => (
@@ -557,7 +625,7 @@ export default function FiredChat() {
                   {dim.label}
                 </span>
                 <span className="text-xs font-bold" style={{ color: dim.color }}>
-                  {currentScores[dim.key]}
+                  {hasScore ? currentScores[dim.key] : '—'}
                 </span>
               </div>
               <div
@@ -568,7 +636,7 @@ export default function FiredChat() {
                   className="h-full rounded-full"
                   style={{ background: dim.color }}
                   initial={{ width: 0 }}
-                  animate={{ width: `${currentScores[dim.key]}%` }}
+                  animate={{ width: `${hasScore ? currentScores[dim.key] : 0}%` }}
                   transition={{ duration: 0.8, ease: 'easeOut' }}
                 />
               </div>
@@ -676,8 +744,16 @@ export default function FiredChat() {
           }}
         >
           <motion.button
-            onClick={() => navigate('/fired')}
-            className="min-h-[44px] text-sm px-3 py-1.5 rounded-xl"
+            onClick={() => {
+              const active = inflightRef.current;
+              inflightRef.current = null;
+              active?.abort();
+              suggestionsRef.current?.abort();
+              saveDraft('');
+              setLoading(false);
+              navigate('/fired');
+            }}
+            className="min-h-[44px] inline-flex items-center gap-1 text-sm px-3 py-1.5 rounded-xl"
             style={{
               background: 'rgba(255,255,255,0.04)',
               border: '1px solid rgba(255,255,255,0.08)',
@@ -686,7 +762,7 @@ export default function FiredChat() {
             whileHover={{ scale: 1.04, borderColor: 'rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.95)' }}
             whileTap={{ scale: 0.96 }}
           >
-            ← 退出
+            <Glyph name="back" size={16} /> 退出
           </motion.button>
           <div className="flex-1 min-w-0">
             <h2 className="text-sm font-bold truncate tracking-tight" style={{ color: 'rgba(255,255,255,0.92)' }}>
@@ -746,10 +822,10 @@ export default function FiredChat() {
 
         <button type="button" aria-label="打开场景与评分" aria-haspopup="dialog"
           className="md:hidden shrink-0 flex items-center justify-between gap-1 px-3 min-h-[44px] w-full text-xs bg-black/20 border-b border-white/10 focus-visible:outline-amber-300"
-          onClick={() => setShowPanel(true)}>
+          onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setShowPanel(true); }}>
           {SCORE_DIMENSIONS.map(dim => (
             <span key={dim.key} className="text-slate-300 tabular-nums">
-              {dim.shortLabel} <b style={{ color: dim.color }}>{currentScores[dim.key]}</b>
+              {dim.shortLabel} <b style={{ color: dim.color }}>{hasScore ? currentScores[dim.key] : '—'}</b>
             </span>
           ))}
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
@@ -758,9 +834,11 @@ export default function FiredChat() {
         </button>
 
         {/* Messages */}
-        <div role="log" aria-label="谈判记录" className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-4">
+        <div role="log" aria-label="谈判记录"
+          onScroll={({currentTarget: el}) => { following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 88; }} className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-4">
           <AnimatePresence initial={false}>
-            {messages.map((msg) => (
+            {messages.filter((msg) => !msg.retryAction ||
+              (msg === messages.at(-1) && !pending && !isLoading && !notice)).map((msg) => (
               <MessageBubble
                 key={msg.id}
                 message={msg}
@@ -773,33 +851,7 @@ export default function FiredChat() {
           </AnimatePresence>
 
           {pending && <MessageBubble key={pending.id} message={pending} />}
-          {/* Loading indicator */}
-          {isLoading && (
-            <motion.div
-              className="flex items-center gap-2 px-4 py-3"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-            >
-              <div aria-hidden="true" className="flex gap-1 motion-reduce:hidden">
-                {[0, 1, 2].map((i) => (
-                  <motion.div
-                    key={i}
-                    className="w-2 h-2 rounded-full"
-                    style={{ background: '#FF4444' }}
-                    animate={{ opacity: [0.3, 1, 0.3], scale: [0.8, 1, 0.8] }}
-                    transition={{
-                      duration: 1,
-                      repeat: Infinity,
-                      delay: i * 0.2,
-                    }}
-                  />
-                ))}
-              </div>
-              <span role="status" className="text-xs" style={{ color: '#ffc2be' }}>
-                {pending ? 'HR 正在回应…' : 'HR 正在准备开场…'}
-              </span>
-            </motion.div>
-          )}
+          {isLoading && <LiveTurn text={preview} opening={!pending} />}
 
           {/* Game over message */}
           {isOver && (
@@ -849,11 +901,14 @@ export default function FiredChat() {
               ref={inputRef}
               type="text"
               value={inputText}
-              onChange={(e) => { setInputText(e.target.value); setNotice(''); }}
+              onChange={(e) => { saveDraft(e.target.value); setNotice(''); }}
               onKeyDown={handleKeyDown}
-              disabled={isLoading || isOver}
+              disabled={isOver}
+              maxLength={2000}
+              readOnly={isLoading}
+              onFocus={() => { if (isLoading && !showPanel) stopReply(); }}
               aria-label="你的回应"
-              placeholder={isOver ? '谈判已结束' : isLoading ? '停止后可以继续编辑' : '输入你的回应…'}
+              placeholder={isOver ? '谈判已结束' : isLoading ? '点此改口，停止生成' : '输入你的回应…'}
               className="min-w-0 flex-1 px-4 py-3 rounded-xl text-base md:text-sm transition disabled:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
               style={{
                 background: 'rgba(255,255,255,0.04)',
@@ -940,23 +995,23 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
 
   if (isUser) {
     borderColor = 'rgba(59,130,246,0.3)';
-    bgColor = 'rgba(59,130,246,0.06)';
+    bgColor = 'linear-gradient(120deg,#192539,#152037)';
     textColor = 'rgba(255,255,255,0.9)';
     label = '你';
   } else if (isHR) {
-    borderColor = 'rgba(255,68,68,0.3)';
-    bgColor = 'rgba(255,68,68,0.06)';
+    borderColor = '#ffb28947';
+    bgColor = 'linear-gradient(125deg,#271f2b,#1e1c29)';
     textColor = 'rgba(255,255,255,0.85)';
     label = 'HR';
   } else if (isLawyer) {
     borderColor = 'rgba(34,197,94,0.3)';
     bgColor = 'rgba(34,197,94,0.04)';
-    textColor = 'rgba(34,197,94,0.7)';
+    textColor = '#abebc5';
     label = '律师提示';
   } else if (isSystem) {
     borderColor = 'rgba(255,200,0,0.2)';
     bgColor = 'rgba(255,200,0,0.04)';
-    textColor = 'rgba(255,200,0,0.6)';
+    textColor = '#ffe2a0';
     label = '系统';
   }
 
@@ -971,6 +1026,7 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
         className={`max-w-[85%] rounded-2xl px-4 py-3 ${isLawyer ? 'text-xs italic' : 'text-sm'}`}
         style={{
           background: bgColor,
+          borderRadius: isHR ? '20px 20px 20px 6px' : isUser ? '20px 20px 6px 20px' : undefined,
           border: `1px solid ${borderColor}`,
           color: textColor,
           backdropFilter: 'blur(10px)',
@@ -978,7 +1034,7 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
       >
         {label && (
           <div
-            className="text-[10px] font-bold uppercase tracking-wider mb-1"
+            className="text-xs font-bold uppercase tracking-wider mb-1"
             style={{
               color: isHR
                 ? '#ffab98'
@@ -1000,6 +1056,8 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
             {t('ai.legalDisclaimer')}
           </p>
         )}
+
+        {message.cue && <PracticeHint cue={message.cue} />}
 
         {/* Key moment badge */}
         {message.scoreUnavailable && (
@@ -1026,7 +1084,7 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
           <motion.button
             onClick={() => onRetry(message.retryAction)}
             disabled={isLoading}
-            className="mt-2 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-40"
+            className="mt-2 min-h-[44px] px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-60"
             style={{
               background: 'rgba(255,200,0,0.12)',
               border: '1px solid rgba(255,200,0,0.4)',
@@ -1035,7 +1093,9 @@ function MessageBubble({ message, onRetry, isLoading }: MessageBubbleProps) {
             whileHover={!isLoading ? { scale: 1.04, background: 'rgba(255,200,0,0.2)' } : {}}
             whileTap={!isLoading ? { scale: 0.96 } : {}}
           >
-            <span className="mr-1">&#x21bb;</span>
+            <svg aria-hidden="true" className="inline mr-1.5" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 3v4h4M2 7a6 6 0 1 1 1 4" />
+            </svg>
             重试
           </motion.button>
         )}

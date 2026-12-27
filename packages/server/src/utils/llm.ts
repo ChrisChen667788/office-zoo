@@ -153,16 +153,23 @@ export function reasoningCharsOf(result: { reasoning?: unknown; response?: { bod
 export async function callOpeningSpeech(
   options: Parameters<typeof streamOpening>[0], preview: SpeechPreview,
 ): Promise<LLMCallResult> {
+  return callPreview('SPEECH', options, preview);
+}
+
+export async function callPreview(
+  kind:'SPEECH'|'CHAT_REPLY', options:Parameters<typeof streamOpening>[0], preview:SpeechPreview,
+): Promise<LLMCallResult> {
   const start = Date.now();
   try {
-    const text = await streamOpening(options, preview, LLM_TIMEOUTS.SPEECH);
-    if (!text) return reportFailure('SPEECH', options, start, { ok:false, text:'', reason:'empty' });
-    recordLlmCall('SPEECH', { ok:true });
+    const text = await streamOpening(options, preview, LLM_TIMEOUTS[kind]);
+    if (!text) return reportFailure(kind, options, start, { ok:false, text:'', reason:'empty' });
+    recordLlmCall(kind, { ok:true });
     return { ok:true, text };
   } catch (err) {
+    if (preview.signal.aborted) return {ok:false, cancelled:true, text:''};
     const reason = (err as Error)?.name === 'TimeoutError' ? 'timeout' : classifyLlmError(err);
     if (reason && USER_FIXABLE.has(reason)) reportAiFailure(reason as AiFailReason);
-    return reportFailure('SPEECH', options, start, { ok:false, text:'', reason });
+    return reportFailure(kind, options, start, { ok:false, text:'', reason });
   }
 }
 
