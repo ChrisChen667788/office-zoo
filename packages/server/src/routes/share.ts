@@ -1,18 +1,7 @@
-/**
- * /api/share — endpoints supporting the viral video export pipeline.
- *
- * Only one route in v0.3.1: POST /api/share/captions. v0.4.0 will add
- * POST /api/share/render for the server-side ffmpeg pipeline + 16:9
- * horizontal output.
- */
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { generateCaptions, type CaptionInput } from '../services/highlightCaption';
-import {
-  transcodeToMp4,
-  isFfmpegAvailable,
-  MAX_INPUT_BYTES,
-} from '../services/transcodeVideo';
+import { transcodeToMp4, isFfmpegAvailable, MAX_INPUT_BYTES } from '../services/transcodeVideo';
 import { validateBody } from '../utils/validate';
 
 export const shareRoutes = new Hono();
@@ -41,14 +30,7 @@ shareRoutes.post('/captions', async (c) => {
   return c.json({ captions });
 });
 
-/** v0.4.0 — server-side transcode endpoint. Accepts a webm/mp4/etc video
- *  body (raw octet-stream), pipes through ffmpeg, returns h.264 mp4 with
- *  faststart so it plays everywhere (微信 / 抖音 / Twitter desktop).
- *
- *  Capability probe: GET /api/share/capabilities (read by client to decide
- *  whether to even surface the "🎞️ 转高清 mp4" button — when ffmpeg is
- *  missing the button is hidden so users don't see a broken affordance).
- */
+// Export is optional. Clients keep the local file when the encoder is unavailable.
 shareRoutes.get('/capabilities', async (c) => {
   return c.json({
     transcode: await isFfmpegAvailable(),
@@ -59,19 +41,28 @@ shareRoutes.get('/capabilities', async (c) => {
 shareRoutes.post('/transcode', async (c) => {
   const ct = c.req.header('content-type') ?? '';
   if (!/^video\//i.test(ct) && !/^application\/octet-stream/i.test(ct)) {
-    return c.json({ error: `unsupported content-type: ${ct}` }, 415);
+    return c.json({ error: 'Unsupported video type' }, 415);
   }
   // Hono exposes raw body via c.req.arrayBuffer().
   const raw = await c.req.arrayBuffer();
   if (raw.byteLength === 0) return c.json({ error: 'empty body' }, 400);
 
-  const result = await transcodeToMp4(Buffer.from(raw));
+  const result = await transcodeToMp4(Buffer.from(raw), c.req.raw.signal);
   if (!result.ok) {
     const status =
-      result.reason === 'no-ffmpeg' ? 503
-    : result.reason === 'too-large' ? 413
-    : result.reason === 'timeout'   ? 504
-    :                                 500;
+      result.reason === 'no-ffmpeg'
+        ? 503
+        : result.reason === 'too-large'
+          ? 413
+          : result.reason === 'busy'
+            ? 429
+            : result.reason === 'unsupported'
+              ? 415
+              : result.reason === 'cancelled'
+                ? 408
+                : result.reason === 'timeout'
+                  ? 504
+                  : 500;
     return c.json({ error: result.message, reason: result.reason }, status);
   }
 
