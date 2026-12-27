@@ -653,7 +653,7 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
 }
 
 /* Keep seat observations readable and the room action in reach on short screens. */
-#root:has(.oz-classic .oz-seat-card) .oz-unlock {bottom:auto;top:calc(12px + env(safe-area-inset-top));z-index:95}
+#root:has(.oz-classic[data-testimony="true"]) .oz-unlock {bottom:auto;top:calc(12px + env(safe-area-inset-top));z-index:95}
 .oz-sheet:has(.oz-setup){scroll-padding-block:76px 84px}
 .oz-setup .oz-main {position:sticky;bottom:10px;z-index:2;box-shadow:0 0 0 10px var(--panel)}
 .oz-setup {padding-bottom:14px}

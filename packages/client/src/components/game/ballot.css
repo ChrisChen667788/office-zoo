@@ -165,3 +165,18 @@
     display: none;
   }
 }
+.oz-director-question {
+  margin: 8px 12px;
+  padding: 10px 14px;
+  border-inline-start: 3px solid #ffca83;
+  border-radius: 0 12px 12px 0;
+  background: #282634;
+  color: #f7f4ee;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.oz-director-question strong { color: #ffd397; margin-inline-end: 10px; }
+.oz-classic .game-side[data-phase='discussion'] .oz-director-question {
+  order: -2;
+  flex-shrink: 0;
+}

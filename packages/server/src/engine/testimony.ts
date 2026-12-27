@@ -40,3 +40,57 @@ export function testimonyTable(
     !config.companyPackId
   );
 }
+
+// Read only an already published ballot. Never store a target, speaker or vote.
+export class TestimonyDirector {
+  private latest = 0;
+  private unresolved = 0;
+  private next?: string;
+
+  observe(round: number, votes: readonly string[], eliminated?: string) {
+    if (round <= this.latest) return;
+    if (round !== this.latest + 1) this.unresolved = 0;
+    this.latest = round;
+    this.next = undefined;
+    const tally = new Map<string, number>();
+    for (const v of votes) if (v && v !== 'skip') tally.set(v, (tally.get(v) ?? 0) + 1);
+    const peak = Math.max(0, ...tally.values());
+    this.unresolved = eliminated && eliminated !== 'skip' ? 0 : this.unresolved + 1;
+    if (this.unresolved >= 2) {
+      this.next =
+        peak === 0
+          ? '先别猜身份。谁能说出刚开局时，自己旁边坐着谁？'
+          : '两轮都没定论。谁能找出两份证词对不上的地方？';
+      this.unresolved = 0;
+    } else if (peak >= 3) {
+      this.next = '先替被怀疑的人想一想。哪条证据也可能有别的解释？';
+    }
+  }
+
+  question(round: number) {
+    return round === this.latest + 1 ? this.next : undefined;
+  }
+}
+
+// Lexical proxies for review, not a judgement about the truth of a claim.
+// Aggregate only, never log speech, private clues or participant identities.
+export function mentionStats(
+  lines: readonly { playerId: string; playerName: string; text: string }[],
+  clues: ReadonlyMap<string, Observation>,
+) {
+  const names = new Map(lines.map((s) => [s.playerId, s.playerName]));
+  let eligible = 0,
+    mentions = 0,
+    responses = 0;
+  const previous = new Set<string>();
+  for (const line of lines) {
+    const target = names.get(clues.get(line.playerId)?.targetId ?? '');
+    if (target) {
+      eligible++;
+      if (line.text.includes(target)) mentions++;
+    }
+    if ([...previous].some((name) => name && line.text.includes(name))) responses++;
+    previous.add(line.playerName);
+  }
+  return { eligible, mentions, opportunities: Math.max(0, lines.length - 1), responses };
+}

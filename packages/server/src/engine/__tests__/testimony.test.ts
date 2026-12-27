@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { GamePhase } from '@furball/shared';
 import { GameEngine } from '../GameEngine';
-import { collectObservations, testimonyTable } from '../testimony';
+import { collectObservations, testimonyTable, TestimonyDirector, mentionStats } from '../testimony';
 import * as llm from '../../utils/llm';
 import { BaseAgent } from '../../agents/BaseAgent';
 import { publicStateSnapshot } from '../../socket/socketHandler';
@@ -154,4 +154,62 @@ it('closing a room during count cancels the disclosure', async () => {
   await t;
   expect(notice).not.toHaveBeenCalled();
   expect(e.getSerializedState().ballotResult).toBeUndefined();
+});
+
+it('issues one prompt after two consecutive inconclusive rounds and ignores duplicate or stale counts', () => {
+  const director = new TestimonyDirector();
+  director.observe(1, ['skip']);
+  director.observe(1, ['a', 'a', 'a'], 'a');
+  expect(director.question(2)).toBeUndefined();
+  director.observe(2, ['a', 'b']);
+  director.observe(1, []);
+  expect(director.question(2)).toBeUndefined();
+  expect(director.question(3)).toContain('证词');
+  expect(director.question(4)).toBeUndefined();
+  director.observe(3, []);
+  expect(director.question(4)).toBeUndefined();
+  director.observe(4, ['skip', 'skip', 'skip']);
+  expect(director.question(5)).toContain('旁边');
+  director.observe(5, ['a', 'b']);
+  director.observe(7, []);
+  expect(director.question(8)).toBeUndefined();
+});
+
+it('counts names in allegations and denials without saving the lines or assuming truth', () => {
+  const lines = [
+    { playerId: 'a', playerName: '安安', text: '我看到阿白离开了，报表准是他拿的。' },
+    { playerId: 'b', playerName: '阿白', text: '安安看错了，我没离开过。' },
+    { playerId: 'c', playerName: '三七', text: '我当时不在。' },
+  ];
+  const clues = new Map(
+    ['b', 'a', 'b'].map((targetId, i) => [lines[i].playerId, { targetId, round: 1, prompt: '', line: '' }]),
+  );
+  expect(mentionStats(lines, clues)).toEqual({ eligible: 3, mentions: 2, opportunities: 2, responses: 1 });
+  expect(mentionStats([], clues)).toEqual({ eligible: 0, mentions: 0, opportunities: 0, responses: 0 });
+});
+
+it('only displays the concentration question at the next discussion, including on reconnect', async () => {
+  vi.useFakeTimers();
+  const { e, inner } = trial();
+  const [a, b, c, d] = e.state.players;
+  try {
+    inner.beginBallot();
+    e.state.votes = { [a.id]: d.id, [b.id]: d.id, [c.id]: d.id };
+    e.state.phase = GamePhase.VOTE_RESULT;
+    const task = inner.revealBallot();
+    await vi.advanceTimersByTimeAsync(1349);
+    expect(publicStateSnapshot(e).directorQuestion).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2351);
+    await task;
+    expect(publicStateSnapshot(e).directorQuestion).toBeUndefined();
+    e.state.round++;
+    e.state.phase = GamePhase.DISCUSSION;
+    const cue = publicStateSnapshot(e).directorQuestion;
+    expect(cue).toContain('别的解释');
+    expect(publicStateSnapshot(e).directorQuestion).toBe(cue);
+    e.state.phase = GamePhase.VOTING;
+    expect(publicStateSnapshot(e).directorQuestion).toBeUndefined();
+  } finally {
+    e.destroy();
+  }
 });

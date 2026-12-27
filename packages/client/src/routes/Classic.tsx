@@ -152,6 +152,7 @@ export default function Classic() {
   const [trialRoom, setTrialRoom] = useState<string>();
   const testimony = !!gameId && gameId === trialRoom;
   const [ballot, setBallot] = useState<BallotResult>();
+  const [directorQuestion, setDirectorQuestion] = useState<{ round:number; text:string }>();
   const [sealed, setSealed] = useState(false);
   const [note, setNote] = useState<{playerId:string; text:string; round:number}>();
   const seenBallot = useRef('');
@@ -393,6 +394,7 @@ export default function Classic() {
       // A socket can still receive the previous room's final snapshot.
       if (state.id && state.id !== gameId) return;
       setTrialRoom(state.testimony ? state.id : undefined);
+      setDirectorQuestion(state.directorQuestion ? { round:state.round, text:state.directorQuestion } : undefined);
       setSealed(state.ballotSealed === true);
       if (state.testimony && state.ballotResult) setBallot(state.ballotResult);
       setPublicTable(state.audienceTopics === true ? state.id : undefined);
@@ -1189,6 +1191,9 @@ export default function Classic() {
               })}
             </AnimatePresence>
           </div>
+
+          {testimony && directorQuestion?.round === round && phase === 'discussion' &&
+            <aside role="status" className="oz-director-question"><strong>导演追问</strong>{directorQuestion?.text}</aside>}
 
           {/* v6.8 P4.2 — discussion wave progress bar. Shown only while
                server is emitting progress for the current discussion. The

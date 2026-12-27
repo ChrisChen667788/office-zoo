@@ -56,6 +56,7 @@ export interface SerializedGameState {
   audienceTopics?: boolean;
   testimony?: boolean;
   ballotSealed?: boolean;
+  directorQuestion?: string;
   ballotResult?: { round:number; name?:string; personality?:string; total:number; support:number };
   id: string;
   phase: GamePhase;

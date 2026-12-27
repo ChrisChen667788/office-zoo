@@ -1,4 +1,4 @@
-import { collectObservations, testimonyTable, type Observation } from './testimony';
+import { collectObservations, testimonyTable, TestimonyDirector, mentionStats, type Observation } from './testimony';
 import { nanoid } from 'nanoid';
 import { isHosted } from '../utils/deployProfile';
 import { currentByok, keyMode, serverKeyConfigured } from '../utils/aiClient';
@@ -425,6 +425,7 @@ export class GameEngine extends EventEmitter {
   private readonly audience?: AudienceDirector;
   private readonly testimony: boolean;
   private observations = new Map<string, Observation>();
+  private readonly director = new TestimonyDirector();
   private revealedRound = -1;
   private ballotResult?: SerializedGameState['ballotResult'];
   private previousGhostUse = new Set<string>();
@@ -1236,7 +1237,8 @@ export class GameEngine extends EventEmitter {
   private async runDiscussion(): Promise<void> {
     const alive = this.alivePlayers();
     const dead = this.deadPlayers();
-    const context = this.buildDiscussionContext();
+    const question = this.director.question(this.state.round);
+    const context = this.buildDiscussionContext() + (question ? '\n【导演追问】' + question : '');
 
     // v6.fix — precommittedSpeeches.clear() 已移到主循环 round++ 之后,
     // 在这里清空会导致读取前就清掉 FREE_ROAM 阶段提交的预发言。
@@ -1448,6 +1450,9 @@ export class GameEngine extends EventEmitter {
       this.emit('seat_timeout', { playerId: player.id, kind: 'speech' });
     }
 
+    if (this.testimony) {
+      this.log.info({ round: this.state.round, ...mentionStats(speeches, this.observations) }, 'testimony name mentions');
+    }
     // Remember this round's speeches so future rounds can reference them
     this.lastRoundSpeeches = speeches.map((s) => ({ name: s.playerName, text: s.text }));
 
@@ -1813,6 +1818,9 @@ export class GameEngine extends EventEmitter {
     });
 
     if (this.testimony) {
+      this.director.observe(this.state.round, [
+        ...Object.values(this.state.votes), ...Object.values(this.state.ghostVotes),
+      ], eliminated);
       this.recordSuspicions();
       for (const detail of this.sealedGrudges) this.emit('grudge_vote', detail);
       this.sealedGrudges = [];
@@ -2191,6 +2199,8 @@ export class GameEngine extends EventEmitter {
        this.state.phase === GamePhase.GAME_OVER);
     return {
       ...(this.testimony ? { testimony: true, ballotSealed: sealed } : {}),
+      ...(this.testimony && this.state.phase === GamePhase.DISCUSSION
+        ? { directorQuestion: this.director.question(this.state.round) } : {}),
       ...(this.testimony && this.state.phase === GamePhase.VOTE_RESULT && !sealed
         ? { ballotResult: this.ballotResult } : {}),
       id: this.state.id,
