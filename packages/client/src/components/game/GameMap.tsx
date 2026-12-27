@@ -1,5 +1,6 @@
 import { useRef, useEffect, useCallback } from 'react';
-import { layoutMarkers, type Marker } from './mapLabels';
+import { useReducedMotion } from 'framer-motion';
+import { layoutMarkers, signSlot, type Marker } from './mapLabels';
 import { activityIcons, itemIcons } from '../../constants/icons';
 import { ROOM_FURNITURE, FURNITURE_TYPES, type FurnitureKind } from '@furball/shared';
 import { drawFurnitureSprite } from './drawFurniture';
@@ -52,6 +53,8 @@ interface GameMapProps {
   avatarUrls?: Record<string, string>;
   /** Highlight + pulse the currently-speaking player. */
   currentSpeakerId?: string | null;
+  focusId?: string;
+  lens?: React.RefObject<HTMLCanvasElement>;
   /** v6.22 — map of ghost playerId → candidate playerId they voted for
    *  this round. Used to draw a "👻 N" dot above any alive player who
    *  was indicted by the ex-coworker group. Survives across rounds
@@ -160,7 +163,7 @@ function mix(a: [number, number, number], b: [number, number, number], t: number
 }
 
 function drawIsoRoom(ctx: CanvasRenderingContext2D, room: RoomDef) {
-  const { gridX: gx, gridY: gy, width: w, height: h, color, label } = room;
+  const { gridX: gx, gridY: gy, width: w, height: h, color } = room;
   const [r, g, b] = hexToRgb(color);
 
   // Floor corners in iso screen space
@@ -271,27 +274,35 @@ function drawIsoRoom(ctx: CanvasRenderingContext2D, room: RoomDef) {
   ctx.lineTo(bl.sx, bl.sy - wallH);
   ctx.stroke();
 
-  // ── Room label — small glass tag pinned to the back-LEFT corner of the
-  //    room (top-left in iso) so it never overlaps avatars or furniture.
-  //    Old version painted it on the floor centre, which got covered by
-  //    settled players.
-  const labelText = label;
-  ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+}
+
+// Draw these after the furniture pass and the final collision solution.
+function drawRoomSigns(ctx: CanvasRenderingContext2D, markers: ReadonlyMap<string, Marker>,
+  reduced: boolean) {
+  const occupied = Array.from(markers.values(), ({sx,sy}) => ({
+    x:sx-38, y:sy-(reduced ? 52 : 70), w:76, h:reduced ? 82 : 100,
+  }));
+  ctx.save();
+  ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  const labelW = ctx.measureText(labelText).width + 14;
-  const labelH = 16;
-  const labelX = tl.sx + 4;
-  const labelY = tl.sy - wallH + 4;
-  ctx.fillStyle = `rgba(${baseRgb[0]},${baseRgb[1]},${baseRgb[2]},0.9)`;
-  ctx.beginPath();
-  ctx.roundRect(labelX, labelY, labelW, labelH, 4);
-  ctx.fill();
-  ctx.strokeStyle = `rgba(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)},0.65)`;
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
-  ctx.fillStyle = '#f4f4ff';
-  ctx.fillText(labelText, labelX + 7, labelY + labelH / 2 + 0.5);
+  for (const room of ROOMS) {
+    const {sx,sy} = toIso(room.gridX, room.gridY);
+    const slot = signSlot({x:sx+4, y:sy-WALL_H*1.3+4, w:ctx.measureText(room.label).width+14, h:18}, occupied);
+    if (!slot) continue;
+    occupied.push(slot);
+    const { x, y, w, h } = slot;
+    ctx.fillStyle = '#121827ed';
+    ctx.beginPath();
+    ctx.roundRect(x,y,w,h,5);
+    ctx.fill();
+    ctx.strokeStyle = room.color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#dce4f2';
+    ctx.fillText(room.label, x+7, y+h/2+0.5);
+  }
+  ctx.restore();
 }
 
 function drawCorridors(ctx: CanvasRenderingContext2D, t: number) {
@@ -350,10 +361,14 @@ function drawPlayer(
   // Soft floor shadow — wide ellipse, low alpha so multiple players in the
   // same room don't form a black smudge.
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.42)';
-  ctx.filter = 'blur(1.5px)';
+  ctx.translate(cx, cy + radius - 2);
+  ctx.scale(1, 0.28);
+  const shade = ctx.createRadialGradient(0, 0, 2, 0, 0, radius + 4);
+  shade.addColorStop(0, 'rgba(0,0,0,0.50)');
+  shade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shade;
   ctx.beginPath();
-  ctx.ellipse(cx, cy + radius - 2, radius + 2, 5, 0, 0, Math.PI * 2);
+  ctx.arc(0, 0, radius + 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -648,9 +663,87 @@ const ACTIVITY_ICON_KEYS: Record<string, keyof typeof activityIcons> = {
 
 /* ---------- Component ----------------------------------------------- */
 
-export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = null, ghostVotes = {}, hotNames = [], onPositions }: GameMapProps) {
+/** v0.5+ — project a logical-world (x, y) into the existing isometric
+ *  screen-space the rest of the renderer uses. We piggyback on `toIso`
+ *  by mapping logical coords (0..LOGICAL_W × 0..LOGICAL_H) onto the
+ *  same grid space (0..GRID_COLS × 0..GRID_ROWS) the room defs live in.
+ *  Rough scale only — visual placement, not physics. */
+function worldToIso(wx: number, wy: number) {
+  const gx = (wx / LOGICAL_W) * 8;   // 8 grid cols ≈ map width
+  const gy = (wy / LOGICAL_H) * 7;   // 7 grid rows ≈ map height
+  return toIso(gx, gy);
+}
+
+// ── v0.6.3 furniture layer (canvas-drawn) ─────────────────────────
+//   Replaces the v0.6.0 PNG sticker approach which had two problems:
+//   (1) Minimax JPEG-with-white-bg looked like trading cards on the
+//   dark map; (2) sprites were ~110px each → cluttered. Now each kind
+//   is hand-drawn from primitives in drawFurniture.ts at ~30px scale,
+//   matching the iso/glass aesthetic of the rooms.
+//   Painted AFTER rooms (sits on the floor, not behind walls) but
+//   BEFORE players (doesn't occlude character heads). Sort by Y so
+//   back rows of desks render behind front rows.
+const furniturePlaced = ROOM_FURNITURE.map((f) => {
+  const def = FURNITURE_TYPES[f.kind as FurnitureKind];
+  // Anchor on the FRONT-CENTRE of the furniture footprint (highest Y
+  // edge) so canvas drawers can paint upward from the ground. Visually
+  // reads as "object sitting on the floor" instead of "floating above".
+  const groundCx = f.x + def.w / 2;
+  const groundCy = f.y + def.h;            // bottom edge in logical coords
+  const c = worldToIso(groundCx, groundCy);
+  // Visual scale derives from logical footprint width — chairs end up
+  // smaller than sofas naturally without per-kind manual tuning.
+  const scale = Math.max(0.65, Math.min(1.4, def.w / 36));
+  return { f, sx: c.sx, sy: c.sy, scale };
+}).sort((a, b) => a.sy - b.sy);
+
+function drawOffice(ctx: CanvasRenderingContext2D, tSec: number) {
+  // ── v0.6.4 background — radial light from upper-centre simulating a
+  //    skylight, plus a deep purple vignette in the corners. Gives the
+  //    map theatrical depth without baked lightmaps.
+  const bgRad = ctx.createRadialGradient(CANVAS_W / 2, 0, 60, CANVAS_W / 2, CANVAS_H, CANVAS_W * 0.85);
+  bgRad.addColorStop(0,    '#1a1d3a');
+  bgRad.addColorStop(0.45, '#10112a');
+  bgRad.addColorStop(1,    '#06061a');
+  ctx.fillStyle = bgRad;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Subtle grid (v0.6.4: no-op — kept for API stability)
+  drawIsoGrid(ctx, 10, 8);
+
+  // Corridors behind rooms — animated dashed cyan paths
+  drawCorridors(ctx, tSec);
+
+  // Sort rooms back-to-front (ascending gridX + gridY for painter's algorithm)
+  const sortedRooms = [...ROOMS].sort(
+    (a, b) => (a.gridX + a.gridY) - (b.gridX + b.gridY),
+  );
+
+  // Draw rooms
+  for (const room of sortedRooms) {
+    drawIsoRoom(ctx, room);
+  }
+
+  // tSec already defined at top of drawFrame — used here for LED blink,
+  // coffee steam, CCTV scan-line, elevator arrow pulse.
+  for (const { f, sx, sy, scale } of furniturePlaced) {
+    drawFurnitureSprite(ctx, f.kind, sx, sy, scale, tSec);
+  }
+}
+
+export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = null, ghostVotes = {}, hotNames = [], onPositions, focusId, lens }: GameMapProps) {
+  const reduced = useReducedMotion();
   const markers = useRef(new Map<string, Marker>());
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const backdrop = useRef<HTMLCanvasElement | null>(null);
+  const displayWidth = useRef(CANVAS_W);
+  useEffect(() => {
+    const element = canvasRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => { displayWidth.current = entry.contentRect.width; });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   // v6.69 — onPositions via ref so the RAF loop reads the latest without re-subscribing.
   const onPositionsRef = useRef(onPositions);
   onPositionsRef.current = onPositions;
@@ -802,14 +895,17 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = window.devicePixelRatio || 1;
+    // Keep one logical pixel for the lens, but a 390px screen at 2x does
+    // not need a 1800px backing store. Use small buckets during resizes.
+    const scale = (window.devicePixelRatio || 1) * displayWidth.current / CANVAS_W;
+    const dpr = Math.min(2, Math.max(1, Math.ceil(scale * 2) / 2));
     // Assigning either backing dimension clears the entire drawing state.
     if (canvas.width !== Math.floor(CANVAS_W*dpr)) canvas.width = CANVAS_W*dpr;
     if (canvas.height !== Math.floor(CANVAS_H*dpr)) canvas.height = CANVAS_H*dpr;
     // v6.25 P2 — style.width/height now controlled by the
     // gamemap-canvas-responsive CSS class (width: 900px max-width: 100%
     // + aspect-ratio: 900/550), so mobile shrinks gracefully. Internal
-    // pixel buffer above stays full-DPR 900×550 — server position math
+    // pixel density tracks the displayed size — server position math
     // never sees the CSS size.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -817,63 +913,23 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     ctx.save();
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
-    // ── v0.6.4 background — radial light from upper-centre simulating a
-    //    skylight, plus a deep purple vignette in the corners. Gives the
-    //    map theatrical depth without baked lightmaps.
-    const bgRad = ctx.createRadialGradient(CANVAS_W / 2, 0, 60, CANVAS_W / 2, CANVAS_H, CANVAS_W * 0.85);
-    bgRad.addColorStop(0,    '#1a1d3a');
-    bgRad.addColorStop(0.45, '#10112a');
-    bgRad.addColorStop(1,    '#06061a');
-    ctx.fillStyle = bgRad;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // Time in seconds — used by corridors / dust / furniture animations.
-    // performance.now() is monotonic (immune to system clock jumps).
-    const tSec = performance.now() / 1000;
-
-    // Subtle grid (v0.6.4: no-op — kept for API stability)
-    drawIsoGrid(ctx, 10, 8);
-
-    // Corridors behind rooms — animated dashed cyan paths
-    drawCorridors(ctx, tSec);
-
-    // Sort rooms back-to-front (ascending gridX + gridY for painter's algorithm)
-    const sortedRooms = [...ROOMS].sort(
-      (a, b) => (a.gridX + a.gridY) - (b.gridX + b.gridY),
-    );
-
-    // Draw rooms
-    for (const room of sortedRooms) {
-      drawIsoRoom(ctx, room);
-    }
-
-    // ── v0.6.3 furniture layer (canvas-drawn) ─────────────────────────
-    //   Replaces the v0.6.0 PNG sticker approach which had two problems:
-    //   (1) Minimax JPEG-with-white-bg looked like trading cards on the
-    //   dark map; (2) sprites were ~110px each → cluttered. Now each kind
-    //   is hand-drawn from primitives in drawFurniture.ts at ~30px scale,
-    //   matching the iso/glass aesthetic of the rooms.
-    //   Painted AFTER rooms (sits on the floor, not behind walls) but
-    //   BEFORE players (doesn't occlude character heads). Sort by Y so
-    //   back rows of desks render behind front rows.
-    const furniturePlaced = ROOM_FURNITURE.map((f) => {
-      const def = FURNITURE_TYPES[f.kind as FurnitureKind];
-      // Anchor on the FRONT-CENTRE of the furniture footprint (highest Y
-      // edge) so canvas drawers can paint upward from the ground. Visually
-      // reads as "object sitting on the floor" instead of "floating above".
-      const groundCx = f.x + def.w / 2;
-      const groundCy = f.y + def.h;            // bottom edge in logical coords
-      const c = worldToIso(groundCx, groundCy);
-      // Visual scale derives from logical footprint width — chairs end up
-      // smaller than sofas naturally without per-kind manual tuning.
-      const scale = Math.max(0.65, Math.min(1.4, def.w / 36));
-      return { f, sx: c.sx, sy: c.sy, scale };
-    }).sort((a, b) => a.sy - b.sy);
-
-    // tSec already defined at top of drawFrame — used here for LED blink,
-    // coffee steam, CCTV scan-line, elevator arrow pulse.
-    for (const { f, sx, sy, scale } of furniturePlaced) {
-      drawFurnitureSprite(ctx, f.kind, sx, sy, scale, tSec);
+    const tSec = reduced ? 0 : performance.now() / 1000;
+    // Reduced motion also lets us reuse the floor, walls and furniture on
+    // low-power devices. In normal motion their LEDs and steam stay live.
+    if (reduced) {
+      const bg = backdrop.current ??= document.createElement('canvas');
+      if (bg.width !== canvas.width || bg.height !== canvas.height) {
+        bg.width = canvas.width;
+        bg.height = canvas.height;
+        const paint = bg.getContext('2d');
+        if (paint) {
+          paint.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawOffice(paint, 0);
+        }
+      }
+      ctx.drawImage(bg, 0, 0, CANVAS_W, CANVAS_H);
+    } else {
+      drawOffice(ctx, tSec);
     }
 
     // ── Player layout pass ────────────────────────────────────────────
@@ -895,17 +951,6 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       const roomId = p.position?.room || '开放工区';
       if (!settledByRoom.has(roomId)) settledByRoom.set(roomId, []);
       settledByRoom.get(roomId)!.push(p);
-    }
-
-    /** v0.5+ — project a logical-world (x, y) into the existing isometric
-     *  screen-space the rest of the renderer uses. We piggyback on `toIso`
-     *  by mapping logical coords (0..LOGICAL_W × 0..LOGICAL_H) onto the
-     *  same grid space (0..GRID_COLS × 0..GRID_ROWS) the room defs live in.
-     *  Rough scale only — visual placement, not physics. */
-    function worldToIso(wx: number, wy: number) {
-      const gx = (wx / LOGICAL_W) * 8;   // 8 grid cols ≈ map width
-      const gy = (wy / LOGICAL_H) * 7;   // 7 grid rows ≈ map height
-      return toIso(gx, gy);
     }
 
     /** Resolve (toX, toY) for one player based on commute / room.
@@ -982,7 +1027,7 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     //    clients without `realtimeMode.current` skip this entirely.
     //    Footprints are timestamped with `performance.now()` (monotonic) so
     //    we re-fetch it here rather than re-using `now` (Date.now()).
-    if (realtimeMode.current && footprints.current.length > 0) {
+    if (!reduced && realtimeMode.current && footprints.current.length > 0) {
       // v0.6.3 — toned down: smaller radius (was 6→10, now 3→5) and lower
       // peak alpha (was 0.55, now 0.22). The old version drew big disco
       // dots that competed with the furniture sprites for visual weight.
@@ -1069,13 +1114,15 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     }
     ctx.restore();
 
+    drawRoomSigns(ctx, markers.current, !!reduced);
+
     // ── Speaker pulse — drawn FIRST so it sits behind the player avatar.
     //    Uses a sine wave keyed on `now` so the ring breathes at ~1.4 Hz.
     if (speakerRef.current) {
       const speaker = drawList.find(d => d.speakerHere);
       if (speaker?.p.isAlive) {
         const { sx, sy } = speaker;
-        const phase = (now % 1400) / 1400;          // 0..1
+        const phase = reduced ? 0 : (now % 1400) / 1400;          // 0..1
         const ringR = 24 + Math.sin(phase * Math.PI * 2) * 6;
         const alpha = 0.35 + Math.sin(phase * Math.PI * 2) * 0.18;
         ctx.save();
@@ -1185,7 +1232,7 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       // free_roam idle → 📱/🥱. Bubble shows 4s every 10s per player.
       // Deterministic per (id, slot) so frames don't shimmer.
       // v6.101(审计 F11)— 正在发言的鼠不冒 idle 气泡:发言光圈 + 摸鱼 emoji 同框很分裂。
-      if (p.isAlive && p.id !== speakerRef.current) {
+      if (!reduced && p.isAlive && p.id !== speakerRef.current) {
         let nearestKind: FurnitureKind | null = null;
         let nearestDistSq = PROX_PX * PROX_PX;
         for (const fp of furniturePlaced) {
@@ -1205,14 +1252,14 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
           nearestFurnitureKind: nearestKind,
           tSec,
         });
-        if (frame && sy>72 && !drawList.some(other => other.p.id!==p.id &&
-            Math.abs(other.sx-sx)<40 && sy>other.sy && sy-other.sy<100)) {
+        if (frame && sy>74 && !drawList.some(other => other.p.id!==p.id &&
+            Math.abs(other.sx-sx)<49 && sy>other.sy && sy-other.sy<104)) {
           const bx = sx;
-          // sy - 50 puts bubble center well above the name pill (which
-          // lives at sy - 37 to sy - 22). 10-px tail still touches the
+          // sy - 55 puts bubble center well above the name pill (which
+          // lives at sy - 41 to sy - 23). The tail points at the
           // name from above so the bubble reads as "speaks for this rat"
           // not "floats randomly".
-          const by = sy - 50 - frame.yOffset;
+          const by = sy - 55 - frame.yOffset;
           ctx.save();
           ctx.globalAlpha = frame.alpha;
           // Bubble — deep cosmic violet fill, gold rim. Brand-matched
@@ -1331,7 +1378,40 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     }
     ctx.restore();
-  }, [players, avatarUrls, currentSpeakerId]);
+    // Sample only the visible board. Same projection and collision solution as
+    // the player glyph, including intermediate movement frames. No second RAF.
+    const selected = focusId && markers.current.get(focusId);
+    if (selected) {
+      const { sx, sy } = selected;
+      const target = lens?.current;
+      if (target) {
+        const detail = target.getContext('2d');
+        detail?.drawImage(canvas, (sx - 24) * dpr, (sy - 24) * dpr, 48 * dpr, 48 * dpr,
+          0, 0, target.width, target.height);
+      }
+      // Open corners leave both the speaker halo and company ring legible.
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.beginPath();
+      for (const sign of [-1, 1]) {
+        ctx.moveTo(sign * 31, -11);
+        ctx.lineTo(sign * 31, -21);
+        ctx.lineTo(sign * 26, -21);
+        ctx.moveTo(sign * 31, 14);
+        ctx.lineTo(sign * 31, 26);
+        ctx.lineTo(sign * 19, 26);
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#07191c';
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#85e0c2';
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, [players, avatarUrls, currentSpeakerId, focusId, lens, reduced]);
 
   // RAF loop — drives the lerp + pulse animations. Re-uses `drawFrame` which
   // re-reads playersRef.current internally, so we don't need to add it as a
@@ -1414,7 +1494,7 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     // resizes the display box.
     <canvas
       ref={canvasRef}
-      className="gamemap-canvas-responsive" role="img" aria-label="办公室地图，人员状态可从在职名单查看"
+      className="gamemap-canvas-responsive" role="img" aria-label="办公室地图，可从在职名单定位同事"
       style={{
         borderRadius: 16,
         border: '1px solid rgba(47,184,255,0.12)',

@@ -49,12 +49,25 @@ const server = http.createServer((req, res) => {
 });
 const io = new Server(server, { serveClient: false }),
   rooms = new Map();
+// Delay the namespace acknowledgement after transport recovery. The
+// manager's reconnect callback can fire before the socket has its id.
+let boardStarts = 0, boardJoins = 0;
+io.use((s,next) => {
+  if (s.handshake.headers['x-oz-board'] && boardJoins) setTimeout(next, 300);
+  else next();
+});
 io.on('connection', (s) =>
   s
     .on('game:create', () =>
       s.emit('game:created', { gameId: 'voice-immersive' + s.handshake.headers['x-oz-test-view'] }),
     )
-    .on('game:start', (game) => rooms.set(game, s)),
+    .on('game:join', (game) => {
+      if (game === 'board-recovery') { boardJoins++; rooms.set(game, s); }
+    })
+    .on('game:start', (game) => {
+      if (game === 'board-recovery') boardStarts++;
+      rooms.set(game, s);
+    }),
 );
 const names = [
   '小吴',
@@ -455,12 +468,138 @@ const voiceTest = async (browser, base, mode, width, missing = false) => {
   }
 };
 
+// Keep the network transport real but control the timing and payloads. In
+// particular a new socket id does not mean a fresh roster has arrived.
+async function checkFollowRecovery(browser, base) {
+  const id = 'board-recovery';
+  const page = await browser.newPage({ viewport:{width:320,height:660}, locale:'zh-CN',
+    reducedMotion:'reduce', extraHTTPHeaders:{'x-oz-board':'delayed'} });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+  page.setDefaultTimeout(9000);
+  const status = page.locator('.oz-board-focus');
+  const shot = async name=>page.screenshot({path:image('board-'+name), quality:94});
+  const roster = page.locator('.oz-roster-open');
+  const all = page.locator('.oz-rollcall button');
+  const until = async text=>status.getByText(text,{exact:false}).first().waitFor();
+  const session = async old => {
+    for (let i=0; i<90 && (!rooms.get(id) || rooms.get(id)===old); i++) await page.waitForTimeout(100);
+    const s = rooms.get(id);
+    assert(s && s !== old,'missing room subscription at join ' + (boardJoins+1) + ', starts: ' + boardStarts);
+    return s;
+  };
+  const cast = players.map((p,i)=>({
+    ...p, companyId: i%2===0?'a':'b', name:i<2?'小吴':i===3?'NightShift-特别项目小组的值班同事-Antoinette-Winter':'同事'+i,
+  })).slice(0,8);
+  const state = { id, players:cast, phase:'discussion', round:2, mode:'dual', market:{a:15,b:35},
+    taskProgress:20, votes:{}, ghostVotes:{}, winner:null };
+  try {
+    await page.goto(base + '/classic/' + id);
+    let s = await session();
+    s.emit('game:state',state);
+    await roster.click();
+    await all.nth(3).waitFor();
+    assert.equal(await all.count(),8);
+    assert(await all.evaluateAll(els=>els.every(e=>e.scrollWidth<=e.clientWidth && e.offsetHeight>=44)));
+    await shot('long-name');
+    await all.nth(1).click();
+    await until('茶水间');
+    await until('B 司');
+    s.emit('game:speech_start',{playerId:cast[0].id});
+    await roster.click();
+    await page.locator('.oz-rollcall [aria-current=true]').waitFor();
+    assert.equal(await all.first().getAttribute('aria-current'),'true');
+    assert.equal(await all.nth(1).getAttribute('aria-pressed'),'true');
+    await page.keyboard.press('Escape');
+    s.emit('game:tick',{players:[{...cast[1],position:{...cast[1].position,destination:'会议室',pathProgress:.35}}]});
+    await until('移动中');
+    assert(!(await status.innerText()).includes('会议室'));
+    s.emit('game:speech_start',{playerId:cast[1].id});
+    await until('发言中');
+    s.emit('game:tick',{players:[{...cast[1],position:{...cast[1].position,room:'服务器机房'}}]});
+    await until('服务器机房');
+    await page.waitForTimeout(460);
+    assert(await status.locator('[data-speaking=true]').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await shot('speaking');
+    s.conn.close();
+    await until('定位暂停');
+    await shot('paused');
+    s = await session(s);
+    assert.match(await status.innerText(),/定位暂停/);
+    await roster.click();
+    assert(await all.first().isDisabled());
+    s.emit('game:state',{...state,id:'different-room',players:[]});
+    await page.waitForTimeout(200);
+    assert(await all.first().isDisabled());
+    const changed = cast.map((p,i)=>i===1?{...p, name:'改名后的小吴',companyId:'a'}:p);
+    s.emit('game:state',{...state,players:changed});
+    await all.nth(1).getByText('改名后的小吴').waitFor();
+    assert.equal(await all.nth(1).getAttribute('aria-pressed'),'true');
+    await page.keyboard.press('Escape');
+    await until('A 司');
+    await until('在职');
+    s.emit('game:state',{...state,players:changed.map((p,i)=>i===1?{...p,isAlive:false}:p)});
+    await until('已离职');
+    assert(!(await status.innerText()).includes('茶水间'));
+    s.emit('game:ghost_comment',{playerId:cast[1].id,playerName:'小吴',text:'我记得他们还没走。'});
+    await page.setViewportSize({width:660,height:320});
+    await page.getByRole('button',{name:/^前同事吐槽群/}).click();
+    await page.locator('.oz-ghost-toggle').click();
+    await page.locator('.oz-ghost-compose button').first().click();
+    const custom = page.getByLabel('自定义捎话');
+    await custom.fill('测试草稿');
+    const cancel = page.locator('.oz-ghost-compose').getByRole('button',{name:'取消'});
+    await cancel.scrollIntoViewIfNeeded();
+    assert(await cancel.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }));
+    assert(await page.locator('[aria-label="吐槽记录"]').isHidden());
+    await shot('compose');
+    await cancel.press('Escape');
+    const toggle = page.locator('.oz-ghost-toggle');
+    assert(await toggle.evaluate(el=>el===document.activeElement));
+    await toggle.click();
+    assert.equal(await custom.inputValue(),'测试草稿');
+    const submit = page.getByRole('button',{name:'确认捎话'});
+    assert(await submit.isEnabled());
+    s.conn.close();
+    await page.getByRole('button',{name:'等待同步',exact:true}).waitFor();
+    assert(await page.getByRole('button',{name:'等待同步',exact:true}).isDisabled());
+    s = await session(s);
+    s.emit('game:state',state);
+    await submit.waitFor();
+    assert.equal(await custom.inputValue(),'测试草稿');
+    await cancel.click();
+    await toggle.click();
+    assert.equal(await custom.inputValue(),'');
+    await cancel.click();
+    await page.getByRole('button',{name:'收起前同事吐槽群'}).press('Escape');
+    await page.locator('.ghost-chat-panel-anchor>button').waitFor();
+    s.emit('game:state',{...state,players:cast.slice(2)});
+    await status.waitFor({state:'detached'});
+    s.emit('game:state',state);
+    await page.waitForTimeout(250);
+    assert.equal(await status.count(),0);
+    assert.deepEqual(errors,[]);
+    assert.equal(boardJoins,3);
+    assert.equal(boardStarts,1);
+    console.log('PASS board long names, duplicate names, speaker, move, two reconnects, stale snapshot, 3 joins / 1 start, departure and short chat');
+  } catch(e) {
+    console.error('board recovery',e,errors);
+    await shot('failure');
+    throw e;
+  } finally { await page.close(); }
+}
+
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port;
   let b;
   try {
     b = await chromium.launch({ channel: process.env.OZ_BROWSER || undefined, headless: true });
+    await checkFollowRecovery(b, base);
     const dims = [
       [390, 844, true],
       [1360, 900],

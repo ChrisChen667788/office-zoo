@@ -33,7 +33,7 @@ interface DailyDrama {
 import { trackEvent } from '../utils/analytics';
 import { FIRED_AUTOSTART_PATH } from '../utils/firedAutostart';
 import { useFeatures, useRuntimeConfig } from '../utils/runtimeConfig';
-import { openModelSetup, requireModel } from '../utils/modelSetup';
+import { openModelSetup, requireModel, localPresetMode } from '../utils/modelSetup';
 import { useByok } from '../utils/byok';
 import { findProvider } from '@furball/shared';
 import { markModelBannerShowing, useModelStatus } from '../utils/modelStatus';
@@ -64,7 +64,7 @@ export default function Landing() {
   // 没有可用的模型(托管版没配 key,或本机 .env 也没配):首页给一局示例对局先看(v6.169.5 起本机也算)
   const needsKey = !byokCfg && (runtimeCfg?.llm.keyMode === 'byok' || runtimeCfg?.llm.serverKeyConfigured === false);
   // v6.169.5 — 模型状态(用于顶栏按钮样式与横幅)
-  const presetOnly = runtimeCfg?.profile === 'local' && runtimeCfg.llm.keyMode === 'server' && runtimeCfg.llm.serverKeyConfigured === false && !byokCfg;
+  const presetOnly = localPresetMode(runtimeCfg, !!byokCfg);
   // This hero already discloses preset mode. Avoid a second identical toast.
   useEffect(() => (presetOnly ? markModelBannerShowing() : undefined), [presetOnly]);
   const [preferences, setPreferences] = useState(false);
@@ -196,6 +196,7 @@ export default function Landing() {
   // (previously: clicking "进入" on card A, then hovering card B, then receiving
   //  game:created would navigate to B's route — classic/immersive would mix).
   const pendingModeRef = useRef<GameMode | null>(null);
+  const pendingTrial = useRef(false);
 
   // v6.167 — 建局被拒(例如托管版没配 key 回 need_key):解除「创建中」,否则按钮一直转圈。
   useSocketEvent<{ code?: string }>('game:error', () => {
@@ -216,7 +217,7 @@ export default function Landing() {
     if (requested === 'immersive') {
       navigate(`/immersive/${gameId}`);
     } else {
-      navigate(`/classic/${gameId}`);
+      navigate(`/classic/${gameId}`, { state: { presetGame: pendingTrial.current ? gameId : null } });
     }
   });
 
@@ -229,13 +230,15 @@ export default function Landing() {
     if (isCreating || pendingModeRef.current) return;
     const target = nextMode ?? mode;
     // v6.167 — 托管版没配自己的模型 key:先弹设置(班味单口播放预置段子不需要模型,放行)。
-    if (target !== 'talkshow' && !((target === 'classic' || target === 'immersive') && presetOnly) && !requireModel(`landing:${target}`)) return;
+    const localTable = presetOnly && (target === 'classic' || target === 'immersive' || target === 'dual');
+    if (target !== 'talkshow' && !localTable && !requireModel(`landing:${target}`)) return;
     if (target !== mode) setMode(target);
     primeAudio();            // unlock <audio> playback now, while we have a gesture
     if (target === 'fired')     { navigate('/fired'); return; }
     if (target === 'talkshow')  { navigate('/talkshow'); return; }
     if (target === 'immersive') { navigate('/immersive/new'); return; }
     pendingModeRef.current = target;
+    pendingTrial.current = localTable;
     setIsCreating(true);
     // v5.8.2 — userId enables per-spectator chunky-style memory in
     // BaseAgent. Server treats it as optional (back-compat).
@@ -385,7 +388,9 @@ export default function Landing() {
                 className="oz-mode" onClick={()=>startMode(spec.key)}>
                 <span aria-hidden className="oz-collectible" style={{backgroundPosition:(index%3)*50+'% '+Math.floor(index/3)*100+'%'}}/>
                 <strong>{t(spec.titleKey)}</strong>
-                <span className="oz-summary">{zh?info[spec.key]:t(spec.taglineKey)}</span>
+                <span className="oz-summary">{spec.key === 'dual' && presetOnly
+                  ? tr('4 对 4 抢市场，使用预设台词。','4 vs 4 · Scripted dialogue','4 対 4 ・ 台本あり','4 대 4 · 대본 모드')
+                  : zh ? info[spec.key] : t(spec.taglineKey)}</span>
                 <span className="oz-mode-action">{opening?'创建中…':waiting?'等待连接':zh?['挑选关卡','设置对局','进入会场','听一段','开始对抗'][index]:t(spec.titleKey)}
                   <Glyph name="next" size={17}/></span>
               </button>

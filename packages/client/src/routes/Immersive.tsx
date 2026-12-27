@@ -90,7 +90,7 @@ import { PERSONALITY_LABELS } from '../constants/personalityLabels';
 import { trackEvent } from '../utils/analytics';
 import AiGeneratedBadge from '../components/ui/AiGeneratedBadge';
 import { useRuntimeConfig } from '../utils/runtimeConfig';
-import { requireModel } from '../utils/modelSetup';
+import { requireModel, localPresetMode } from '../utils/modelSetup';
 import { useByok } from '../utils/byok';
 
 function getTeamForRole(role: string): string {
@@ -358,7 +358,7 @@ export default function Immersive() {
   useEffect(() => {
     if (!connected || !runtime || createdRef.current) return;
     // v6.167 — 托管版没配 key 先弹设置;保存后(byokCfg 变化)这里会重新跑并开局。
-    const presetOnly = runtime.profile === 'local' && runtime.llm.keyMode === 'server' && runtime.llm.serverKeyConfigured === false && !byokCfg;
+    const presetOnly = localPresetMode(runtime, !!byokCfg);
     if (!presetOnly && !requireModel('immersive')) return;
     createdRef.current = true;
     reset();

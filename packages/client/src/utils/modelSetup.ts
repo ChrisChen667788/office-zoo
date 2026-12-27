@@ -6,8 +6,15 @@
  */
 import { useSyncExternalStore } from 'react';
 import { getByok } from './byok';
-import { peekRuntimeConfig } from './runtimeConfig';
+import { peekRuntimeConfig, type RuntimeConfig } from './runtimeConfig';
 import { trackEvent } from './analytics';
+
+// Explicit local preset mode only. Pending or older configurations must
+// never turn a hosted rejection into a local trial.
+export function localPresetMode(config: RuntimeConfig | null, hasByok: boolean) {
+  return config?.profile === 'local' && config.llm.keyMode === 'server' &&
+    config.llm.serverKeyConfigured === false && !hasByok;
+}
 
 export interface ModelSetupState {
   open: boolean;

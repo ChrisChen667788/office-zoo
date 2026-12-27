@@ -66,3 +66,20 @@ export function layoutMarkers(points: Marker[], previous: ReadonlyMap<string, Ma
   }
   return placed;
 }
+
+/** Reserve the public name, portrait, activity badges and the highest point
+ * of a speech bubble before drawing room signs. Keep a sign near its wall.
+ * A sign without a clear slot is omitted, never placed over another room. */
+export interface MapBox { x: number; y: number; w: number; h: number }
+export function signSlot(anchor: MapBox, occupied: MapBox[]): MapBox | undefined {
+  for (const dy of [0, -23, 23]) {
+    for (const dx of [0, -anchor.w / 2, 24, -anchor.w - 8]) {
+      const x = anchor.x + dx, y = anchor.y + dy;
+      const { w, h } = anchor;
+      if (x < 4 || y < 4 || x + w > 896 || y + h > 546) continue;
+      if (!occupied.some(b => b.x < x+w+3 && b.x+b.w > x-3 && b.y < y+h+3 && b.y+b.h > y-3)) {
+        return { x, y, w, h };
+      }
+    }
+  }
+}

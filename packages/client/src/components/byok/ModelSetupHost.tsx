@@ -12,7 +12,8 @@ import Glyph from '../ui/Glyph';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ModelSettingsPanel from './ModelSettingsPanel';
-import { closeModelSetup, openModelSetup, useModelSetup } from '../../utils/modelSetup';
+import { peekRuntimeConfig } from '../../utils/runtimeConfig';
+import { closeModelSetup, openModelSetup, useModelSetup, localPresetMode } from '../../utils/modelSetup';
 import { emitLlmIssue, getByok, onLlmIssue, type LlmIssue } from '../../utils/byok';
 import { getSocket } from '../../hooks/useSocket';
 import { trackEvent } from '../../utils/analytics';
@@ -50,6 +51,10 @@ export default function ModelSetupHost() {
     const s = getSocket();
     const onGameError = (d: { code?: string }) => { if (d?.code === 'need_key') emitLlmIssue('need_key'); };
     const onLlmError = (d: { reason?: string }) => {
+      // A running local trial already disclosed scripted dialogue. Opening
+      // settings on its first fallback line would take focus from the player.
+      // Creation failures above still block, even if config is stale.
+      if (d?.reason === 'need_key' && localPresetMode(peekRuntimeConfig(), !!getByok())) return;
       if (d?.reason === 'key_rejected' || d?.reason === 'quota' || d?.reason === 'rate_limited' || d?.reason === 'need_key') emitLlmIssue(d.reason);
     };
     s.on('game:error', onGameError);
@@ -75,7 +80,7 @@ export default function ModelSetupHost() {
   return (
     <>
       {toast && ISSUE_TEXT[toast] && (
-        <div role="status" className="oz-toast" data-testid="llm-issue-toast">
+        <div role="status" className="oz-toast" data-issue={toast} data-testid="llm-issue-toast">
           <span>{ISSUE_TEXT[toast]}</span>
           <button onClick={()=>{setToast(null);openModelSetup('manual','toast')}}>检查设置</button>
           <button aria-label="关闭提示" onClick={()=>setToast(null)}><Glyph name="close" size={18}/></button>

@@ -120,13 +120,122 @@
 .oz-classic:has(.ghost-chat-expanded) .oz-phase-tip {display:none}
 .oz-roster-open {display:flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;border:1px solid #41475c;border-radius:var(--control);color:var(--copy);font-size:13px;font-weight:600;padding:0 10px;background:#ffffff07;font-variant-numeric:tabular-nums}
 .oz-roster-open:hover {color:var(--ink);background:var(--panel-hi)}
-.oz-rollcall {padding:4px 20px 12px}
-.oz-rollcall li {display:flex;align-items:center;gap:12px;min-height:54px;overflow-wrap:anywhere}
-.oz-rollcall li+li {border-top:1px solid var(--line)}
-.oz-rollcall span {margin-left:auto;color:var(--copy);font-size:14px;white-space:nowrap}
-.oz-rollcall svg {color:var(--subtle)}
-.oz-rollcall [aria-current=true] :is(svg,span) {color:var(--warm)}
 @media(max-width:420px) {
  .oz-roster-open {font-size:12px;gap:4px;padding-inline:6px}
  .oz-match-head>div:first-child {min-width:0}
+}
+
+/* Roster and map share one mint reticle. Amber stays reserved for speech. */
+.oz-roster-open[data-following=true] {color:var(--mint);border-color:#549589;background:#123531}
+.oz-roster-note {padding:14px 22px 10px;font-size:14px;color:var(--copy)}
+.oz-rollcall {padding:0 12px 14px}
+.oz-rollcall li+li {border-top:1px solid var(--line)}
+.oz-rollcall button {
+  display:flex;align-items:center;gap:10px;width:100%;min-height:54px;
+  padding:8px 10px;border:1px solid transparent;border-radius:var(--control);
+  text-align:left;font-size:14px;color:var(--copy);scroll-margin-block:6px;
+}
+.oz-rollcall strong {flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px;color:var(--ink)}
+.oz-rollcall .oz-order {font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--subtle)}
+.oz-rollcall button>svg {color:var(--mint)}
+.oz-rollcall button:disabled>svg {color:var(--subtle)}
+.oz-rollcall button[aria-pressed=true] {border-color:#549589;background:#163434}
+.oz-rollcall button[aria-pressed=true] .oz-order {color:var(--mint)}
+.oz-work-state {display:flex;gap:3px;align-items:center;white-space:nowrap}
+.oz-rollcall [aria-current=true] .oz-work-state,.oz-board-focus [data-speaking=true] {color:var(--warm)}
+:is(.oz-rollcall,.oz-dual-balance) [data-company=a] {color:#94caff}
+:is(.oz-rollcall,.oz-dual-balance) [data-company=b] {color:#ffb175}
+.oz-dual-balance {
+  display:flex;align-items:center;gap:14px;padding:6px clamp(12px,3vw,28px);position:relative;
+  background:#0d1120;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;
+  font-size:14px;font-weight:700;
+}
+.oz-dual-balance>div {flex:1;text-align:center;font-size:13px;color:var(--copy);font-weight:500}
+.oz-dual-meter {display:flex;border-radius:5px;background:#ff934b;overflow:hidden;margin-bottom:3px}
+.oz-dual-meter>div {background:#589fff;height:7px;box-shadow:2px 0 #141c2d}
+
+/* Two dock controls share a reserved lane below the board. The map shrinks
+   proportionally in a short window. Neither control covers the selected face. */
+.oz-classic .game-layout-row>.game-stage:has(.oz-board-focus) {
+  padding-bottom:70px;container-type:inline-size;
+}
+.oz-classic .game-stage:has(.oz-board-focus) .gamemap-canvas-responsive {
+  width:auto;max-height:100%;min-height:0;
+}
+.oz-board-focus {
+  position:absolute;left:12px;bottom:8px;z-index:28;display:flex;align-items:center;gap:10px;
+  width:min(300px, calc(100% - 212px));padding:5px 4px 5px 7px;
+  background:linear-gradient(110deg,#163534,#14202d 85%);border:1px solid #549589;
+  border-radius:var(--surface);box-shadow:0 3px 12px #0003;
+}
+.oz-board-focus canvas {width:44px;height:44px;border-radius:50%;background:var(--night)}
+.oz-board-focus>svg {margin-inline:10px;color:var(--mint)}
+.oz-board-focus>div {min-width:0;flex:1}
+.oz-board-focus :is(strong,span) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oz-board-focus strong {font-size:15px;color:var(--ink)}
+.oz-board-focus span {font-size:13px;color:var(--mint)}
+.oz-board-focus button {width:44px;height:44px;flex:none;display:grid;place-items:center;color:var(--copy);border-radius:var(--control)}
+.oz-classic .game-stage:has(.oz-board-focus) .ghost-chat-panel-anchor:not(:has(.ghost-chat-expanded)) {bottom:14px;left:auto;right:12px}
+.oz-classic:has(.oz-board-focus) .oz-phase-tip {display:none}
+@media(hover:hover) {
+  .oz-board-focus button:hover,.oz-rollcall button:not(:disabled):hover {background:#ffffff0e}
+}
+@media(max-width:768px) {
+  .oz-classic .game-layout-row>.game-stage:has(.oz-board-focus) {min-height:0}
+  .oz-classic .game-stage:has(.oz-board-focus) .gamemap-canvas-responsive {width:100%;height:auto}
+}
+@media(min-width:620px) and (max-height:590px) {
+  .oz-classic .oz-phase-tip {display:none}
+  .oz-classic .game-stage:has(.oz-board-focus) .gamemap-canvas-responsive {width:auto}
+  .oz-dual-balance {padding-block:3px}
+  .oz-dual-balance>div {display:flex;align-items:center;gap:12px}
+  .oz-dual-meter {flex:1;margin:0}
+}
+@container (max-width: 478px) {
+  .oz-board-focus {left:8px;width:calc(100% - 82px);gap:7px}
+  .oz-classic .game-stage:has(.oz-board-focus) .ghost-chat-panel-anchor {right:8px}
+  .oz-classic .ghost-chat-panel-anchor>button {position:relative;justify-content:center;width:52px}
+  .oz-classic .ghost-chat-panel-anchor>button>span:first-of-type {display:none}
+  .oz-classic .ghost-chat-panel-anchor>button>span+span {position:absolute;top:-5px;right:-2px}
+}
+@media(max-width:768px),(max-height:590px) {
+  .oz-classic .game-stage .ghost-chat-panel-anchor:has(.ghost-chat-expanded) {
+    position:fixed;inset:auto 10px calc(var(--foot) + 8px);display:flex;justify-content:flex-end;
+    pointer-events:none;
+  }
+  .oz-classic .ghost-chat-expanded {width:min(100%,380px)!important;max-height:calc(100dvh - var(--foot) - 26px)}
+}
+@media(prefers-reduced-motion:reduce) {
+  .oz-rollcall button {transition:none!important;translate:none!important}
+}
+.oz-tracked-name {display:flex;align-items:center;gap:6px}
+.oz-tracked-name [data-company] {font-weight:650;flex:none;font-size:12px}
+.oz-tracked-name [data-company=a] {color:#94caff}
+.oz-tracked-name [data-company=b] {color:#ffb175}
+.oz-classic .ghost-chat-expanded {background:#101422fa!important;pointer-events:auto}
+.oz-classic .ghost-chat-expanded button {
+  min-width:44px;min-height:44px;overflow-wrap:anywhere;font-size:14px!important;scroll-margin-block:6px;
+}
+.oz-classic .ghost-chat-expanded :is(button,[tabindex],textarea):focus-visible {outline-offset:-3px!important}
+.oz-classic .game-layout-row:has(.ghost-chat-expanded) {z-index:12}
+.oz-classic .oz-ghost-compose {overscroll-behavior:contain;scroll-padding-block:6px}
+.oz-ghost-compose>div {flex:none;overflow-wrap:anywhere}
+.oz-classic .oz-ghost-compose textarea {font-size:16px!important;flex:none}
+.oz-ghost-compose textarea::placeholder {color:var(--subtle)}
+.oz-classic .ghost-chat-expanded .oz-ghost-toggle {white-space:nowrap;color:#d7bdff!important;border-radius:10px!important}
+@media(max-height:590px) {
+  .oz-classic .ghost-chat-expanded {height:calc(100dvh - var(--foot) - 26px)!important}
+  .oz-classic .ghost-chat-expanded>div:first-child {padding-block:4px!important}
+  .oz-classic .ghost-chat-expanded:has(.oz-ghost-compose)>div:last-child {padding-block:3px!important}
+}
+
+/* The local table already labels its script. A late hint from a background
+   request must not sit behind the controls. Other provider errors stay visible. */
+#root:has(.oz-classic[data-preset=true]) .oz-toast[data-issue=need_key_hint] {display:none}
+#root:has(.oz-classic) .oz-toast {top:max(12px,env(safe-area-inset-top));bottom:auto;z-index:86}
+.oz-trial-badge {color:var(--mint);font-size:12px;white-space:nowrap}
+.oz-classic .oz-reader-bar [data-ai-label=badge] {font-size:12px;white-space:nowrap}
+@media(max-width:360px) {
+  .oz-classic .oz-reader-bar {gap:4px;padding-inline:10px 4px}
+  .oz-classic .oz-reader-bar button {padding-inline:5px}
 }

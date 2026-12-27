@@ -48,6 +48,7 @@ export function citedIndex(history: SpeechItem[], before: number, ref: Evidence)
 
 export type DialogueHandle = { showQuote: (player: string, text: string) => void };
 type Props = {
+  trial?: boolean;
   gameId?: string;
   suspicion: Record<string, number>;
   onSuspect: (id: string) => void;
@@ -116,7 +117,7 @@ const Line = memo(function Line({
 });
 
 export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
-  { gameId, suspicion, onSuspect, quotes },
+  { gameId, trial, suspicion, onSuspect, quotes },
   handle,
 ) {
   const players = usePlayers(),
@@ -197,6 +198,7 @@ export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
       <div className="oz-reader-bar">
         <h2>现场发言</h2>
         <AiGeneratedBadge />
+        {trial && <span className="oz-trial-badge">预设台词</span>}
         {reader.paused ? (
           <button type="button" className="oz-reader-jump" onClick={reader.resume}>
             <Glyph name="jumpUp" size={16} />

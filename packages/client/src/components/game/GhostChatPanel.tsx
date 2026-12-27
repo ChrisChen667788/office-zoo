@@ -22,12 +22,13 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import Glyph from '../ui/Glyph';
 import type { GhostCommentItem } from '../../stores/gameStore';
 
 interface GhostChatPanelProps {
   comments: GhostCommentItem[];
+  live?: boolean;
   avatarUrls?: Record<string, string>;
   /** v6.23 P3 — alive players for the "战术 @" psy-war dialog. */
   alivePlayers?: Array<{ id: string; name: string }>;
@@ -104,8 +105,8 @@ function djb2(s: string): number {
 
 /** Per-ghost team accent for chat-bubble border. Matches GameMap team palette. */
 function teamColor(team?: string): string {
-  if (team === 'cat') return '#4c9eff'; // v6.93 统一猫队蓝 colors.team.cat
-  if (team === 'dog') return '#ff4757';
+  if (team === 'cat') return '#94caff';
+  if (team === 'dog') return '#ff98a4';
   return '#fdd835';
 }
 
@@ -118,6 +119,7 @@ function formatTime(ts: number): string {
 
 export default function GhostChatPanel({
   comments,
+  live = true,
   avatarUrls = {},
   alivePlayers = [],
   onPsyWarLeak,
@@ -147,6 +149,7 @@ export default function GhostChatPanel({
     ? Math.ceil((lockedUntilMs - nowMs) / 1000)
     : 0;
   const rateLimited = sessionLocked || lockedRemainingSec > 0;
+  const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const restoreTrigger = useRef(false);
   const closeChat = () => { restoreTrigger.current = true; setOpen(false); };
@@ -162,6 +165,7 @@ export default function GhostChatPanel({
   // resets on game change but persists during a single match. Each
   // entry is delivered by the most-recent ghost as its "voice".
   const [psywarSent, setPsywarSent] = useState<GhostCommentItem[]>([]);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [psywarOpen, setPsywarOpen] = useState(false);
   const [psywarTarget, setPsywarTarget] = useState<string>('');
   const [psywarLineIdx, setPsywarLineIdx] = useState<number>(0);
@@ -171,6 +175,13 @@ export default function GhostChatPanel({
   // convenience for quick taunts.
   const [psywarCustom, setPsywarCustom] = useState<string>('');
   const PSYWAR_CUSTOM_MAX = 60;
+  const resetDraft = () => {
+    setPsywarOpen(false);
+    setPsywarTarget('');
+    setPsywarCustom('');
+    toggleRef.current?.focus({preventScroll:true});
+  };
+  const hasTarget = alivePlayers.some(p => p.id === psywarTarget);
 
   // ── Synthesize welcome reactions ─────────────────────────────────────
   //
@@ -184,7 +195,7 @@ export default function GhostChatPanel({
   const enriched = [...enrichedBase, ...psywarSent].sort((a, b) => a.timestamp - b.timestamp);
 
   // Latest ghost = speaker for the next psywar message. Falls back to
-  // null when no ghosts exist yet (button disabled in that case).
+  // null until a ghost arrives.
   const latestGhost = comments.length > 0 ? comments[comments.length - 1] : null;
   const canPsywar = latestGhost !== null && alivePlayers.length > 0;
 
@@ -193,12 +204,12 @@ export default function GhostChatPanel({
     if (!open || !autoScroll) return;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [enriched.length, open, autoScroll]);
+  }, [enriched.length, open, autoScroll, psywarOpen]);
 
   // Mark as seen when opened or when new comments arrive while open
   useEffect(() => {
-    if (open) setSeenCount(enriched.length);
-  }, [open, enriched.length]);
+    if (open && !psywarOpen && autoScroll) setSeenCount(enriched.length);
+  }, [open, enriched.length, psywarOpen, autoScroll]);
 
   const unread = Math.max(0, enriched.length - seenCount);
 
@@ -217,9 +228,9 @@ export default function GhostChatPanel({
             initial={{ opacity: 0, scale: 0.85, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
+            transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
+            whileHover={reduced ? undefined : { scale: 1.04 }}
+            whileTap={reduced ? undefined : { scale: 0.96 }}
             onClick={() => setOpen(true)}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8,
@@ -255,13 +266,16 @@ export default function GhostChatPanel({
             onKeyDown={event=>{
               if (event.key==='Escape' && !event.nativeEvent.isComposing) {
                 event.stopPropagation();
-                closeChat();
+                if (psywarOpen && canPsywar) {
+                  setPsywarOpen(false);
+                  toggleRef.current?.focus({preventScroll:true});
+                } else closeChat();
               }
             }}
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: reduced ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
             style={{
               width: 'min(320px, 90vw)',
               height: 'min(380px, 60vh)',
@@ -283,10 +297,10 @@ export default function GhostChatPanel({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                 <Glyph name="chat"/>
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                  <span style={{ fontSize: 13, fontWeight: 800, color: '#FFD58A', letterSpacing: '0.02em' }}>
+                  <span style={{ fontSize: 15, fontWeight: 750, color: 'var(--warm)', letterSpacing: '0.02em' }}>
                     前同事吐槽群
                   </span>
-                  <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>
+                  <span style={{ fontSize: 13, color: 'var(--subtle)' }}>
                     {enriched.length} 条 · {countDistinctGhosts(comments)} 位前员工
                   </span>
                 </div>
@@ -308,7 +322,7 @@ export default function GhostChatPanel({
 
             {/* Scrollable message list */}
             <div
-              ref={scrollRef}
+              ref={scrollRef} tabIndex={enriched.length ? 0 : undefined} role="region" aria-label="吐槽记录"
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
@@ -317,16 +331,15 @@ export default function GhostChatPanel({
               style={{
                 flex: 1, overflowY: 'auto',
                 padding: '12px 12px 8px',
-                display: 'flex', flexDirection: 'column', gap: 10,
+                display: (psywarOpen && canPsywar) ? 'none' : 'flex', flexDirection: 'column', gap: 10,
               }}
             >
               {enriched.length === 0 && (
                 <div style={{
-                  margin: 'auto', textAlign: 'center', padding: 20,
-                  color: 'rgba(255,255,255,0.4)', fontSize: 12,
+                  margin: 'auto', textAlign: 'center', padding: '4px 0',
+                  color: 'var(--copy)', fontSize: 14,
                 }}>
-                  群里还没人被裁<br />
-                  第一个进来的就是群主了 🪦
+                  还没人离职，群里暂时很安静。
                 </div>
               )}
               {enriched.map((c) => (
@@ -346,25 +359,21 @@ export default function GhostChatPanel({
                 panel. The most recent ghost "speaks" it. Closed by
                 default so the panel stays a reader most of the time. */}
             {psywarOpen && canPsywar && (
-              <div style={{
+              <div className="oz-ghost-compose" role="group" aria-label="给同事捎话" style={{
                 padding: '8px 12px',
                 borderTop: '1px solid rgba(176,134,255,0.35)',
                 background: 'rgba(176,134,255,0.08)',
                 display: 'flex', flexDirection: 'column', gap: 6,
-                fontSize: 11,
-                // v6.122(审查修复)— v6.113 chip 组比原生 select 高得多:9 人局 chips + 8 条
-                // 预设 ≈ 354px,会把面板(min(380px,60vh) overflow:hidden)底部的提交按钮挤出
-                // 不可点。对话区自身限高滚动,压力不外溢。
-                maxHeight: 'min(46vh, 240px)', overflowY: 'auto',
+                fontSize: 14, flex: 1, minHeight: 0, overflowY: 'auto',
               }}>
                 <div style={{ color: '#B086FF', fontWeight: 800, letterSpacing: '0.06em' }}>
-                  让 {latestGhost!.playerName} 鬼声 · 心理战 @
+                  让 {latestGhost!.playerName} 捎给谁？
                 </div>
                 {/* v6.113(审计 UX F-10)— 原生 <select> 在 iOS Safari 不吃自定义样式
                     (系统 sheet + 白底),深色面板里非常出戏;换成自定义 chip 组,全端一致。 */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   {alivePlayers.map((p) => (
-                    <button key={p.id} onClick={() => setPsywarTarget(psywarTarget === p.id ? '' : p.id)}
+                    <button key={p.id} autoFocus={p.id===alivePlayers[0]?.id} aria-pressed={psywarTarget === p.id} onClick={() => setPsywarTarget(psywarTarget === p.id ? '' : p.id)}
                       style={{
                         padding: '3px 9px', borderRadius: 999, cursor: 'pointer', fontSize: 11,
                         color: psywarTarget === p.id ? '#fff' : 'rgba(244,244,255,0.75)',
@@ -380,7 +389,7 @@ export default function GhostChatPanel({
                   opacity: psywarCustom.trim().length > 0 ? 0.4 : 1,
                   pointerEvents: psywarCustom.trim().length > 0 ? 'none' : 'auto' }}>
                   {PSYWAR_PRESETS.map((p, i) => (
-                    <button key={i} onClick={() => setPsywarLineIdx(i)}
+                    <button key={i} disabled={!!psywarCustom.trim()} aria-pressed={!psywarCustom.trim() && psywarLineIdx === i} onClick={() => setPsywarLineIdx(i)}
                       style={{
                         padding: '4px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 11, textAlign: 'left',
                         color: psywarLineIdx === i ? '#fff' : 'rgba(244,244,255,0.65)',
@@ -394,7 +403,7 @@ export default function GhostChatPanel({
                 {/* v6.25 P6 — free-form override. When non-empty wins
                     over preset. `{target}` token expanded same way as
                     presets. Char limit visible, prevents abuse. */}
-                <textarea
+                <textarea aria-label="自定义捎话"
                   value={psywarCustom}
                   onChange={(e) => setPsywarCustom(e.target.value.slice(0, PSYWAR_CUSTOM_MAX))}
                   placeholder={`或自定义 (≤ ${PSYWAR_CUSTOM_MAX} 字, 用 {target} 插入名字)`}
@@ -409,7 +418,7 @@ export default function GhostChatPanel({
                   }}
                 />
                 <div style={{
-                  fontSize: 9, color: 'rgba(255,255,255,0.4)',
+                  fontSize: 12, color: 'var(--subtle)',
                   textAlign: 'right', marginTop: -2,
                 }}>
                   {psywarCustom.length}/{PSYWAR_CUSTOM_MAX}
@@ -422,7 +431,7 @@ export default function GhostChatPanel({
                     type="button"
                     onClick={() => {
                       const target = alivePlayers.find((p) => p.id === psywarTarget);
-                      if (!target || !latestGhost) return;
+                      if (!target || !latestGhost || !live || rateLimited) return;
                       // v6.25 P6 — custom override wins. Auto-prefix
                       // with @target if the user forgot to mention them,
                       // matching the preset convention.
@@ -450,11 +459,9 @@ export default function GhostChatPanel({
                       // the actual socket.emit. The text feeds into next
                       // discussion's AI prompt as anonymous ex-coworker tip.
                       onPsyWarLeak?.(text);
-                      setPsywarOpen(false);
-                      setPsywarTarget('');
-                      setPsywarCustom('');
+                      resetDraft();
                     }}
-                    disabled={!psywarTarget || rateLimited}
+                    disabled={!hasTarget || rateLimited || !live}
                     title={
                       sessionLocked ? '本场爆料配额已用完 (20 条上限)' :
                       lockedRemainingSec > 0 ? `频率限速, 等 ${lockedRemainingSec}s` :
@@ -465,11 +472,10 @@ export default function GhostChatPanel({
                       position: 'relative',
                       background: sessionLocked ? 'rgba(239,68,68,0.25)' :
                         lockedRemainingSec > 0 ? 'rgba(176,134,255,0.18)' :
-                        psywarTarget ? 'linear-gradient(135deg, #B086FF 0%, #7c3aed 100%)' : 'rgba(176,134,255,0.2)',
-                      color: rateLimited ? 'rgba(255,255,255,0.5)' :
-                        psywarTarget ? '#fff' : 'rgba(255,255,255,0.4)',
+                        hasTarget && live ? 'linear-gradient(120deg, #cdb6ff, #acafff)' : 'rgba(176,134,255,0.2)',
+                      color: hasTarget && live && !rateLimited ? '#161632' : 'var(--copy)',
                       border: 'none', fontWeight: 800, fontSize: 11,
-                      cursor: (psywarTarget && !rateLimited) ? 'pointer' : 'not-allowed',
+                      cursor: (hasTarget && live && !rateLimited) ? 'pointer' : 'not-allowed',
                       fontFamily: 'inherit',
                       overflow: 'hidden',
                     }}
@@ -508,14 +514,14 @@ export default function GhostChatPanel({
                       </svg>
                     )}
                     <span style={{ position: 'relative', zIndex: 1, marginLeft: lockedRemainingSec > 0 ? 22 : 0 }}>
-                      {sessionLocked ? '⛔ 配额已用完' :
+                      {!live ? '等待同步' : sessionLocked ? '本局次数已用完' :
                         lockedRemainingSec > 0 ? `等 ${lockedRemainingSec}s` :
-                        '👻 让他说'}
+                        hasTarget ? '确认捎话' : '请先选人'}
                     </span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setPsywarOpen(false); setPsywarTarget(''); setPsywarCustom(''); }}
+                    onClick={resetDraft}
                     style={{
                       padding: '5px 10px', borderRadius: 6,
                       background: 'rgba(255,255,255,0.06)',
@@ -529,17 +535,17 @@ export default function GhostChatPanel({
             )}
 
             {/* Footer — hint + 战术 @ button (v6.23 P3) */}
-            <div style={{
+            {canPsywar && <div style={{
               padding: '6px 12px 10px',
               borderTop: '1px solid rgba(255,255,255,0.06)',
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               gap: 8,
             }}>
               <button
-                type="button"
+                type="button" className="oz-ghost-toggle" ref={toggleRef}
                 onClick={() => setPsywarOpen((v) => !v)}
-                disabled={!canPsywar}
-                title={canPsywar ? '让最近的鬼魂 @ 一个活人' : '需要至少 1 个鬼魂'}
+                aria-expanded={psywarOpen}
+                title="让最近离职的同事打个招呼"
                 style={{
                   padding: '3px 8px', borderRadius: 6,
                   background: psywarOpen ? 'rgba(176,134,255,0.3)' : 'rgba(176,134,255,0.12)',
@@ -547,16 +553,15 @@ export default function GhostChatPanel({
                   color: '#B086FF',
                   fontSize: 10, fontWeight: 800,
                   fontFamily: 'inherit',
-                  cursor: canPsywar ? 'pointer' : 'not-allowed',
-                  opacity: canPsywar ? 1 : 0.4,
+                  cursor: 'pointer',
                 }}
               >
                 {psywarOpen ? '收起' : '战术 @'}
               </button>
-              <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)' }}>
-                AI 鼠人吐槽 · 不输入, 只围观
+              <span style={{ fontSize: 13, color: 'var(--copy)' }}>
+                {psywarOpen ? '收起保留草稿，取消清除草稿' : '请离职同事给场内的人捎句话'}
               </span>
-            </div>
+            </div>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -594,7 +599,7 @@ function ChatBubble({
         background: 'rgba(255,215,0,0.10)',
         border: '1px solid rgba(255,215,0,0.22)',
         borderRadius: 10,
-        fontSize: 10.5,
+        fontSize: 13, overflowWrap:'anywhere',
         color: 'rgba(255,215,0,0.75)',
         fontStyle: 'italic',
         maxWidth: '85%', textAlign: 'center',
@@ -622,8 +627,8 @@ function ChatBubble({
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 2 }}>
-          <span style={{ fontSize: 11, fontWeight: 800, color: accent }}>{c.playerName}</span>
-          <span style={{ fontSize: 9.5, color: 'rgba(255,255,255,0.3)' }}>{formatTime(c.timestamp)}</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: accent, overflowWrap: 'anywhere' }}>{c.playerName}</span>
+          <span style={{ fontSize: 12, color: 'var(--subtle)' }}>{formatTime(c.timestamp)}</span>
         </div>
         <div style={{
           padding: '6px 10px',
@@ -632,7 +637,7 @@ function ChatBubble({
           background: isPsywar ? 'rgba(176,134,255,0.14)' : 'rgba(255,255,255,0.06)',
           border: isPsywar ? '1px dashed rgba(176,134,255,0.7)' : `1px solid ${accent}30`,
           borderRadius: 10,
-          fontSize: 12.5, lineHeight: 1.45,
+          fontSize: 14, lineHeight: 1.5,
           color: '#f4f4ff',
           wordBreak: 'break-word',
         }}>
@@ -641,7 +646,7 @@ function ChatBubble({
               display: 'inline-block', marginRight: 6,
               padding: '0 5px', borderRadius: 4,
               background: 'rgba(176,134,255,0.35)',
-              fontSize: 9, fontWeight: 900, letterSpacing: '0.06em',
+              fontSize: 12, fontWeight: 700,
               color: '#FFD58A', verticalAlign: 'middle',
             }}>💢 战术</span>
           )}
@@ -659,7 +664,7 @@ function ChatBubble({
                 display: 'inline-block', marginLeft: 6,
                 padding: '0 5px', borderRadius: 4,
                 background: 'rgba(255,215,0,0.35)',
-                fontSize: 9, fontWeight: 900, letterSpacing: '0.06em',
+                fontSize: 12, fontWeight: 700,
                 color: '#FFD700', verticalAlign: 'middle',
                 boxShadow: '0 0 8px rgba(255,215,0,0.45)',
                 border: 'none', cursor: onJumpQuoted ? 'pointer' : 'default',
@@ -671,7 +676,7 @@ function ChatBubble({
               display: 'inline-block', marginLeft: 6,
               padding: '0 5px', borderRadius: 4,
               background: 'rgba(34,197,94,0.25)',
-              fontSize: 9, fontWeight: 900, letterSpacing: '0.06em',
+              fontSize: 12, fontWeight: 700,
               color: '#9cff57', verticalAlign: 'middle',
             }}>👂 AI 听到了</span>
           )}

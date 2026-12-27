@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useReducer } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useSocket, useSocketEvents } from '../hooks/useSocket';
 import {
@@ -29,7 +29,8 @@ import VoteEjectAnimation from '../components/game/VoteEjectAnimation';
 import HighlightReel from '../components/game/HighlightReel';
 import { ROLE_LABELS, teamForRole } from '../constants/roles';
 import Glyph from '../components/ui/Glyph';
-import Sheet from '../components/ui/Sheet';
+import { BoardFocus, BoardRoster } from '../components/game/BoardRoster';
+import { findFollowed } from '../components/game/rosterFocus';
 import ClassicDialogue, { type DialogueHandle } from '../components/game/ClassicDialogue';
 import { useLiveReader } from '../hooks/useLiveReader';
 import { uid } from '../utils/uid';
@@ -66,6 +67,8 @@ interface EventLogEntry {
 export default function Classic() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
+  const entry = useLocation();
+  const trial = !!gameId && entry.state?.presetGame === gameId;
 
   // Atomic slice subscriptions — component re-renders only when the slice it
   // reads actually changes, rather than on every unrelated `set()` call.
@@ -89,6 +92,30 @@ export default function Classic() {
   const { socket, connected, connecting, reconnectAttempt } = useSocket();
 
   const [rosterOpen, setRosterOpen] = useState(false);
+  const [choice, setChoice] = useState<{ room: string; id: string } | null>(null);
+  const rosterTrigger = useRef<HTMLButtonElement>(null);
+  const boardScroll = useRef<HTMLDivElement>(null);
+  const lens = useRef<HTMLCanvasElement>(null);
+  const [snapshot, setSnapshot] = useState<string>();
+  const connectionId = connected ? socket.id : undefined;
+  const live = !!connectionId && snapshot === connectionId;
+  const followed = findFollowed(players, gameId, choice);
+  const speaker = preview?.playerId ?? currentSpeaker;
+  const clearChoice = () => {
+    setChoice(null);
+    rosterTrigger.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (choice && !followed) setChoice(null);
+  }, [choice, followed]);
+  useEffect(() => {
+    setRosterOpen(false);
+    setSnapshot(undefined);
+  }, [gameId]);
+  useEffect(() => {
+    if (!connected) setSnapshot(undefined);
+  }, [connected]);
+
   const [eventLog, setEventLog] = useState<EventLogEntry[]>([]);
   const [activeDanmaku, setActiveDanmaku] = useState<GhostCommentItem[]>([]);
   // v6.25 P1 — set of psy-war leak texts the server has acked. The
@@ -268,15 +295,15 @@ export default function Classic() {
   // Join + start once the socket is connected. `joinedRef` ensures exactly one
   // join per gameId across StrictMode double-mount and dep-identity churn.
   useEffect(() => {
-    if (!gameId || !connected) return;
+    if (!gameId || !connectionId) return;
     if (joinedRef.current === gameId) {
-      if (socket.id !== joinedSocket.current) {
-        joinedSocket.current = socket.id;
+      if (connectionId !== joinedSocket.current) {
+        joinedSocket.current = connectionId;
         socket.emit('game:join', gameId);
       }
       return;
     }
-    joinedSocket.current = socket.id;
+    joinedSocket.current = connectionId;
     joinedRef.current = gameId;
     // Clear any prior-game recap data (eliminationLog/predictionLog) so
     // HighlightReel for the new game starts empty. Safe: this component owns
@@ -289,7 +316,7 @@ export default function Classic() {
     socket.emit('game:join', gameId);
     pushEvent('system', `已入职公司`);
     socket.emit('game:start', gameId);
-  }, [gameId, connected, socket, pushEvent, reset, setGameId]);
+  }, [gameId, connectionId, socket, pushEvent, reset, setGameId]);
 
   useEffect(() => {
     if (!connected) {
@@ -302,7 +329,12 @@ export default function Classic() {
   // Register all game-event listeners once. `useSocketEvents` handles cleanup on
   // unmount — the old code had 9 redundant `on`/`off` pairs prone to drift.
   useSocketEvents({
-    'game:state': (state: any) => updateState(state),
+    'game:state': (state: any) => {
+      // A socket can still receive the previous room's final snapshot.
+      if (state.id && state.id !== gameId) return;
+      updateState(state);
+      setSnapshot(socket.id);
+    },
 
     // v6.111 — 跨局恩怨实时事件:event log 一行(橙红背刺风)+ 恩怨录按钮点红
     'game:grudge_vote': (data: { voterName: string; foeName: string; taunt: string }) => {
@@ -779,7 +811,7 @@ export default function Classic() {
   const alive = alivePlayers.length;
 
   return (
-    <div className="oz-classic" style={{
+    <div className="oz-classic" data-preset={trial} style={{
       position: 'relative',
       display: 'flex', flexDirection: 'column', height: '100dvh',
       // v6.98 — 米哈游 gradient mesh 取代纯黑,办公室不再坐在 SaaS 死黑底上。
@@ -800,19 +832,16 @@ export default function Classic() {
         }} />
       </div>
 
-      {rosterOpen && <Sheet title="本局同事" onClose={()=>setRosterOpen(false)}>
-        <ul className="oz-rollcall">
-          {players.map(p=>{
-            const speaking = p.isAlive && p.id===(preview?.playerId ?? currentSpeaker);
-            return <li key={p.id} aria-current={speaking?'true':undefined}>
-              <Glyph name={speaking?'mic':'people'} size={18}/>
-              <strong>{p.name}</strong>
-              <span>{!p.isAlive?'已离职':speaking?'发言中':'在职'}</span>
-            </li>
-          })}
-        </ul>
-      </Sheet>}
-
+      {rosterOpen && <BoardRoster players={players} selected={followed?.id} live={live}
+        speaker={speaker} dual={isDual} onClose={() => setRosterOpen(false)}
+        onChoose={id => {
+          if (!gameId || !live) return;
+          const next = id === followed?.id ? null : { room: gameId, id };
+          setChoice(next);
+          // Only an explicit selection may move the outer mobile reader.
+          if (next && boardScroll.current) boardScroll.current.scrollTop = 0;
+          setRosterOpen(false);
+        }}/>}
       {/* Top bar — frosted glass, tighter type scale */}
       <div className="oz-match-head" style={{
         position: 'relative', zIndex: 10,
@@ -830,9 +859,13 @@ export default function Classic() {
           {/* v6.98 — stigma caption chip(崩坏 3 「STIGMA · TYPE」风) */}
           <span style={{ ...stigmaChipStyle('frost'), fontVariantNumeric: 'tabular-nums' }}>ROUND {round}</span>
           <button className="oz-roster-open" aria-haspopup="dialog" disabled={!players.length}
-            aria-label={`查看在职名单，${alive} 人在职，共 ${players.length} 人`}
+            ref={rosterTrigger} aria-expanded={rosterOpen} data-following={!!followed}
+            title="名单与地图定位" onKeyDown={event => {
+              if (event.key === 'Escape' && followed && !rosterOpen) clearChoice();
+            }}
+            aria-label={`查看在职名单，${alive} 人在职，共 ${players.length} 人，可在地图定位`}
             onClick={()=>setRosterOpen(true)}>
-            <Glyph name="people" size={16}/>{alive}/{players.length} 在职
+            <Glyph name={followed ? 'locate' : 'people'} size={16}/>{alive}/{players.length} 在职
           </button>
           {/* v6.129 — 邀请朋友同房旁观/上桌:复制房间链接(/classic/:gameId 本就可深链加入) */}
           <button
@@ -853,7 +886,7 @@ export default function Classic() {
 
         {/* v6.98 — 相位胶囊随节奏变元素色 + 弹簧入场(key=phase 每次切相位重触发) */}
         <motion.div key={phase}
-          initial={{ opacity: 0, y: -8, scale: 0.94 }}
+          initial={reducedMotion ? false : { opacity: 0, y: -8, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: 'spring', damping: 17, stiffness: 340 }}
           style={{
@@ -870,7 +903,7 @@ export default function Classic() {
 
         {/* Task progress */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 200 }}>
-          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', fontWeight: 700, letterSpacing: '0.22em' }}>OKR</span>
+          <span style={{ fontSize: 12, color: 'var(--subtle)', fontWeight: 700, letterSpacing: '0.1em' }}>OKR</span>
           <div style={{
             flex: 1, height: 6, borderRadius: 999, overflow: 'hidden',
             background: 'rgba(255,255,255,0.04)',
@@ -885,7 +918,7 @@ export default function Classic() {
               }}
               transition={{ duration: 0.5 }} />
           </div>
-          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 34, textAlign: 'right' }}>{Math.round(taskProgress)}%</span>
+          <span style={{ fontSize: 12, color: 'var(--copy)', fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 34, textAlign: 'right' }}>{Math.round(taskProgress)}%</span>
         </div>
       </div>
 
@@ -894,19 +927,23 @@ export default function Classic() {
       <AnimatePresence>
         {(!connected && reconnectAttempt > 0) ? (
           <motion.div key="net-down"
-            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+            role="status" initial={reducedMotion ? false : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: reducedMotion ? 0 : 0.18 }}
             style={{ position: 'relative', zIndex: 11, textAlign: 'center', padding: '6px 20px',
-              fontSize: 12, fontWeight: 700, color: '#fb923c',
+              fontSize: 13, fontWeight: 600, color: 'var(--warm)',
               background: 'rgba(251,146,60,0.12)', borderBottom: '1px solid rgba(251,146,60,0.3)' }}>
-            🔌 网络中断 · 正在重连(第 {reconnectAttempt} 次)… 下注已暂停
+            连接中断，正在重试（第 {reconnectAttempt} 次）
           </motion.div>
         ) : justReconnected ? (
           <motion.div key="net-up"
-            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+            role="status" initial={reducedMotion ? false : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: reducedMotion ? 0 : 0.18 }}
             style={{ position: 'relative', zIndex: 11, textAlign: 'center', padding: '6px 20px',
-              fontSize: 12, fontWeight: 700, color: '#22c55e',
+              fontSize: 13, fontWeight: 600, color: 'var(--mint)',
               background: 'rgba(34,197,94,0.12)', borderBottom: '1px solid rgba(34,197,94,0.3)' }}>
-            ✅ 已重新连接 · 下注恢复
+            {live ? '已重新连接，已同步对局' : '已连接，正在同步对局…'}
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -920,52 +957,37 @@ export default function Classic() {
         const aliveB = players.filter((p) => p.companyId === 'b' && p.isAlive).length;
         const bar = dualBar(market, aliveA, aliveB);
         return (
-          <div style={{
-            position: 'relative', zIndex: 10,
-            display: 'flex', alignItems: 'center', gap: 10,
-            padding: '8px 20px',
-            background: 'rgba(6,6,18,0.7)',
-            borderBottom: '1px solid rgba(255,138,61,0.14)',
-          }}>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#4c9eff', minWidth: 56 }}>
-              {bar.aLabel}
-            </span>
-            {/* 拔河条:蓝(A)从左、橙(B)填剩余,分界线随 dualBar(市占/存活)拉扯 */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <div style={{
-                height: 14, borderRadius: 999, overflow: 'hidden', display: 'flex',
-                background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)',
-              }}>
-                <motion.div
-                  animate={{ width: `${bar.aFillPct}%` }}
-                  transition={{ duration: 0.5 }}
-                  style={{ height: '100%', background: 'linear-gradient(90deg,#2563eb,#4c9eff)', boxShadow: '0 0 10px rgba(76,158,255,0.5)' }} />
-                <div style={{ flex: 1, height: '100%', background: 'linear-gradient(90deg,#ff8a3d,#f97316)', boxShadow: '0 0 10px rgba(255,138,61,0.5)' }} />
+          <div className="oz-dual-balance" role="group" aria-label={bar.caption}>
+            <span data-company="a">A 司 {bar.byMarket ? Math.round(market.a)+'%' : aliveA+' 人'}</span>
+            <div>
+              <div className="oz-dual-meter" aria-hidden="true">
+                <motion.div initial={false} animate={{ width: bar.aFillPct + '%' }}
+                  transition={{ duration: reducedMotion ? 0 : 0.35 }}/>
               </div>
-              <span style={{ fontSize: 9, letterSpacing: 1, textAlign: 'center', color: 'rgba(255,255,255,0.4)' }}>
-                {bar.caption}
-              </span>
+              {bar.byMarket ? '市占率' : '在职人数'}
             </div>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#ff8a3d', minWidth: 56, textAlign: 'right' }}>
-              {bar.bLabel}
-            </span>
+            <span data-company="b">B 司 {bar.byMarket ? Math.round(market.b)+'%' : aliveB+' 人'}</span>
           </div>
         );
       })()}
 
       {/* Main content — v6.25 P2 responsive: row on ≥768px, column-stack
           on mobile (game-stage on top, game-side scrolls below). */}
-      <div className="game-layout-row">
+      <div className="game-layout-row" ref={boardScroll}>
         {/* Left: Game map + danmaku overlay */}
         <div className="game-stage">
           <GameMap
             players={players}
             avatarUrls={avatarUrls}
-            currentSpeakerId={preview?.playerId ?? currentSpeaker}
+            currentSpeakerId={live ? speaker : null}
+            focusId={live ? followed?.id : undefined} lens={lens}
             ghostVotes={ghostVotes}
             hotNames={hotNames}
             onPositions={(pos) => { posRef.current = pos; }}
           />
+
+          {followed && <BoardFocus player={followed} speaker={speaker} dual={isDual}
+            live={live} lens={lens} onClear={clearChoice}/>}
 
           {/* v6.68 — 吃瓜群众表情包弹幕,飘过地图 */}
           <ReactionDanmaku trigger={danmaku} />
@@ -975,7 +997,7 @@ export default function Classic() {
               ghostComments store as the danmaku above, so server-side
               ghost LLM calls do double duty.
               v6.23 P3 — alivePlayers fuel the "战术 @" psy-war dialog. */}
-          <GhostChatPanel
+          <GhostChatPanel key={gameId} live={live}
             comments={ghostComments}
             avatarUrls={avatarUrls}
             alivePlayers={players.filter((p) => p.isAlive).map((p) => ({ id: p.id, name: p.name }))}
@@ -1005,7 +1027,7 @@ export default function Classic() {
             position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden',
           }}>
             <AnimatePresence>
-              {activeDanmaku.map((d, i) => (
+              {!reducedMotion && !followed && activeDanmaku.map((d, i) => (
                 <motion.div key={d.id}
                   initial={{ x: '110%', opacity: 0.9 }}
                   animate={{ x: '-110%', opacity: 0.9 }}
@@ -1123,7 +1145,7 @@ export default function Classic() {
             );
           })()}
 
-          <ClassicDialogue ref={dialogue} key={gameId} gameId={gameId} quotes={quotedLeaks}
+          <ClassicDialogue ref={dialogue} trial={trial} key={gameId} gameId={gameId} quotes={quotedLeaks}
             suspicion={suspicion} onSuspect={id => setSuspicion(prev => ({...prev, [id]:(prev[id]??0)+1}))} />
 
           {/* Dead players observer panel */}

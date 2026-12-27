@@ -1,5 +1,6 @@
 /** 24px canvas · 2px optical inset · monochrome action icons */
 const glyphs = {
+  locate: 'M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3m8 0h3a1 1 0 0 0 1-1v-3M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   down: 'm5 9 7 7 7-7',
   external: 'M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5',
   medal: 'M19 9a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-11 6-1 7 5-3 5 3-1-7M9 9l2 2 4-4',

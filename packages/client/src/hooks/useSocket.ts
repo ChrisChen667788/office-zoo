@@ -160,8 +160,10 @@ function initSocket(): Socket {
   });
 
   socket.io.on('reconnect', (n) => {
-    devLog('reconnected after', n, 'attempts');
-    setState({ reconnectAttempt: 0, connecting: false, connected: true, error: null });
+    // The transport is back, but the namespace handshake is still pending.
+    // Only socket.on('connect') has a usable id. Publishing connected here
+    // could store undefined as the joined id twice and skip the second join.
+    devLog('transport recovered after', n, 'attempts');
   });
 
   socket.io.on('reconnect_failed', () => {
