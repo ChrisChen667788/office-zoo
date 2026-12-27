@@ -25,17 +25,16 @@ async function loadFromDisk(): Promise<RelationGraph> {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<RelationGraph>;
-    if (!parsed.edges || typeof parsed.edges !== 'object') return emptyGraph();
+    if (!parsed.edges || typeof parsed.edges !== 'object' || Array.isArray(parsed.edges)) throw new Error('Invalid relationship archive');
     return { edges: parsed.edges as RelationGraph['edges'] };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return emptyGraph();
-    console.error('[relationStore] load failed:', err);
-    return emptyGraph();
+    throw new Error('Relationship archive unavailable');
   }
 }
 async function ensureLoaded(): Promise<RelationGraph> {
   if (cache) return cache;
-  if (!loadPromise) loadPromise = loadFromDisk().then((g) => { cache = g; return g; });
+  if (!loadPromise) loadPromise = loadFromDisk().then((g) => { cache = g; return g; }).catch(err => { loadPromise = null; throw err; });
   return loadPromise;
 }
 let writeSeq = 0;
@@ -58,8 +57,8 @@ export async function ingestRelationEvents(events: readonly RelationEvent[]): Pr
     try {
       const g = await ensureLoaded();
       const next = applyEvents(g, events);
-      cache = next;
       await persist(next);
+      cache = next;
     } catch (err) {
       console.error('[relationStore] ingest failed:', (err as Error).message);
     }

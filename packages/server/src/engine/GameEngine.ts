@@ -1,3 +1,4 @@
+import { roundNote } from '../services/memoryScope';
 import { collectObservations, testimonyTable, TestimonyDirector, mentionStats, type Observation } from './testimony';
 import { nanoid } from 'nanoid';
 import { isHosted } from '../utils/deployProfile';
@@ -25,7 +26,7 @@ import {
   roomCenter,
   MAP_W,
   MAP_H,
-  eventsFromVoteResult,
+  eventsFromGameEnd, type RelationEvent,
   resolveVoteWithGrudge,
   emptyGraph,
   type RelationGraph,
@@ -426,6 +427,8 @@ export class GameEngine extends EventEmitter {
   private readonly testimony: boolean;
   private observations = new Map<string, Observation>();
   private readonly director = new TestimonyDirector();
+  // Do not publish a same-team betrayal while the identities are still hidden.
+  private readonly pendingRelations: RelationEvent[] = [];
   private revealedRound = -1;
   private ballotResult?: SerializedGameState['ballotResult'];
   private previousGhostUse = new Set<string>();
@@ -530,6 +533,20 @@ export class GameEngine extends EventEmitter {
       this.audience = new AudienceDirector(direction => this.emit('audience_topics', direction));
       this.once('game_over', () => this.audience?.close());
     }
+    this.once('game_over', ({ winner }) => {
+      const batch = this.pendingRelations.splice(0);
+      const winningTeam = winner === WinCondition.CAT_WIN ? Team.CAT
+        : winner === WinCondition.DOG_WIN ? Team.DOG : undefined;
+      if (winningTeam && mergedConfig.mode !== 'dual') {
+        batch.push(...eventsFromGameEnd({
+          gameId: this.state.id, ts: Date.now(),
+          winnerArchs: this.state.players.filter(p => p.team === winningTeam && p.personality).map(p => p.personality!),
+        }));
+      }
+      if (batch.length) void import('../services/relationStore')
+        .then(store => store.ingestRelationEvents(batch))
+        .catch(() => this.log.warn('could not save public relationships'));
+    });
     this.taskManager = new TaskManager(ROOMS);
   }
 
@@ -856,6 +873,7 @@ export class GameEngine extends EventEmitter {
    * otherwise the memory it still references (state, timeline) won't be freed.
    */
   destroy(): void {
+    this.pendingRelations.length = 0;
     if (this.destroyed) return;
     this.destroyed = true;
     this.audience?.close();
@@ -1876,9 +1894,7 @@ export class GameEngine extends EventEmitter {
       // the module unloaded until the first round-end actually fires.
       const { writeMemoryBatch } = await import('../services/memoryWrite');
       const entries = [];
-      const elimDescriptor = args.eliminated
-        ? `${args.eliminated.name} 被投票开除`
-        : '本轮平票, 没人被开除';
+      const locale = this.state.config.locale ?? 'zh';
       // v5.8.2 — tag every entry with the spectator's userId (null for
       // anonymous games). Future recalls filtered by target_user_id only
       // see memories from games THIS spectator watched.
@@ -1890,12 +1906,12 @@ export class GameEngine extends EventEmitter {
         // they get a higher-importance self-entry below.
         if (args.eliminated && s.id === args.eliminated.id) continue;
         entries.push({
-          agentArchetype: s.personality,
+          agentArchetype: s.personality, locale,
           targetUserId: spectator,
           sourceGameId: args.gameId,
           sourceRound: args.round,
           kind: 'event' as const,
-          content: `在 game ${args.gameId} 第${args.round}轮全员会议, ${elimDescriptor}, 我活了下来`,
+          content: roundNote(locale, args.round, args.eliminated?.name),
           importance: args.eliminated ? 0.5 : 0.6,
           targetPlayerId: args.eliminated?.id ?? null,
         });
@@ -1903,12 +1919,12 @@ export class GameEngine extends EventEmitter {
       // Self-elimination entry — strongest memory signal.
       if (args.eliminated && args.eliminated.personality) {
         entries.push({
-          agentArchetype: args.eliminated.personality,
+          agentArchetype: args.eliminated.personality, locale,
           targetUserId: spectator,
           sourceGameId: args.gameId,
           sourceRound: args.round,
           kind: 'event' as const,
-          content: `在 game ${args.gameId} 第${args.round}轮全员会议, 我被同事们投票开除了`,
+          content: roundNote(locale, args.round, undefined, true),
           importance: 0.9,
         });
       }
@@ -1916,6 +1932,8 @@ export class GameEngine extends EventEmitter {
       await writeMemoryBatch(entries);
       this._log?.debug({ count: entries.length, round: args.round }, 'wrote round memory');
 
+      // The current belief writer produces Chinese text only.
+      if (locale !== 'zh') return;
       // v5.9.0 — reflection trigger. Every ROUND_TRIGGER (=5) rounds, the
       // surviving agents' accumulated event memories get condensed into
       // 3-5 high-level beliefs. We fire reflection per unique personality
@@ -1967,34 +1985,18 @@ export class GameEngine extends EventEmitter {
     players: Array<{ id: string; personality?: string; team?: string }>;
     eliminatedId: string | null;
   }): Promise<void> {
-    try {
-      if (!args.eliminatedId) return; // 平票:这轮不记仇
-      const idToArch = new Map<string, string>();
-      const teamOf: Record<string, string> = {};
-      for (const p of args.players) {
-        if (!p.personality) continue;
-        idToArch.set(p.id, p.personality);
-        if (p.team) teamOf[p.personality] = p.team;
-      }
-      const eliminatedArch = idToArch.get(args.eliminatedId);
-      if (!eliminatedArch) return;
-      // playerId 键的投票 → archetype 键(同局每个 archetype 唯一,1:1 映射)
-      const votes: Record<string, string> = {};
-      for (const [voterId, targetId] of Object.entries(args.votes)) {
-        const va = idToArch.get(voterId);
-        const ta = idToArch.get(targetId);
-        if (va && ta) votes[va] = ta;
-      }
-      const events = eventsFromVoteResult({
-        gameId: args.gameId, round: args.round, ts: Date.now(),
-        votes, eliminatedArch, teamOf,
+    const out = args.players.find(p => p.id === args.eliminatedId);
+    if (!out?.personality) return;
+    // In a 10/12 seat room an archetype can occur more than once. Compare
+    // seat IDs before folding the public result into the archetype graph.
+    const ts = Date.now();
+    for (const voter of args.players) {
+      if (args.votes[voter.id] !== out.id || !voter.personality || voter.personality === out.personality) continue;
+      this.pendingRelations.push({
+        actorId: voter.personality, subjectId: out.personality,
+        kind: voter.team && voter.team === out.team ? 'backstab' : 'voted_out',
+        gameId: args.gameId, round: args.round, ts,
       });
-      if (events.length === 0) return;
-      const { ingestRelationEvents } = await import('../services/relationStore');
-      await ingestRelationEvents(events);
-      this._log?.debug?.({ count: events.length, eliminatedArch, round: args.round }, 'recorded relations');
-    } catch (err) {
-      this._log?.debug?.({ err: (err as Error).message }, 'relation ingest skipped');
     }
   }
 
@@ -2146,9 +2148,7 @@ export class GameEngine extends EventEmitter {
         oldColleagueArchs: oldColleagues,
         gameId: this.state.id, round: this.state.round, ts: Date.now(),
       });
-      void import('../services/relationStore')
-        .then(({ ingestRelationEvents }) => ingestRelationEvents(evs))
-        .catch(() => { /* 关系网锦上添花 */ });
+      this.pendingRelations.push(...evs);
     }
   }
 

@@ -1,3 +1,5 @@
+import { memoryKey } from './memoryScope';
+import type { GameLocale } from '@furball/shared';
 /**
  * memoryRecall — v5.8.1 score-then-rank retrieval for agent memories.
  *
@@ -35,10 +37,11 @@ import type { MemoryKind } from './memoryWrite';
 export interface RecallQuery {
   /** REQUIRED — narrow to memories belonging to this archetype. */
   agentArchetype: string;
+  locale?: GameLocale;
   /** Free-text query that gets embedded for cosine search. Often the
    *  current speech context or "who I'm reacting to" sentence. */
   query: string;
-  /** Optional narrowing — limit to memories about a specific human. */
+  /** Omitted or null means anonymous rows only. */
   targetUserId?: string | null;
   /** Optional narrowing — limit to memories about a specific AI player. */
   targetPlayerId?: string | null;
@@ -110,10 +113,12 @@ export async function recallMemories(q: RecallQuery): Promise<RecalledMemory[]> 
   //   - vec failed: pure LIKE fallback (recall is degraded but not zero)
   const pool = getPool();
   const filters: string[] = ['agent_archetype = $1'];
-  const params: unknown[] = [q.agentArchetype];
+  const params: unknown[] = [memoryKey(q.agentArchetype, q.locale)];
   if (q.targetUserId !== undefined && q.targetUserId !== null) {
     filters.push(`target_user_id = $${params.length + 1}`);
     params.push(q.targetUserId);
+  } else {
+    filters.push('target_user_id IS NULL');
   }
   if (q.targetPlayerId !== undefined && q.targetPlayerId !== null) {
     filters.push(`target_player_id = $${params.length + 1}`);
@@ -195,7 +200,7 @@ export async function recallMemories(q: RecallQuery): Promise<RecalledMemory[]> 
     const score = relevance * 0.5 + recency * 0.3 + importance * 0.2;
     return {
       id: r.id,
-      agentArchetype: r.agent_archetype,
+      agentArchetype: q.agentArchetype,
       kind: r.kind,
       content: r.content,
       sourceGameId: r.source_game_id,

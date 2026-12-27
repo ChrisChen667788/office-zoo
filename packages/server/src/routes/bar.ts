@@ -125,8 +125,11 @@ barRoutes.post('/reply', async (c) => {
   } catch {
     return c.json({ error: 'invalid json' }, 400);
   }
+  if (!body) return c.json({ error: "invalid request" }, 400);
   const { archetype, history, userMessage } = body;
-  if (!archetype || !userMessage || userMessage.length > 500) {
+  if (typeof archetype !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(archetype) ||
+      !Array.isArray(history) || history.some(m => !m || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string') ||
+      typeof userMessage !== 'string' || !userMessage.trim() || userMessage.length > 500) {
     return c.json({ error: 'archetype + userMessage (≤500 char) required' }, 400);
   }
 

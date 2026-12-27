@@ -1,3 +1,5 @@
+import { memoryKey } from './memoryScope';
+import type { GameLocale } from '@furball/shared';
 /**
  * memoryWrite — v5.8.1 fire-and-forget memory entry writer.
  *
@@ -31,6 +33,7 @@ export interface MemoryEntryInput {
   /** Personality id of the remembering agent. e.g. 'sass-master', 'social-cat'.
    *  This is the "person" the player meets across games (RFC §3.2). */
   agentArchetype: string;
+  locale?: GameLocale;
   /** Optional: human player's X-User-Id, when memory is "about" a human.
    *  Currently NULL for classic mode (no human players yet — see v5.8.1
    *  scope note in CHANGELOG). */
@@ -67,7 +70,7 @@ export async function writeMemory(entry: MemoryEntryInput): Promise<number | nul
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id`,
       [
-        entry.agentArchetype,
+        memoryKey(entry.agentArchetype, entry.locale),
         entry.targetUserId ?? null,
         entry.targetPlayerId ?? null,
         entry.sourceGameId ?? null,
@@ -108,7 +111,7 @@ export async function writeMemoryBatch(entries: MemoryEntryInput[]): Promise<(nu
       );
       const vec = vecs[i];
       params.push(
-        e.agentArchetype,
+        memoryKey(e.agentArchetype, e.locale),
         e.targetUserId ?? null,
         e.targetPlayerId ?? null,
         e.sourceGameId ?? null,

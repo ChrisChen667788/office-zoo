@@ -809,9 +809,9 @@ export class BaseAgent {
       try {
         // v5.8.2 — when we know the spectator, narrow recall to memories
         // tagged with THEIR user_id (chunky-style). Anonymous spectators
-        // fall through to global archetype recall (v5.8.1 behaviour).
+        // fall through to anonymous records in this language only.
         const recalled = await recallMemories({
-          agentArchetype: this.personality,
+          agentArchetype: this.personality, locale: this.locale,
           targetUserId: this.spectatorUserId ?? undefined,
           query: context,
           k: 4,
@@ -823,13 +823,13 @@ export class BaseAgent {
           (m) => m.sourceGameId !== opts.gameId && m.score >= 0.45,
         );
         if (fromOtherGames.length > 0) {
-          // v6.156 — skip cross-game memory in non-zh games: the stored
-          // memory content is Chinese (from prior zh games) and would violate
-          // the no-CJK contract for EN/JA/KO prompts.
           if (this.locale === 'zh') {
             memoryBlock = `\n\n【你跨局的相关记忆 — 你是 ${this.personality} 这个人格,以下是你在之前游戏里的经历】\n${fromOtherGames
               .map((m) => `- ${m.content}`)
               .join('\n')}\n请把这些过往经历自然融入发言, 比如"上次那个 ..." 或 "我之前就吃过 ... 的亏" — 但不要原话照搬, 要像真人回忆一样自然.`;
+          } else {
+            const header = {en:'Earlier rounds',ja:'過去のラウンド',ko:'지난 라운드'}[this.locale];
+            memoryBlock = '\n\n[' + header + ']\n' + fromOtherGames.map(m => '- ' + m.content).join('\n');
           }
           agentLog.debug({
             agent: this.playerName, personality: this.personality,
