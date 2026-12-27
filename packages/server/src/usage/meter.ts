@@ -1,6 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DATA_DIR } from '../utils/dataDir';
-import { anonymousId, finish, reserve, safeModel, type Mode, type Result, type Ticket } from './ledger';
+import {
+  anonymousId,
+  captureReceipt,
+  finish,
+  reserve,
+  safeModel,
+  type Mode,
+  type Result,
+  type Ticket,
+} from './ledger';
 
 // Explicit opt-in. A typo after opt-in must not silently disable guarding.
 export function guarded() {
@@ -81,6 +90,14 @@ function begin(request: Ticket) {
   let first: number | null = null;
   let usage: Pick<Result, 'input' | 'output' | 'cached'> = {};
   return {
+    headers(value: Headers) {
+      if (closed) return;
+      try {
+        captureReceipt(DATA_DIR, ref, value);
+      } catch {
+        console.warn('[usage] receipt unavailable');
+      }
+    },
     first() {
       first ??= elapsed();
     },
@@ -157,6 +174,7 @@ export async function sendHostChat(
   });
   run.active = ref;
   const res = await fetch(input, { ...init, redirect: 'error' });
+  ref.headers(res.headers);
   if (
     (!res.ok || res.headers.get('content-type')?.includes('application/json')) &&
     (await quotaResponse(res))

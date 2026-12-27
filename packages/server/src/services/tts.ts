@@ -264,6 +264,7 @@ async function tryMinimaxV2(
       signal,
     });
 
+    meter?.headers(response.headers);
     if (!response.ok) {
       console.error(`[TTS/Minimax-v2] HTTP ${response.status}`);
       const quota = meter && await quotaResponse(response);

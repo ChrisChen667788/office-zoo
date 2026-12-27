@@ -487,3 +487,49 @@ it.each([200, 400])(
     expect(JSON.stringify(printed)).not.toContain(banner);
   },
 );
+
+it('matches a provider receipt without persisting or sharing its raw value, refuses duplicates', async () => {
+  const { lookupReceipt } = await import('../ledger');
+  const { renderReport } = await import('../report');
+  const { traceLines } = await import('../traces');
+  startWindow(dir, { limit: 4, until: expires() }, true);
+  expect(lookupReceipt(dir, banner)).toBeNull();
+  const { generateTTSAudio } = await import('../../services/tts');
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    const res = voice();
+    res.headers.set('x-request-id', banner);
+    return res;
+  });
+  await generateTTSAudio('公开样例');
+  expect(lookupReceipt(dir, banner)).toEqual({ id: 1, windowId: 1, attempt: 1 });
+  expect(lookupReceipt(dir, banner + 'X')).toBeNull();
+  const first = snapshot(dir);
+  expect(first.linked).toEqual([1]);
+  expect(JSON.stringify([first, printed, renderReport(first), traceLines(first)])).not.toContain(banner);
+  expect(readFileSync(join(dir, ledgerName)).includes(banner)).toBe(false);
+  await generateTTSAudio('第二句');
+  expect(lookupReceipt(dir, banner)).toBeNull();
+  expect(snapshot(dir).linked).toEqual([]);
+});
+it('captures headers before interruption without duplicating usage, also on a chat error', async () => {
+  const { lookupReceipt, captureReceipt } = await import('../ledger');
+  const { chatModel } = await import('../../utils/aiClient');
+  const { callLLMWithTimeout } = await import('../../utils/llm');
+  startWindow(dir, { limit: 4, until: expires() }, true);
+  const ref = reserve(dir, ticket());
+  const headers = new Headers({ 'x-trace-id': banner });
+  captureReceipt(dir, { id: ref.id, job: anonymousId() }, headers);
+  expect(lookupReceipt(dir, banner)).toBeNull();
+  captureReceipt(dir, ref, headers);
+  expect(lookupReceipt(dir, banner)?.id).toBe(ref.id);
+  expect(snapshot(dir).entries[0].result).toBeNull();
+  const err = Response.json(
+    { error: { message: 'denied' } },
+    { status: 401, headers: { 'request-id': banner + '-2' } },
+  );
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(err);
+  await callLLMWithTimeout('CHECK', { model: chatModel('main', 'gpt-4o-mini'), prompt: '测试' });
+  expect(lookupReceipt(dir, banner + '-2')?.id).toBe(2);
+  expect(snapshot(dir).entries).toHaveLength(2);
+  expect(JSON.stringify(printed)).not.toContain(banner);
+});

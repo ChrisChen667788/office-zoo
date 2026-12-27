@@ -629,6 +629,7 @@ firedRouter.post('/tts', async (c) => {
       redirect: 'error',
     });
 
+    meter?.headers(response.headers);
     if (!response.ok || response.headers.get('content-type')?.includes('json')) {
       const quota = meter && await quotaResponse(response);
       void response.body?.cancel().catch(() => {});

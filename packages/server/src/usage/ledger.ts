@@ -1,6 +1,6 @@
 // M75 • local host calls only. No request body, account, provider error, endpoint
 // or caller-supplied label is ever accepted by the storage/report contract.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
 import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -114,7 +114,7 @@ const record = z
 export type Entry = z.infer<typeof record>;
 const period = z.object({ id: integer.positive(), started: integer, plan: policy }).strict();
 export type Period = z.infer<typeof period>;
-export type Snapshot = { windows: Period[]; entries: Entry[]; at: number };
+export type Snapshot = { windows: Period[]; entries: Entry[]; at: number; linked?: number[] };
 export const pendingMs = 180000;
 export function unknown(e: Entry, at: number) {
   if (e.decision) return false;
@@ -274,6 +274,52 @@ export function reserve(root: string, input: Ticket, clock = Date.now) {
     return { id, job: request.job };
   });
 }
+// Store only a ledger-scoped fingerprint. Duplicate gateway ids are not
+// unique enough to reconcile automatically. Never add the provider's raw
+// response headers or request identifiers to the snapshot or to OTLP.
+function referenceHash(salt: string, raw: string) {
+  if (!/^[A-Za-z0-9._:-]{8,180}$/.test(raw)) return null;
+  return createHash('sha256').update(salt).update('/').update(raw).digest('hex');
+}
+function hasReferences(db: DatabaseSync) {
+  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='receipts'").get();
+}
+export function captureReceipt(root: string, ref: { id: number; job: string }, headers: Headers) {
+  const raw = headers.get('x-request-id') || headers.get('request-id') || headers.get('x-trace-id');
+  if (!raw || !referenceHash('', raw)) return;
+  transaction(root, (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS receiptScope (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS receipts (call INTEGER PRIMARY KEY REFERENCES calls(id), digest TEXT NOT NULL) STRICT;
+      CREATE INDEX IF NOT EXISTS receipts_by_digest ON receipts(digest);`);
+    db.prepare('INSERT OR IGNORE INTO receiptScope(id,salt) VALUES (1,?)').run(
+      randomBytes(24).toString('hex'),
+    );
+    const salt = db.prepare('SELECT salt FROM receiptScope WHERE id=1').get()!.salt;
+    db.prepare(
+      "INSERT OR IGNORE INTO receipts(call,digest) SELECT id,? FROM calls WHERE id=? AND json_extract(request,'$.job')=? AND result IS NULL AND decision IS NULL",
+    ).run(referenceHash(String(salt), raw), ref.id, ref.job);
+  });
+}
+export function lookupReceipt(root: string, raw: string) {
+  return transaction(
+    root,
+    (db) => {
+      if (!hasReferences(db)) return null;
+      const salt = db.prepare('SELECT salt FROM receiptScope WHERE id=1').get()?.salt;
+      if (!salt) return null;
+      const digest = referenceHash(String(salt), raw);
+      if (!digest) return null;
+      const hits = db
+        .prepare('SELECT calls.* FROM calls JOIN receipts ON calls.id=receipts.call WHERE digest=? LIMIT 2')
+        .all(digest);
+      if (hits.length !== 1) return null;
+      const entry = parseEntry(hits[0]);
+      return { id: entry.id, windowId: entry.windowId, attempt: entry.request.attempt };
+    },
+    false,
+    true,
+  );
+}
 export function finish(root: string, ref: { id: number; job: string }, outcome: Result) {
   const safe = result.parse(outcome);
   return transaction(root, (db) => {
@@ -314,7 +360,13 @@ export function snapshot(root: string, at = Date.now()): Snapshot {
       const windows = db.prepare('SELECT * FROM windows ORDER BY id DESC').all().map(parseWindow);
       if (!windows.length) throw new Error('Window missing');
       const entries = db.prepare('SELECT * FROM calls ORDER BY id DESC').all().map(parseEntry);
-      return { windows, entries, at };
+      const linked = hasReferences(db)
+        ? db
+            .prepare('SELECT MIN(call) AS id FROM receipts GROUP BY digest HAVING COUNT(*)=1')
+            .all()
+            .map((r) => integer.parse(r.id))
+        : [];
+      return { windows, entries, at, linked };
     },
     false,
     true,

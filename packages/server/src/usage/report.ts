@@ -15,6 +15,7 @@ import {
 } from './ledger';
 
 export function present(data: Snapshot) {
+  const linked = new Set(data.linked);
   const windows = new Map(data.windows.map((w) => [w.id, w]));
   return {
     at: data.at,
@@ -22,7 +23,12 @@ export function present(data: Snapshot) {
     rows: data.entries.map((entry) => {
       const period = windows.get(entry.windowId);
       if (!period) throw new Error('Missing period');
-      return { ...entry, ...cost(entry, period), hold: unknown(entry, data.at) };
+      return {
+        ...entry,
+        linked: linked.has(entry.id),
+        ...cost(entry, period),
+        hold: unknown(entry, data.at),
+      };
     }),
   };
 }

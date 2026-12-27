@@ -67,3 +67,9 @@ npm run usage -- report /private/path/report-01.html
 `npm run usage -- otlp /private/path/attempts.jsonl` 在本地生成可审核的 OTLP/HTTP JSON，每行是一个完成尝试的请求包。仅保留固定枚举、尝试次序、时间、数值用量及匿名追踪标识。没有正文、音频、访问地址、任意错误文本、真实账号、会话号和原始任务码。导出不联网，无自动上传或自动插桩。相同任务的重试共用追踪标识，重复导出会包含旧记录。
 
 内部接收端可参考 [Langfuse 自托管 OTLP 说明](https://langfuse.com/integrations/native/opentelemetry) 和 [OpenTelemetry 传输规范](https://opentelemetry.io/docs/specs/otlp/)。须单独核准自托管接收端和留存策略，使用测试数据验证字段及去重。当前仅验证离线数据包，不包含线上接收验收。
+
+## 在本机定位原单
+
+受保护的主机接口收到响应头后，可取第一个有效候选字段，顺序为 `x-request-id`、`request-id`、`x-trace-id`。只保留首个非空字段且格式须为 8–180 位字母、数字、点、短横线、下划线或冒号。仅在本机账本保存带随机盐的摘要。旧账本不回填。HTML 只标明能否唯一定位，追踪不带该值。
+
+可将一个请求号从受控文件经标准输入传给 `npm run usage -- match < /private/path/receipt.txt`。不要把原始请求号放进命令参数或聊天。命令只读，返回窗口、流水和尝试序号。收到响应头前失联、历史记录无索引、格式不符、写入失败或重复号码均无法唯一匹配。保持原预留，核实供应商明细后再操作。匹配成功也不会自动释放或确认扣款。此功能不替代供应商的计费查询接口。
