@@ -67,3 +67,22 @@ it('refuses a recording whose audio clock never starts', async () => {
     vi.useRealTimers();
   }
 });
+
+it('only adds a validated public board to a classic card for the same round count', async () => {
+  const { boardCopy } = await import('../scorecard');
+  const value = {
+    rounds: 5,
+    removed: 1,
+    held: 0,
+    latest: [{ day: 4, result: 'out', description: 'sensitive' }],
+  };
+  expect(boardCopy(cases[0], value)).toEqual({
+    heading: '公开表决 · 1 组',
+    tally: '出局 1 人　无人出局 0 组',
+    events: ['第 4 天 · 出局'],
+  });
+  expect(boardCopy(cases[1], value)).toBeNull();
+  expect(boardCopy(cases[2], value)).toBeNull();
+  expect(boardCopy(cases[0], { ...value, rounds: 3 })).toBeNull();
+  expect(boardCopy(cases[0], { ...value, latest: [{ day: 3, result: 'secret' }] })).toBeNull();
+});

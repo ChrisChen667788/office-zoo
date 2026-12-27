@@ -198,7 +198,7 @@ function ReplayView({gameId}: {gameId: string}) {
       >
         <div className="oz-report-tag"><Glyph name="office"/> 对局回放 · 第 {round} 个工作日</div>
         <h1>{winInfo.title}</h1>
-        <ScorecardButton data={{kind:'classic',winner:winner??'none',rounds:round,joined:players.length,retained:players.filter(p=>p.isAlive).length}}/>
+        <ScorecardButton replayId={gameId} data={{kind:'classic',winner:winner??'none',rounds:round,joined:players.length,retained:players.filter(p=>p.isAlive).length}}/>
         <p className="text-base mb-2" style={{color:'var(--copy)'}}>{players.length} 人入局 · {players.filter(p => p.isAlive).length} 人留任 · {players.filter(p => !p.isAlive).length} 人离职</p>
         {/* v6.88 — 双公司回放:终局市占率拔河条 + 缘由 + 跳槽次数 */}
         {replay?.mode === 'dual' && replay.market && (

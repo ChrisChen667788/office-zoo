@@ -161,6 +161,119 @@
   margin-bottom: 6px;
 }
 
-.oz-export > div > header .oz-icon {flex:none;width:44px;height:44px;padding:0}
-.oz-film .oz-export .oz-save {width:100%}
-.oz-film .oz-export .oz-format > button {flex:1}
+.oz-export > div > header .oz-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.oz-film .oz-export .oz-save {
+  width: 100%;
+}
+.oz-film .oz-export .oz-format > button {
+  flex: 1;
+}
+
+.oz-export .oz-recap {
+  display: grid;
+  gap: 5px;
+  padding: 3px 4px 10px;
+  border: 1px solid #455570;
+  border-radius: 16px;
+  background: #182133;
+}
+.oz-export .oz-recap-pick {
+  justify-content: flex-start;
+  padding: 6px 10px;
+  gap: 8px;
+  border-color: transparent;
+  background: transparent;
+  color: #eff4ff;
+}
+.oz-recap-pick > svg {
+  color: #a8e4ff;
+}
+.oz-recap-pick strong {
+  margin-left: auto;
+  padding: 4px 11px;
+  color: #a8e4ff;
+  background: #293b52;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.oz-recap-pick[aria-pressed='true'] strong {
+  background: #afeedc;
+  color: #053a32;
+}
+.oz-export .oz-recap p {
+  color: #c8d4e7;
+  padding-inline: 11px;
+  font-size: 13px;
+}
+.oz-export .oz-print canvas[hidden] {
+  display: none;
+}
+
+.oz-export-body,
+.oz-card-media,
+.oz-card-options {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.oz-card-media,
+.oz-card-options {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.oz-export-body > * {
+  min-width: 0;
+}
+.oz-export .oz-recap-pick:focus-visible {
+  outline-offset: -1px;
+}
+.oz-export .oz-print canvas {
+  max-height: min(36dvh, 368px);
+}
+.oz-export .oz-print {
+  min-width: 0;
+}
+.oz-export .oz-icon {
+  padding: 0;
+}
+.oz-export button:disabled {
+  cursor: progress;
+}
+@media (max-height: 860px) {
+  .oz-export-body {
+    gap: 9px;
+    padding: 10px 13px 14px;
+  }
+  .oz-card-options {
+    gap: 7px;
+  }
+  .oz-export .oz-print canvas {
+    max-height: min(35dvh, calc(90dvh - 410px));
+  }
+}
+@media (max-height: 710px) {
+  .oz-export .oz-print canvas {
+    max-height: clamp(154px, calc(90dvh - 432px), 212px);
+  }
+}
+@media (max-height: 500px) and (min-width: 640px) {
+  .oz-sheet.oz-export {
+    width: min(94vw, 850px);
+  }
+  .oz-sheet.oz-export header {
+    padding: 4px 14px;
+  }
+  .oz-export-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+  }
+  .oz-export .oz-print canvas {
+    max-height: clamp(145px, calc(90dvh - 172px), 252px);
+  }
+}

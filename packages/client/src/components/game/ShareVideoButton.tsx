@@ -21,6 +21,7 @@ export default function ShareVideoButton() {
   return <ClassicFilm key={id} />;
 }
 function ClassicFilm() {
+  const replayId = useGameId();
   const players = usePlayers(),
     eliminationLog = useEliminationLog(),
     history = useSpeechHistory(),
@@ -90,6 +91,7 @@ function ClassicFilm() {
         }}
       >
         <ScorecardButton
+          replayId={replayId}
           data={{
             kind: 'classic',
             winner: outcome ?? 'none',

@@ -1,3 +1,4 @@
+import { parseRecap, type PublicRecap } from '@furball/shared';
 import { drawAiWatermark, AI_CONTENT_NOTICE } from '../../utils/aiLabel';
 
 // Keep the canvas independent of room, profile, observations, messages and playback stores.
@@ -7,7 +8,9 @@ export type Scorecard =
   | { kind: 'stage'; title: string; seconds: number };
 
 const outcomes: Record<string, string> = {
-  cat: '打工人阵营胜利', dog:'资本家阵营胜利', neutral:'摸鱼阵营胜利',
+  cat: '打工人阵营胜利',
+  dog: '资本家阵营胜利',
+  neutral: '摸鱼阵营胜利',
   cat_win: '打工人阵营胜利',
   dog_win: '资本家阵营胜利',
   neutral_win: '摸鱼阵营胜利',
@@ -31,7 +34,7 @@ export function cardCopy(input: Scorecard) {
           [safeNumber(input.retained), '留任'],
         ],
         accent: '#94e1fa',
-        scope: '仅含胜方、工作日和人数。不含角色姓名、发言、身份或私人线索。',
+        scope: '仅含胜方、天数和人数，隐去姓名和发言。',
       };
     case 'deal':
       return {
@@ -84,7 +87,18 @@ export function fitTitle(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, tex
   return lines;
 }
 
-export function drawCard(canvas: HTMLCanvasElement, data: Scorecard, wide: boolean) {
+export function boardCopy(data: Scorecard, value: unknown) {
+  if (data.kind !== 'classic') return null;
+  const board = parseRecap(value, data.rounds);
+  if (!board) return null;
+  return {
+    heading: '公开表决 · ' + (board.removed + board.held) + ' 组',
+    tally: '出局 ' + board.removed + ' 人　无人出局 ' + board.held + ' 组',
+    events: board.latest.map((e) => '第 ' + e.day + ' 天 · ' + (e.result === 'out' ? '出局' : '无人出局')),
+  };
+}
+
+export function drawCard(canvas: HTMLCanvasElement, data: Scorecard, wide: boolean, recap?: PublicRecap) {
   const card = cardCopy(data);
   const w = (canvas.width = wide ? 1920 : 1080),
     h = (canvas.height = wide ? 1080 : 1440);
@@ -159,7 +173,8 @@ export function drawCard(canvas: HTMLCanvasElement, data: Scorecard, wide: boole
   c.font = '700 82px ' + font;
   const lines = fitTitle(c, card.title, wide ? 960 : 920);
   lines.forEach((s, i) => text(s, 80, y + 112 + i * 98, 82, '#f8f9ff', true, wide ? 960 : 920));
-  const baseline = h - 330;
+  const board = boardCopy(data, recap);
+  const baseline = h - (board ? 446 : 330);
   c.fillStyle = '#ffffff40';
   c.fillRect(80, baseline, wide ? 960 : 920, 2);
   card.stats.forEach(([value, key], index) => {
@@ -167,6 +182,18 @@ export function drawCard(canvas: HTMLCanvasElement, data: Scorecard, wide: boole
     text(value, x, baseline + 113, 78, card.accent, true, 282);
     text(key, x, baseline + 169, 34, '#e5e9f2');
   });
+  if (board) {
+    const top = h - 222;
+    c.fillStyle = '#1e3246';
+    c.beginPath();
+    if (typeof c.roundRect === 'function') c.roundRect(80, top, wide ? 960 : 920, 121, 21);
+    else c.rect(80, top, wide ? 960 : 920, 121);
+    c.fill();
+    text(board.heading, 103, top + 44, 31, card.accent, true, 325);
+    text(board.tally, 457, top + 44, 30, '#edf7ff', false, 502);
+    text('最近', 103, top + 94, 27, '#c9d5e9');
+    board.events.forEach((title, i) => text(title, 201 + i * 263, top + 94, 27, '#f8faff', true, 241));
+  }
   text(AI_CONTENT_NOTICE, 80, h - 65, 29, '#bdc7da');
   drawAiWatermark(c, { w, h });
 }

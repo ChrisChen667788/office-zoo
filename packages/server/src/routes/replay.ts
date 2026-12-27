@@ -11,7 +11,7 @@
 import { Hono } from 'hono';
 import { getReplay, listRecentReplays } from '../services/replayStore';
 import { getSampleReplay, listSampleReplays } from '../services/sampleReplays';
-import { digestReplay, stripHumanTextFromReplay } from '@furball/shared';
+import { digestReplay, publicRecap, stripHumanTextFromReplay } from '@furball/shared';
 import { isHosted } from '../utils/deployProfile';
 
 export const replayRoutes = new Hono();
@@ -49,6 +49,16 @@ replayRoutes.get('/samples', (c) => {
       digest: digestReplay(r.timeline),
     })),
   });
+});
+
+// Deliberately separate from the full replay. No roster or event text goes
+// to the export control, even on a local installation.
+replayRoutes.get('/:gameId/recap', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const id = c.req.param('gameId');
+  const rec = getSampleReplay(id) ?? await getReplay(id);
+  if (!rec || rec.gameId !== id) return c.json({ error: 'replay_not_found' }, 404);
+  return c.json({ recap: publicRecap(rec) });
 });
 
 replayRoutes.get('/:gameId', async (c) => {
