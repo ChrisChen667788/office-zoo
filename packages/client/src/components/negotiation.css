@@ -1,0 +1,211 @@
+.oz-hr-live,
+.oz-hr-review {
+  --ink: #f6f4fb;
+  --muted: #c2c2d4;
+  --accent: #ffc29e;
+  --line: #ffffff24;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(16px, 4vw, 24px);
+  color: var(--ink);
+  background: linear-gradient(125deg, #242335, #181a28 85%);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.oz-hr-live {
+  max-width: min(92%, 36rem);
+  width: fit-content;
+  border-color: #ffb28947;
+  border-bottom-left-radius: 6px;
+  padding: 12px 16px;
+}
+.oz-hr-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.oz-hr-live [data-ai-label='legal'] {
+  font-size: 12px;
+  color: var(--muted);
+}
+.oz-hr-words {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.oz-hr-wave {
+  display: inline-flex;
+  gap: 2px;
+  height: 16px;
+  align-items: center;
+}
+.oz-hr-wave i {
+  width: 3px;
+  height: 6px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.oz-hr-wave i:nth-child(2) {
+  height: 15px;
+  animation-delay: -0.45s;
+}
+.oz-hr-wave i:nth-child(3) {
+  height: 10px;
+  animation-delay: -0.25s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oz-hr-wave i {
+    animation: hr-tick 0.8s ease-in-out infinite alternate;
+  }
+  .oz-hr-tip svg {
+    transition: transform 0.18s;
+  }
+}
+@keyframes hr-tick {
+  to {
+    transform: scaleY(0.45);
+  }
+}
+.oz-hr-tip {
+  margin: 10px 0 -8px;
+  border-top: 1px solid #ffffff26;
+  font-size: 12px;
+  color: #ffdbbd;
+  line-height: 1.6;
+}
+.oz-hr-tip summary,
+.oz-hr-rehearse summary {
+  min-height: 44px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.oz-hr-tip summary {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  list-style: none;
+  padding: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.oz-hr-tip summary::-webkit-details-marker {
+  display: none;
+}
+.oz-hr-tip[open] svg {
+  transform: rotate(180deg);
+}
+.oz-hr-tip p {
+  padding-bottom: 8px;
+  color: #ded8e3;
+}
+.oz-hr-review {
+  width: 100%;
+  max-width: 38rem;
+  min-width: 0;
+  margin-bottom: 24px;
+}
+.oz-hr-review h2 {
+  font-size: 19px;
+  font-weight: 750;
+  margin-bottom: 6px;
+}
+.oz-hr-review h3 {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+}
+.oz-hr-review p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.oz-hr-rounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px 0;
+}
+.oz-hr-rounds button {
+  height: 44px;
+  flex: 0 0 44px;
+  width: 44px;
+  background: #ffffff0a;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-weight: 600;
+}
+.oz-hr-rounds button:hover {
+  border-color: var(--accent);
+}
+.oz-hr-rounds [aria-pressed='true'] {
+  color: #301a15;
+  background: var(--accent);
+  border-color: transparent;
+}
+.oz-hr-review blockquote {
+  border-left: 2px solid #ffb78d;
+  padding: 0 12px;
+  margin: 12px 0;
+  white-space: pre-wrap;
+}
+.oz-hr-review dl {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 95px), 1fr));
+  margin: 16px 0 8px;
+}
+.oz-hr-review dl div {
+  background: #ffffff0a;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.oz-hr-review dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.oz-hr-review dd {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.oz-hr-review dd span {
+  font-size: 12px;
+  margin-left: 6px;
+  color: var(--muted);
+}
+.oz-hr-review [data-change='1'] {
+  color: #89eed3;
+}
+.oz-hr-review [data-change='-1'] {
+  color: #ffc29e;
+}
+.oz-hr-rehearse {
+  border-top: 1px solid var(--line);
+  margin: 14px 0 -6px;
+  padding-top: 6px;
+}
+.oz-hr-rehearse summary {
+  color: var(--accent);
+  padding: 10px 0;
+  font-weight: 600;
+}
+.oz-hr-rehearse textarea {
+  background: #11121e;
+  border: 1px solid #81869e;
+  resize: vertical;
+  width: 100%;
+  padding: 12px;
+  font-size: 16px;
+  border-radius: 12px;
+  margin: 12px 0 6px;
+}
+.oz-hr-review :focus-visible,
+.oz-hr-tip summary:focus-visible {
+  outline: 3px solid #ffd195;
+  outline-offset: 2px;
+}

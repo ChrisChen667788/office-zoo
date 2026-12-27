@@ -41,3 +41,5 @@ export * from './utils/locale';
 export * from './byok';
 // v6.169.5 — 模型能力检测的共享契约
 export * from './capability';
+
+export * from './negotiation/turn';

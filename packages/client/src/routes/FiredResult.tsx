@@ -1,3 +1,4 @@
+import { PracticeReview } from '../components/NegotiationReview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -198,6 +199,16 @@ export default function FiredResult() {
   const ready = useFiredStore(s => !!s.outcome);
   const canResume = useFiredStore(s => !!s.scenarioId && !s.isOver);
   const navigate = useNavigate();
+  const { messages, personalityId } = useFiredStore();
+  // Never award a chapter or send a challenge, memory or share result on a default score.
+  if (ready && messages.filter(m => m.role === 'hr').at(-1)?.outcomeSource === 'unrated-limit') {
+    return <main className="min-h-screen flex flex-col items-center px-4 py-10 pb-24">
+      <h1 className="text-xl font-bold text-white mb-2">这局只复盘，不定级</h1>
+      <p className="text-sm text-slate-300 mb-6">最后一轮未能评分，闯关和挑战记录不变。</p>
+      <PracticeReview messages={messages} personality={personalityId} />
+      <button className="oz-main" onClick={() => navigate('/fired')}>返回剧本库</button>
+    </main>;
+  }
   if (ready) return <CompletedNegotiation />;
   return <main className="oz-lost">
     <h1>{canResume ? '这场谈判还没结束' : '没有找到谈判结果'}</h1>
@@ -212,7 +223,7 @@ export default function FiredResult() {
 function CompletedNegotiation() {
   const { t } = useT();
   const navigate = useNavigate();
-  const { scenarioId, outcome, currentScores, messages, reset } = useFiredStore();
+  const { scenarioId, outcome, currentScores, messages, reset, personalityId } = useFiredStore();
   const awardLevel = useFiredProgress((s) => s.awardLevel);
   /** v0.8.2 — server-recorded tactic summary (echoed back from the
    *  /memory/record response). When present, surface it on the result
@@ -619,7 +630,7 @@ function CompletedNegotiation() {
     : ratio >= 0.6  ? `争取到 ${months} 个月赔偿`
     : ratio >= 0.3  ? `只拿到 ${months} 个月,有点亏`
     :                 `被压到 ${months} 个月,这局难顶`;
-    const sub = `法定应得 ${maxMonths} 个月 · 综合能力 ${avgScore} 分`;
+    const sub = `本关上限 ${maxMonths} 个月 · 综合能力 ${avgScore} 分`;
     return {
       date: daily.date,
       kind: 'fired',
@@ -741,7 +752,7 @@ function CompletedNegotiation() {
             <span className="text-xs tracking-wide" style={{ color: 'rgba(255,255,255,0.55)' }}>个月工资</span>
           </div>
           <p className="text-[11px]" style={{ color: 'rgba(255,255,255,0.4)' }}>
-            法定应得 <span className="font-semibold tabular-nums" style={{ color: '#ff3355' }}>{outcome?.maxPossible ?? 0}</span> 个月
+            本关上限 <span className="font-semibold tabular-nums" style={{ color: '#ff3355' }}>{outcome?.maxPossible ?? 0}</span> 个月
           </p>
 
           {/* Progress bar */}
@@ -781,6 +792,8 @@ function CompletedNegotiation() {
           </p>
           <RadarChart scores={currentScores} />
         </motion.div>
+
+        <PracticeReview messages={messages} personality={personalityId} />
 
         {/* Knowledge gained — only shown when this play came from a chapter
             level. Surfaces the legal article tied to that scenario so the
