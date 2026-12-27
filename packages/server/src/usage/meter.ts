@@ -39,6 +39,39 @@ export function rejection(code: number): Outcome {
   return [400, 401, 403, 404, 422, 2061, 2013].includes(code) ? 'rejected' : 'uncertain';
 }
 
+// Inspect small JSON errors only. Never buffer an unbounded stream or retain
+// a diagnostic body. An ambiguous response still holds the original charge.
+export async function quotaResponse(response: Response) {
+  if (!response.body || Number(response.headers.get('content-length')) > 16384) return false;
+  const reader = response.clone().body?.getReader();
+  if (!reader) return false;
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    void reader.cancel().catch(() => {});
+  }, 1000);
+  try {
+    const decoder = new TextDecoder();
+    let text = '',
+      size = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 16384) return false;
+      text += decoder.decode(value, { stream: true });
+    }
+    if (expired) return false;
+    const data = JSON.parse(text + decoder.decode());
+    return [data?.base_resp?.status_code, data?.error?.code].some((code) => code === 2056 || code === '2056');
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    void reader.cancel().catch(() => {});
+  }
+}
+
 function begin(request: Ticket) {
   if (process.env.OFFICE_ZOO_USAGE !== '1') throw new Error('Check metering configuration');
   const ref = reserve(DATA_DIR, request);
@@ -124,6 +157,16 @@ export async function sendHostChat(
   });
   run.active = ref;
   const res = await fetch(input, { ...init, redirect: 'error' });
+  if (
+    (!res.ok || res.headers.get('content-type')?.includes('application/json')) &&
+    (await quotaResponse(res))
+  ) {
+    ref.end('quota2056');
+    void res.body?.cancel().catch(() => {});
+    // Terminate before the compatibility retry can interpret a 400 as a
+    // field mismatch. Never propagate the provider's diagnostic text.
+    return new Response(null, { status: 402 });
+  }
   if (!res.ok) ref.end(rejection(res.status));
   return res;
 }

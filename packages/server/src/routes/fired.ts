@@ -213,7 +213,7 @@ import type { PlayMemory } from '../services/memoryStore';
 import { ARCHETYPE_WEAK_SPOTS, findArchetype } from '@furball/shared';
 import { clientIp } from '../utils/clientIp';
 import { HR_ROLEPLAY_GUARDRAIL, LEGAL_ADVISOR_GUARDRAIL } from '../services/legalGuardrail';
-import { beginVoice, guarded, rejection } from '../usage/meter';
+import { beginVoice, guarded, quotaResponse, rejection } from '../usage/meter';
 import { chatModel, currentAi, ttsTarget } from '../utils/aiClient';
 import { generateTTSAudio } from '../services/tts';
 
@@ -630,8 +630,9 @@ firedRouter.post('/tts', async (c) => {
     });
 
     if (!response.ok || response.headers.get('content-type')?.includes('json')) {
+      const quota = meter && await quotaResponse(response);
       void response.body?.cancel().catch(() => {});
-      meter?.end(rejection(response.status));
+      meter?.end(quota ? 'quota2056' : rejection(response.status));
       routeLog.error({ route: 'tts', status: response.status }, 'TTS API error');
       return c.json({ error: 'TTS generation failed' }, 500);
     }

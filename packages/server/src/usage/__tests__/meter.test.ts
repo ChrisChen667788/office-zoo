@@ -464,3 +464,26 @@ it('invalid guest credentials are never silently billed to the host while guarde
   expect(fetch).not.toHaveBeenCalled();
   expect(snapshot(dir).entries).toHaveLength(0);
 });
+it.each([200, 400])(
+  'stops chat quota errors with HTTP %i before the field-retry or any voice fallback',
+  async (status) => {
+    startWindow(dir, { limit: 3, until: expires() }, true);
+    vi.stubEnv('OPENAI_BASE_URL', 'https://api.deepseek.com/v1');
+    const { callLLMWithTimeout } = await import('../../utils/llm');
+    const { chatModel } = await import('../../utils/aiClient');
+    const { generateTTSAudio } = await import('../../services/tts');
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () =>
+        Response.json(
+          { error: { param: 'thinking', message: 'unsupported parameter ' + banner, code: '2056' } },
+          { status },
+        ),
+      );
+    await callLLMWithTimeout('SPEECH', { model: chatModel('main', 'deepseek-flash'), prompt: banner });
+    await generateTTSAudio(banner);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(snapshot(dir).entries[0].result?.outcome).toBe('quota2056');
+    expect(JSON.stringify(printed)).not.toContain(banner);
+  },
+);

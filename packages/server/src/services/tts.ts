@@ -13,7 +13,7 @@
  * Minimax voices: male-qn-qingse, female-shaonv, male-yujie-miaomiao, ... (see docs)
  */
 
-import { beginVoice, guarded, rejection } from '../usage/meter';
+import { beginVoice, guarded, quotaResponse, rejection } from '../usage/meter';
 import { currentAi, ttsTarget } from '../utils/aiClient';
 import { createHash } from 'node:crypto';
 
@@ -266,16 +266,10 @@ async function tryMinimaxV2(
 
     if (!response.ok) {
       console.error(`[TTS/Minimax-v2] HTTP ${response.status}`);
-      if (meter) {
-        const body = await response.json().catch(() => null) as {base_resp?: {status_code?: number}} | null;
-        if (Number(body?.base_resp?.status_code) === 2056) {
-          meter.end('quota2056');
-          return null;
-        }
-        meter.end(rejection(response.status));
-      } else {
-        void response.body?.cancel().catch(() => {});
-      }
+      const quota = meter && await quotaResponse(response);
+      void response.body?.cancel().catch(() => {});
+      meter?.end(quota ? 'quota2056' : rejection(response.status));
+      if (quota) return null;
       backoff(env, 'v2', response.status);
       return null;
     }
