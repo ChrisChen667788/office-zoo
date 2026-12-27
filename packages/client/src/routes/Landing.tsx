@@ -150,6 +150,7 @@ export default function Landing() {
   }, []);
   // v6.169 — 默认选中裁了么(与第一张卡一致)
   const [mode, setMode] = useState<GameMode>('fired');
+  const [testimony, setTestimony] = useState(false);
   const [audienceTopics, setAudienceTopics] = useState(false);
   const [playerCount, setPlayerCount] = useState<number>(8);
   const [isCreating, setIsCreating] = useState(false);
@@ -241,6 +242,7 @@ export default function Landing() {
     if (target === 'immersive') { navigate('/immersive/new'); return; }
     pendingModeRef.current = target;
     pendingTrial.current = localTable;
+    setTestimony(false);
     setAudienceTopics(false);
     setIsCreating(true);
     // v5.8.2 — userId enables per-spectator chunky-style memory in
@@ -278,11 +280,12 @@ export default function Landing() {
       playerCount: target === 'dual' ? 8 : quickTable ? 6 : playerCount,
       mode: target, userId: getUserId(),
       ...(packId ? { companyPackId: packId } : {}),
+      ...(!quickTable && target === 'classic' && !packId && testimony ? { testimony: true } : {}),
       ...(!quickTable && target === 'classic' && !packId && audienceTopics ? { audienceTopics: true } : {}),
       // v6.156 — 透传 UI locale 到服务端,由 server 决定 AI 说话语言
       locale: gameLocaleFromUiLocale(getLocale()),
     });
-  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks, presetOnly, audienceTopics]);
+  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks, presetOnly, audienceTopics, testimony]);
 
   const [newVisitor, setNewVisitor] = useState(shouldAutoShowRules)
   const [setup, setSetup] = useState(false)
@@ -314,7 +317,7 @@ export default function Landing() {
   }, [isCreating]);
   const startMode = (key:GameMode) => {
     setError('')
-    if (key==='classic') {setAudienceTopics(false);setSetup(true);return}
+    if (key==='classic') {setTestimony(false);setAudienceTopics(false);setSetup(true);return}
     handleStart(key)
   }
   return (
@@ -431,6 +434,12 @@ export default function Landing() {
             aria-checked={audienceTopics} disabled={isCreating} aria-label="本局公开提问"
             aria-describedby="oz-audience-info" onClick={() => setAudienceTopics(v => !v)}>
             <span>本局公开提问<small id="oz-audience-info">嘉宾发言全桌可见。导演每分钟选一至两个话题，原文不交给 AI。预设角色不会即兴回应。</small></span>
+            <i aria-hidden="true" />
+          </button>}
+          {zh && !companyPackId && <button type="button" className="oz-public-toggle" role="switch"
+            aria-checked={testimony} disabled={isCreating} aria-label="证词局" aria-describedby="oz-testimony-info"
+            onClick={() => setTestimony(v => !v)}>
+            <span>证词局<small id="oz-testimony-info">每席一条开局线索，按顺序发言，封票后统一揭晓。逐席生成会增加等待时间。</small></span>
             <i aria-hidden="true" />
           </button>}
           {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}

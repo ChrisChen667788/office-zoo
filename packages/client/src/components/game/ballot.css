@@ -1,0 +1,167 @@
+.oz-ballot {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 105;
+  background: radial-gradient(ellipse at 50% 40%, #282537f2, #080c15fc);
+  text-align: center;
+  padding: 16px;
+  overflow: auto;
+  pointer-events: auto;
+}
+.oz-ballot-paper {
+  background: linear-gradient(145deg, #202c41, #141725);
+  border-radius: 22px;
+  width: min(360px, 100%);
+  padding: 28px 22px;
+  border: 1px solid #acbde450;
+  color: #f7f8ff;
+  box-shadow: 0 22px 60px #03060c80;
+}
+.oz-ballot-paper[data-unsealed='true'] {
+  background: linear-gradient(145deg, #342b30, #1d1923);
+  border-color: #f6c49470;
+}
+.oz-ballot-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 1px;
+  color: #abdfff;
+}
+.oz-ballot-paper[data-unsealed='true'] .oz-ballot-kicker {
+  color: #ffd496;
+}
+.oz-ballot h2 {
+  font-size: clamp(22px, 5vw, 34px);
+  font-weight: 780;
+  margin: 22px 0 6px;
+  overflow-wrap: anywhere;
+}
+.oz-ballot p {
+  font-size: 15px;
+  color: #d4d4e3;
+}
+.oz-ballot blockquote {
+  border-top: 1px solid #ffffff24;
+  line-height: 1.65;
+  margin-top: 20px;
+  padding-top: 18px;
+  font-size: 16px;
+  color: #ffe1b6;
+}
+.oz-ballot-stack {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin: 18px 0;
+}
+.oz-ballot-stack i {
+  width: 17px;
+  height: 22px;
+  border: 1px solid #acd8ff9c;
+  border-radius: 4px;
+  background: #93cfff30;
+}
+.oz-ballot-stack i:nth-child(2) {
+  animation-delay: 110ms;
+}
+.oz-ballot-stack i:nth-child(3) {
+  animation-delay: 220ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oz-ballot-stack i {
+    animation: oz-count 0.54s ease-in-out infinite alternate;
+  }
+  .oz-ballot-paper[data-unsealed='true'] {
+    animation: oz-unseal 0.32s ease-out;
+  }
+}
+@keyframes oz-count {
+  to {
+    transform: translateY(-5px);
+    background: #8cc8f9;
+  }
+}
+@keyframes oz-unseal {
+  from {
+    opacity: 0.4;
+    transform: perspective(780px) rotateX(-21deg) translateY(9px);
+  }
+}
+.oz-beats {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+  background: #121525;
+  position: relative;
+  z-index: 2;
+  gap: 4px;
+  justify-content: center;
+  padding: 5px 12px 7px;
+}
+.oz-beats span {
+  flex: 1 1 14%;
+  max-width: 110px;
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+  border-bottom: 2px solid #444b62;
+  color: #aeb5c6;
+}
+.oz-beats [aria-current] {
+  border-color: #ffc480;
+  color: #ffd79e;
+  font-weight: 700;
+}
+.oz-beats [data-done='true'] {
+  border-color: #78aecf;
+}
+.oz-seat-note {
+  font-size: 13px;
+  color: #ffda9b;
+  line-height: 1.55;
+  margin: 6px 0 10px;
+  overflow-wrap: anywhere;
+}
+.oz-seat-note strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.oz-seat-card {
+  width: min(285px, 90vw);
+  background: #151e30fa;
+  padding: 14px 16px;
+  border: 1px solid #83cffe5e;
+  border-radius: 18px;
+  box-shadow: 0 12px 40px #070b1680;
+}
+.oz-seat-card h3 {
+  font-size: 15px;
+  font-weight: 650;
+}
+.oz-seat-card p {
+  font-size: 13px;
+  color: #c0def8;
+  margin-top: 4px;
+}
+.oz-seat-card button {
+  width: 100%;
+  font-size: 14px;
+  color: #d1dbea;
+  border: 1px solid #ffffff30;
+  margin-top: 8px;
+  border-radius: 12px;
+}
+@media (max-height: 500px) {
+  .oz-beats {
+    display: none;
+  }
+}

@@ -794,6 +794,7 @@ export class BaseAgent {
       humanSpeeches?: string[];
       /** Prewritten director cue for one speaker, never audience text. */
       audienceQuestion?: string;
+      observation?: { prompt: string; line: string };
       /** v6.83 — 观众筹码买的「聚光灯」:true = 这轮该鼠加戏(多讲 + 上情绪)。
        *  Engine 取走即消费,一次性。 */
       spotlight?: boolean;
@@ -943,7 +944,9 @@ export class BaseAgent {
         ? '\n\n【本场导演提问】' + opts.audienceQuestion + ' 请用角色已知的事实回应一句，不知道就坦白说不清。'
         : humanBlock,
       spotlightBlock,
-      roleIntelBlock: this.roleIntelBlock(),
+      roleIntelBlock: this.roleIntelBlock() + (opts?.observation
+        ? '\n\n【你的工位图记录】' + opts.observation.prompt +
+          ' 发言时用自己的话提及或质疑这条记录，追问已公开的说法。起始位置不能证明之后的行踪。' : ''),
       priorSpeeches: priorSpeeches ?? [],
       bigtechTerms,
       bigtechSentence,
@@ -979,12 +982,12 @@ export class BaseAgent {
         },
         'LLM speech failed — using fallback',
       );
-      return this.fallbackSpeech();
+      return opts?.observation?.line ?? this.fallbackSpeech();
     }
     const line = sanitizeSpeech(res.text);
     if (line) return line;
     opts?.preview?.retract?.();
-    return this.fallbackSpeech();
+    return opts?.observation?.line ?? this.fallbackSpeech();
   }
 
   /**

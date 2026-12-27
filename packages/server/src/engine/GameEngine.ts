@@ -1,3 +1,4 @@
+import { collectObservations, testimonyTable, type Observation } from './testimony';
 import { nanoid } from 'nanoid';
 import { isHosted } from '../utils/deployProfile';
 import { currentByok, keyMode, serverKeyConfigured } from '../utils/aiClient';
@@ -422,6 +423,48 @@ export class GameEngine extends EventEmitter {
   /** v6.125 — Phase C 真人场边发言(已格式化带角色署名)。滑窗 cap 6,走 PSYWAR
    *  同款注入链进 AI 讨论 prompt;每轮每角色限 HUMAN_SPEECH_PER_ROUND_CAP 条防刷屏。 */
   private readonly audience?: AudienceDirector;
+  private readonly testimony: boolean;
+  private observations = new Map<string, Observation>();
+  private revealedRound = -1;
+  private ballotResult?: SerializedGameState['ballotResult'];
+  private previousGhostUse = new Set<string>();
+  private sealedGrudges: Array<{ voterName:string; foeName:string; taunt:string }> = [];
+
+  // Only the socket handler that owns this seat can request its current clue.
+  seatObservation(playerId: string) {
+    const p = this.state.players.find(player => player.id === playerId);
+    const clue = this.observations.get(playerId);
+    if (!this.testimony || !clue || this.destroyed || !p?.isAlive || p.controller !== 'human' ||
+        this.state.phase === GamePhase.GAME_OVER || clue.round !== this.state.round) return;
+    return { playerId, text: clue.prompt, round: clue.round, gameId: this.state.id };
+  }
+
+  private prepareStatements() {
+    if (!this.testimony) return;
+    this.observations = collectObservations(this.state.round, this.state.players);
+    for (const id of this.seatHumanIds) {
+      const clue = this.seatObservation(id);
+      if (clue) this.emit('seat_observation', clue);
+    }
+  }
+
+  private beginBallot() {
+    this.previousGhostUse = new Set(this.state.players.filter(p => p.ghostVoteUsed).map(p => p.id));
+    this.sealedGrudges = [];
+    // Clear the previous round before the first phase_change snapshot.
+    this.state.votes = {};
+    this.state.ghostVotes = {};
+  }
+
+  private async revealBallot() {
+    if (this.testimony) {
+      const round = this.state.round;
+      await delay(1350);
+      if (this.destroyed || !this.running || this.state.round !== round) return;
+    }
+    await this.resolveVotes();
+    await delay(this.testimony ? 2350 : 3000);
+  }
   private humanSpeeches: string[] = [];
   private humanSpeechRoundCount = new Map<string, number>(); // `${round}:${role}` → count
 
@@ -480,6 +523,7 @@ export class GameEngine extends EventEmitter {
       ghostVotes: {},
       config: mergedConfig,
     };
+    this.testimony = testimonyTable(mergedConfig, classicPreview);
     if (classicPreview && mergedConfig.audienceTopics && mergedConfig.locale === 'zh' &&
         mergedConfig.mode !== 'dual' && !mergedConfig.companyPackId) {
       this.audience = new AudienceDirector(direction => this.emit('audience_topics', direction));
@@ -725,6 +769,7 @@ export class GameEngine extends EventEmitter {
 
         // FREE_ROAM
         await this.setPhase(GamePhase.FREE_ROAM);
+        this.prepareStatements();
         await this.runFreeRoam();
 
         if (this.checkWin()) break;
@@ -738,13 +783,13 @@ export class GameEngine extends EventEmitter {
         await this.runDiscussion();
 
         // VOTING
+        this.beginBallot();
         await this.setPhase(GamePhase.VOTING);
         await this.runVoting();
 
         // VOTE_RESULT
         await this.setPhase(GamePhase.VOTE_RESULT);
-        await this.resolveVotes();
-        await delay(3000);
+        await this.revealBallot();
 
         if (this.checkWin()) break;
       }
@@ -814,6 +859,8 @@ export class GameEngine extends EventEmitter {
     this.destroyed = true;
     this.audience?.close();
     this.speechLifetime.abort();
+    this.observations.clear();
+    this.sealedGrudges = [];
     this.running = false;
 
     // Unblock any awaiter in runDiscussion — otherwise the engine's async
@@ -1217,7 +1264,9 @@ export class GameEngine extends EventEmitter {
     // For tiny games (≤3 alive) a single wave is fine — there's not much
     // back-and-forth to lose.
     // ------------------------------------------------------------------
-    const WAVE_COUNT = speakingOrder.length <= 3 ? 1 : 2;
+    // Trial tables allow a reply to the immediately preceding statement.
+    // Other tables keep two parallel waves and their current latency.
+    const WAVE_COUNT = this.testimony ? Math.max(1, speakingOrder.length) : speakingOrder.length <= 3 ? 1 : 2;
     const waveSize = speakingOrder.length > 0
       ? Math.ceil(speakingOrder.length / WAVE_COUNT)
       : 1;
@@ -1315,6 +1364,7 @@ export class GameEngine extends EventEmitter {
               humanSpeeches: this.humanSpeeches,
               // One speaker gets a question. No director input in vote prompts.
               audienceQuestion: this.audience?.take(),
+              observation: this.observations.get(player.id),
               // v6.83 — 观众聚光灯:取走即消费(delete 返回 true = 本次加戏)。
               spotlight: this.spotlightIds.delete(player.id),
             });
@@ -1378,6 +1428,7 @@ export class GameEngine extends EventEmitter {
               leakedHints: this.leakedHints,
               humanSpeeches: this.humanSpeeches,
               audienceQuestion: this.audience?.take(),
+              observation: this.observations.get(player.id),
               spotlight: false,
             }).catch(() => this.fallbackSpeech(player))
           : this.fallbackSpeech(player);
@@ -1582,7 +1633,7 @@ export class GameEngine extends EventEmitter {
           this.addEvent('ghost_vote', `离职员工 ${ghost.name} 发起了劳动仲裁投票!`,
             `Ex-employee ${ghost.name} filed a labor-arbitration vote!`);
           // Real-time signal — single ghost just voted.
-          this.emit('ghost_vote_cast', {
+          if (!this.testimony) this.emit('ghost_vote_cast', {
             ghostId: ghost.id,
             ghostName: ghost.name,
             target,
@@ -1642,6 +1693,10 @@ export class GameEngine extends EventEmitter {
       );
     }
 
+    if (!this.testimony) this.recordSuspicions();
+  }
+
+  private recordSuspicions() {
     // v6.8 — record per-character suspicion tally for PersonaCard stats.
     // Looks up each vote target's character name (lookup-by-id from the
     // alive roster) and bumps their suspicionsReceived counter. Ghost
@@ -1732,6 +1787,18 @@ export class GameEngine extends EventEmitter {
     const primary = results.find((r) => r.eliminated && r.eliminated !== 'skip') ?? results[0];
     const eliminated = primary?.eliminated;
 
+    if (this.testimony) {
+      const ids = [...Object.values(this.state.votes), ...Object.values(this.state.ghostVotes)];
+      const out = this.state.players.find(p => p.id === eliminated);
+      this.ballotResult = {
+        round: this.state.round,
+        name: out?.name,
+        personality: out?.personality,
+        total: ids.filter(id => id !== 'skip').length,
+        support: out ? ids.filter(id => id === out.id).length : 0,
+      };
+    }
+    this.revealedRound = this.state.round;
     this.emit('vote_result', {
       votes: this.state.votes,
       ghostVotes: this.state.ghostVotes,
@@ -1745,6 +1812,11 @@ export class GameEngine extends EventEmitter {
       ...(this.state.config.mode === 'dual' ? { dualEliminations: results } : {}),
     });
 
+    if (this.testimony) {
+      this.recordSuspicions();
+      for (const detail of this.sealedGrudges) this.emit('grudge_vote', detail);
+      this.sealedGrudges = [];
+    }
     // v5.8.1 — round-end memory writes. Fire-and-forget; failure must
     // not block the engine tick. We snapshot the data the hook needs
     // BEFORE the void IIFE because the engine state mutates as the
@@ -2114,7 +2186,13 @@ export class GameEngine extends EventEmitter {
   // ---------- Serialization ----------
 
   getSerializedState(): SerializedGameState {
+    const sealed = this.testimony && this.revealedRound !== this.state.round &&
+      (this.state.phase === GamePhase.VOTING || this.state.phase === GamePhase.VOTE_RESULT ||
+       this.state.phase === GamePhase.GAME_OVER);
     return {
+      ...(this.testimony ? { testimony: true, ballotSealed: sealed } : {}),
+      ...(this.testimony && this.state.phase === GamePhase.VOTE_RESULT && !sealed
+        ? { ballotResult: this.ballotResult } : {}),
       id: this.state.id,
       phase: this.state.phase,
       ...(this.audience ? { audienceTopics: true } : {}),
@@ -2134,7 +2212,7 @@ export class GameEngine extends EventEmitter {
         team: p.team,
         tasksCompleted: p.tasks.filter((t) => t.completed).length,
         totalTasks: p.tasks.length,
-        ghostVoteUsed: p.ghostVoteUsed,
+        ghostVoteUsed: sealed ? this.previousGhostUse.has(p.id) : p.ghostVoteUsed,
         personality: p.personality,
         avatar: p.avatar,
         avatarKey: p.avatarKey,
@@ -2146,8 +2224,8 @@ export class GameEngine extends EventEmitter {
       round: this.state.round,
       taskProgress: this.state.taskProgress,
       winner: this.state.winner,
-      votes: this.state.votes,
-      ghostVotes: this.state.ghostVotes,
+      votes: sealed ? {} : this.state.votes,
+      ghostVotes: sealed ? {} : this.state.ghostVotes,
       // v6.86 — 双公司:模式标记 + 实时市占率(对撞条数据源)
       ...(this.state.config.mode === 'dual'
         ? { mode: 'dual' as const, market: this.dualMarket() }
@@ -2751,7 +2829,9 @@ export class GameEngine extends EventEmitter {
       this.addEvent('grudge_vote', `🗡️ ${voter.name} 翻旧账改投 ${foeName}:${r.taunt}`);
       // v6.111(审计玩法 F12)— 跨局恩怨是最强留存钩子,但入口(恩怨录按钮)藏得深;
       // 恩怨真发生时推实时事件,客户端给按钮点红,引导用户发现关系网。
-      this.emit('grudge_vote', { voterName: voter.name, foeName, taunt: r.taunt });
+      const detail = { voterName: voter.name, foeName, taunt: r.taunt };
+      if (this.testimony) this.sealedGrudges.push(detail);
+      else this.emit('grudge_vote', detail);
       return foePlayerId;
     } catch {
       return basePickId;

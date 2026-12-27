@@ -37,6 +37,7 @@ const GameCreateSchema = z.object({
   playerCount: z.number().int().min(4).max(20),
   mode: z.string().max(32).optional(),
   audienceTopics: z.boolean().optional(),
+  testimony: z.boolean().optional(),
   // v5.8.2 — spectator's X-User-Id, optional for back-compat (older
   // clients that haven't been updated still create games successfully,
   // they just don't accumulate per-user memory). Length cap mirrors
@@ -225,6 +226,8 @@ export function setupSocketHandler(io: SocketServer) {
         {
           playerCount: config.playerCount,
           companyPackId: config.companyPackId,
+          ...(config.testimony && config.mode === 'classic' && config.locale === 'zh' && !config.companyPackId
+            ? { testimony: true } : {}),
           ...(config.audienceTopics && config.mode === 'classic' && config.locale === 'zh' && !config.companyPackId
             ? { audienceTopics: true } : {}),
           // v6.156 — 游戏语言(客户端传 locale,缺省 'zh')
@@ -502,6 +505,9 @@ export function setupSocketHandler(io: SocketServer) {
           role: player.role,
           team: player.team,
           teammates: [],
+          gameId: currentGameId,
+          observation: engine.seatObservation(playerId)?.text,
+          round: engine.state.round,
         });
       }
       socket.emit('game:claim_seat_result', { ok: r.ok, reason: r.reason });
@@ -1008,6 +1014,11 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
     }
   });
 
+  engine.on('seat_observation', (data: { playerId: string }) => {
+    const holder = holderOfSeat(seatClaims.get(gameId) ?? {}, data.playerId);
+    if (holder) io.to(holder).emit('game:seat_observation', data);
+  });
+
   // seat_intel:私发给席位持有者
   engine.on('seat_intel', (data: { playerId: string; text: string }) => {
     const claims = seatClaims.get(gameId) ?? {};
@@ -1049,6 +1060,8 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
 
   engine.on('vote_result', (data) => {
     io.to(gameId).emit('game:vote_result', {
+      gameId, round: engine.state.round,
+      playerName: engine.state.players.find(p => p.id === data.eliminated)?.name,
       votes: data.votes,
       ghostVotes: data.ghostVotes || {},
       eliminated: data.eliminated,

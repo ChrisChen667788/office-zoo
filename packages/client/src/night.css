@@ -651,3 +651,16 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
  .oz-guest-compose{padding-inline:9px}
  .oz-guest-field{gap:6px}
 }
+
+/* Keep seat observations readable and the room action in reach on short screens. */
+#root:has(.oz-classic .oz-seat-card) .oz-unlock {bottom:auto;top:calc(12px + env(safe-area-inset-top));z-index:95}
+.oz-sheet:has(.oz-setup){scroll-padding-block:76px 84px}
+.oz-setup .oz-main {position:sticky;bottom:10px;z-index:2;box-shadow:0 0 0 10px var(--panel)}
+.oz-setup {padding-bottom:14px}
+@media(max-width:420px) {
+  .oz-sheet .oz-setup{padding:12px 16px 14px}
+  .oz-setup h3{margin-top:12px}
+  .oz-setup .oz-public-toggle{margin:10px 0;padding:10px 12px;gap:12px}
+  .oz-setup .oz-main{margin-top:10px}
+  .oz-setup .oz-public-toggle small{line-height:1.45}
+}

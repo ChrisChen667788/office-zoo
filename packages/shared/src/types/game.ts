@@ -218,6 +218,7 @@ export interface GameState {
 export interface GameConfig {
   /** Only regular Chinese classic tables with an explicit audience opt-in. */
   audienceTopics?: boolean;
+  testimony?: boolean;
   playerCount: number;
   mapId: string;
   discussionTime: number;

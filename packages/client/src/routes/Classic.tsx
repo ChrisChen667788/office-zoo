@@ -1,3 +1,4 @@
+import { BallotCurtain, TestimonyProgress, type BallotResult } from '../components/game/BallotCurtain';
 import { useEffect, useState, useRef, useCallback, useReducer } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -148,6 +149,12 @@ export default function Classic() {
   const [roleTaken, setRoleTaken] = useState<Record<string, boolean>>({});
   const [myRole, setMyRole] = useState<HumanRoleId | null>(null);
   const [guestOpen, setGuestOpen] = useState(false);
+  const [trialRoom, setTrialRoom] = useState<string>();
+  const testimony = !!gameId && gameId === trialRoom;
+  const [ballot, setBallot] = useState<BallotResult>();
+  const [sealed, setSealed] = useState(false);
+  const [note, setNote] = useState<{playerId:string; text:string; round:number}>();
+  const seenBallot = useRef('');
   const [publicTable, setPublicTable] = useState<string>();
   const publicTopics = !!gameId && publicTable === gameId;
   const [guestInput, setGuestInput] = useState('');
@@ -208,8 +215,22 @@ export default function Classic() {
   const seatTimeoutMsg = seatPrompts.timeoutMsg;
   // seatSpeechInput: 席位发言输入框
   const [seatSpeechInput, setSeatSpeechInput] = useState('');
+  useEffect(() => {
+    setMySeatPlayerId(null);
+    setMySeatInfo(null);
+    setNote(undefined);
+    setSeatSpeechInput('');
+    setSeatOpen(false);
+    dispatchSeatPrompt({ type: 'reset' });
+  }, [gameId, connected]);
+  useEffect(() => {
+    seenBallot.current = '';
+    setBallot(undefined);
+  }, [gameId]);
+  const privateNote = live && mySeatPlayerId && note?.playerId === mySeatPlayerId && note.round === round
+    ? <aside className="oz-seat-note"><strong><Glyph name="lock" size={14} />我的线索 · 仅自己可见</strong>{note.text}</aside>
+    : null;
   // 换局清零回合记录;game:state 的回合号同步进来,低于当前回合的 prompt 一律丢弃。
-  useEffect(() => { dispatchSeatPrompt({ type: 'reset' }); }, [gameId]);
   useEffect(() => {
     if (typeof round === 'number') dispatchSeatPrompt({ type: 'sync_round', round });
   }, [round]);
@@ -371,6 +392,9 @@ export default function Classic() {
     'game:state': (state: any) => {
       // A socket can still receive the previous room's final snapshot.
       if (state.id && state.id !== gameId) return;
+      setTrialRoom(state.testimony ? state.id : undefined);
+      setSealed(state.ballotSealed === true);
+      if (state.testimony && state.ballotResult) setBallot(state.ballotResult);
       setPublicTable(state.audienceTopics === true ? state.id : undefined);
       updateState(state);
       setSnapshot(socket.id);
@@ -438,7 +462,9 @@ export default function Classic() {
     },
 
     // 占座成功后服务端私发身份卡
-    'game:seat_you': (data: { playerId: string; name: string; role: string; team: string; teammates: string[] }) => {
+    'game:seat_you': (data: { observation?: string; gameId?: string; round?: number; playerId: string; name: string; role: string; team: string; teammates: string[] }) => {
+      if (data.gameId && data.gameId !== gameId) return;
+      setNote(data.observation ? {playerId:data.playerId,text:data.observation,round:data.round ?? round} : undefined);
       setMySeatPlayerId(data.playerId);
       setMySeatInfo(data);
       setSeatOpen(false);
@@ -488,6 +514,10 @@ export default function Classic() {
           : data.reason === 'no_pending_vote' ? '🪑 本轮投票已由 AI 代投,下一轮再说'
           : '🪑 投票没送出去');
       }
+    },
+
+    'game:seat_observation': (data: { gameId:string; playerId:string; text:string; round:number }) => {
+      if (data.gameId === gameId && data.playerId === mySeatPlayerId) setNote(data);
     },
 
     // seat_intel:私发席位持有者的角色情报
@@ -647,12 +677,19 @@ export default function Classic() {
     },
 
     'game:vote_result': (data: {
+      gameId?: string; round?: number;
       votes: Record<string, string>; ghostVotes?: Record<string, string>;
       eliminated?: string; playerName?: string; eliminatedPersonality?: string;
       // v6.86 — dual mode merges both companies' results into ONE emit so the
       // client never double-fires. Each entry is one company's round outcome.
       dualEliminations?: Array<{ company?: 'a' | 'b'; eliminated?: string; eliminatedPersonality?: string }>;
     }) => {
+      if (data.gameId && data.gameId !== gameId) return;
+      if (data.gameId && data.round != null) {
+        const key = data.gameId + ':' + data.round;
+        if (data.round < round || seenBallot.current === key) return;
+        seenBallot.current = key;
+      }
       // Normalise to a uniform list of eliminations regardless of mode. The
       // top-level eliminated/playerName is the "primary" (drives PredictionBar
       // + the one-at-a-time dramatic reveal); dual adds a second company.
@@ -674,6 +711,7 @@ export default function Classic() {
         elims.push({ id: data.eliminated, name: data.playerName, personality: data.eliminatedPersonality });
       }
 
+      if (testimony) setSealed(false);
       let msg = elims.length
         ? elims.map((e) => `${e.tag ? e.tag + ' ' : ''}${e.name} 被投票开除`).join(' · ')
         : '投票平局，无人被开除';
@@ -866,7 +904,7 @@ export default function Classic() {
   const alive = alivePlayers.length;
 
   return (
-    <div className="oz-classic" data-preset={trial} style={{
+    <div className="oz-classic" data-preset={trial} data-testimony={testimony} style={{
       position: 'relative',
       display: 'flex', flexDirection: 'column', height: '100dvh',
       // v6.98 — 米哈游 gradient mesh 取代纯黑,办公室不再坐在 SaaS 死黑底上。
@@ -897,6 +935,9 @@ export default function Classic() {
           if (next && boardScroll.current) boardScroll.current.scrollTop = 0;
           setRosterOpen(false);
         }}/>}
+      {testimony && <TestimonyProgress phase={phase} round={round} />}
+      {testimony && live && phase === 'vote_result' && (sealed || ballot?.round === round) &&
+        <BallotCurtain round={round} result={sealed ? undefined : ballot} />}
       {/* Top bar — frosted glass, tighter type scale */}
       <div className="oz-match-head" style={{
         position: 'relative', zIndex: 10,
@@ -1441,13 +1482,14 @@ export default function Classic() {
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.8)', textTransform: 'uppercase', marginBottom: 6 }}>
               💬 发言 · 第 {seatSpeechPrompt.round} 轮
             </div>
+            {privateNote}
             <SeatCountdownBar expiresAt={seatSpeechPrompt.expiresAt} timeoutMs={seatSpeechPrompt.timeoutMs} />
             <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }}>
               <input
                 value={seatSpeechInput}
                 onChange={(e) => setSeatSpeechInput(e.target.value.slice(0, 150))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && seatSpeechInput.trim()) {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && seatSpeechInput.trim()) {
                     socket.emit('game:seat_speech', { text: seatSpeechInput.trim() });
                   }
                 }}
@@ -1477,40 +1519,22 @@ export default function Classic() {
         )}
 
         {/* ── 我的席位身份卡(占座后显示) ── */}
-        {mySeatInfo && (
-          <div style={{ padding: '8px 10px', borderRadius: 10, background: 'rgba(13,14,22,0.94)',
-            border: '1px solid rgba(127,212,255,0.4)', backdropFilter: 'blur(12px)',
-            boxShadow: '0 0 16px rgba(127,212,255,0.1)', width: 'min(220px, 80vw)' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.75)', textTransform: 'uppercase', marginBottom: 4 }}>
-              🪑 我的席位身份
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 800, color: '#fff', marginBottom: 2 }}>
-              👤 {mySeatInfo.name}
-            </div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.65)', marginBottom: 2 }}>
-              {ROLE_LABELS[mySeatInfo.role] ?? mySeatInfo.role} · {mySeatInfo.team === 'cat' ? '🐱 猫阵营' : mySeatInfo.team === 'dog' ? '🐶 狗阵营' : mySeatInfo.team}
-            </div>
-            {mySeatInfo.teammates.length > 0 && (
-              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>
-                同伴:{mySeatInfo.teammates.join('、')}
-              </div>
-            )}
-            <button
-              onClick={() => {
-                socket.emit('game:release_seat');
-                setMySeatPlayerId(null);
-                setMySeatInfo(null);
-                dispatchSeatPrompt({ type: 'clear' });
-              }}
-              style={{ marginTop: 6, width: '100%', padding: '4px 0', borderRadius: 6, cursor: 'pointer',
-                fontSize: 11, color: 'rgba(255,255,255,0.55)', background: 'none',
-                border: '1px solid rgba(255,255,255,0.14)' }}>
-              退座(交给 AI)
-            </button>
+        {mySeatInfo && !seatSpeechPrompt && !seatVotePrompt && phase !== 'game_over' && (
+          <div className="oz-seat-card">
+            <h3>我的席位 · {mySeatInfo.name}</h3>
+            <p>{ROLE_LABELS[mySeatInfo.role] ?? mySeatInfo.role} · {mySeatInfo.team === 'cat' ? '猫阵营' : mySeatInfo.team === 'dog' ? '狗阵营' : mySeatInfo.team}</p>
+            {mySeatInfo.teammates.length > 0 && <p>同伴 · {mySeatInfo.teammates.join('、')}</p>}
+            {privateNote}
+            <button type="button" onClick={() => {
+              socket.emit('game:release_seat');
+              setMySeatPlayerId(null);
+              setMySeatInfo(null);
+              setNote(undefined);
+              dispatchSeatPrompt({ type: 'clear' });
+            }}>退座并交给 AI</button>
           </div>
         )}
 
-        {/* ── 席位选择面板 ── */}
         {!mySeatPlayerId && !myRole && seatOpen && (
           <div style={{ padding: 10, borderRadius: 12, background: 'rgba(13,14,22,0.96)',
             border: '1px solid rgba(127,212,255,0.35)', backdropFilter: 'blur(12px)',
@@ -1601,7 +1625,7 @@ export default function Classic() {
       {/* A late free-roam dismissal must yield to the speaker immediately.
           Unmounting also cancels the delayed new-hire overlay. */}
       {phase !== 'discussion' && (
-        <EliminationReveal latest={lastElim} activeNames={players.map((p) => p.name)} />
+        <EliminationReveal latest={testimony && lastElim?.type === 'vote' ? null : lastElim} activeNames={players.map((p) => p.name)} />
       )}
 
       {/* v0.5.1-A: kill flash hits ~250ms before EliminationReveal — strictly
