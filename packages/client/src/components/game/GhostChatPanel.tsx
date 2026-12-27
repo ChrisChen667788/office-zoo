@@ -1,3 +1,5 @@
+import {useT} from '../../utils/i18n';
+import {roomText} from './relationshipModel';
 /**
  * GhostChatPanel — v6.22 "前同事吐槽群" UI.
  *
@@ -129,6 +131,8 @@ export default function GhostChatPanel({
   lockedUntilMs,
   sessionLocked,
 }: GhostChatPanelProps) {
+  const {t:ghostT}=roomText(useT().locale);
+  const chatName=ghostT('前同事吐槽群','Ex-colleagues','元同僚チャット','퇴사자 채팅');
   // v6.30 P3 — rate-limit countdown ticker. Re-render once a second
   // while a window lock is active so the "等 Ns" label decreases live.
   //
@@ -244,10 +248,10 @@ export default function GhostChatPanel({
                 ? '0 0 20px rgba(255,215,0,0.35), 0 4px 12px rgba(0,0,0,0.4)'
                 : '0 4px 12px rgba(0,0,0,0.3)',
             }}
-            aria-label={`前同事吐槽群，${unread} 条未读`}
+            aria-label={chatName+' · '+unread+ghostT(' 条未读',' unread',' 件未読','개 안 읽음')}
           >
             <Glyph name="chat" size={17}/>
-            <span>前同事吐槽群</span>
+            <span>{chatName}</span>
             {unread > 0 && (
               <span style={{
                 background: '#FFD700', color: '#0a0a1e',
@@ -262,7 +266,7 @@ export default function GhostChatPanel({
         {open && (
           <motion.div
             key="panel"
-            className="ghost-chat-expanded" role="region" aria-label="前同事吐槽群"
+            className="ghost-chat-expanded" role="region" aria-label={chatName}
             onKeyDown={event=>{
               if (event.key==='Escape' && !event.nativeEvent.isComposing) {
                 event.stopPropagation();
@@ -298,7 +302,7 @@ export default function GhostChatPanel({
                 <Glyph name="chat"/>
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <span style={{ fontSize: 15, fontWeight: 750, color: 'var(--warm)', letterSpacing: '0.02em' }}>
-                    前同事吐槽群
+                    {chatName}
                   </span>
                   <span style={{ fontSize: 13, color: 'var(--subtle)' }}>
                     {enriched.length} 条 · {countDistinctGhosts(comments)} 位前员工
@@ -308,7 +312,7 @@ export default function GhostChatPanel({
               <button
                 type="button"
                 autoFocus onClick={closeChat}
-                aria-label="收起前同事吐槽群"
+                aria-label={ghostT('收起前同事吐槽群','Collapse chat','チャットを閉じる','채팅 닫기')}
                 style={{
                   width: 44, height: 44, display: 'grid', placeItems: 'center', borderRadius: 12,
                   background: 'rgba(255,255,255,0.06)',

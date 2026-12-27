@@ -1,3 +1,5 @@
+import {useT} from '../../utils/i18n';
+import {roomText} from './relationshipModel';
 import {
   memo,
   useCallback,
@@ -120,6 +122,8 @@ export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
   { gameId, trial, suspicion, onSuspect, quotes },
   handle,
 ) {
+  const {t:dialogueT}=roomText(useT().locale);
+  const heading=dialogueT('现场发言','Live chat','発言','실시간 발언');
   const players = usePlayers(),
     history = useSpeechHistory(),
     preview = useSpeechPreview();
@@ -194,11 +198,11 @@ export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
       });
   }, [history, players, highlight, cite, quotes]);
   return (
-    <section className="oz-dialogue" aria-label="现场发言">
+    <section className="oz-dialogue" aria-label={heading}>
       <div className="oz-reader-bar">
-        <h2>现场发言</h2>
+        <h2>{heading}</h2>
         <AiGeneratedBadge />
-        {trial && <span className="oz-trial-badge">预设台词</span>}
+        {trial && <span className="oz-trial-badge">{dialogueT('预设台词','Scripted','台本あり','대본')}</span>}
         {reader.paused ? (
           <button type="button" className="oz-reader-jump" onClick={reader.resume}>
             <Glyph name="jumpUp" size={16} />

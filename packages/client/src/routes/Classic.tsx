@@ -1,3 +1,4 @@
+import {joinError,seatReceipt,seatRole,phaseName} from '../components/game/seatText';
 import Sheet from '../components/ui/Sheet';
 import { JoinSheet, roleWords } from '../components/game/JoinSheet';
 import { roomText } from '../components/game/relationshipModel';
@@ -18,7 +19,7 @@ import {
 import GameMap from '../components/game/GameMap';
 import GhostChatPanel from '../components/game/GhostChatPanel';
 import ReactionDanmaku, { type DanmakuTrigger } from '../components/game/ReactionDanmaku';
-import { pickReaction, dualBar, INTERVENE_REASON_CN, HUMAN_ROLES, type HumanRoleId } from '@furball/shared';
+import { pickReaction, dualBar, INTERVENE_REASON_CN, type HumanRoleId } from '@furball/shared';
 // v6.151 — 麦克风按钮(语音输入)
 import MicButton from '../components/MicButton';
 import { fetchReactionLine } from '../utils/reactionLine';
@@ -189,7 +190,7 @@ export default function Classic() {
   }, [gameId]);
   useEffect(() => {
     if (connected) return;
-    if (guestReceipt.current) setGuestStatus('连接中断，请先核对发言记录。');
+    if (guestReceipt.current) setGuestStatus(copy('连接中断，请先核对发言记录。','Disconnected. Check the log first.','接続が切れました。発言履歴を確認してください。','연결이 끊겼어요. 기록을 확인하세요.'));
     releaseReceipt();
     setSendingGuest(false);
     setMyRole(null);
@@ -201,7 +202,7 @@ export default function Classic() {
       if (guestReceipt.current?.id !== id) return;
       guestReceipt.current = null;
       setSendingGuest(false);
-      setGuestStatus('还没收到确认，请先核对本局发言。');
+      setGuestStatus(copy('还没收到确认，请先核对本局发言。','No receipt yet. Check the log before retrying.','未確認です。再送前に履歴をご確認ください。','전송 확인 전이에요. 먼저 기록을 확인하세요.'));
     }, 8000) };
     setGuestStatus('');
     setSendingGuest(true);
@@ -241,7 +242,7 @@ export default function Classic() {
     setBallot(undefined);
   }, [gameId]);
   const privateNote = live && mySeatPlayerId && note?.playerId === mySeatPlayerId && note.round === round
-    ? <aside className="oz-seat-note"><strong><Glyph name="lock" size={14} />我的线索 · 仅自己可见</strong>{note.text}</aside>
+    ? <aside className="oz-seat-note"><strong><Glyph name="lock" size={14} />{copy('我的线索 · 仅自己可见','Private clue · Only you','自分だけの手がかり','나만 보는 단서')}</strong>{note.text}</aside>
     : null;
   // 换局清零回合记录;game:state 的回合号同步进来,低于当前回合的 prompt 一律丢弃。
   useEffect(() => {
@@ -387,7 +388,7 @@ export default function Classic() {
     setQuotedLeaks(new Map());
     setAckedLeaks(new Set());
     socket.emit('game:join', gameId);
-    pushEvent('system', `已入职公司`);
+    pushEvent('system', copy('已入职公司','Joined the company','入社しました','회사에 입사했어요'));
     socket.emit('game:start', gameId);
   }, [gameId, connectionId, socket, pushEvent, reset, setGameId]);
 
@@ -428,15 +429,17 @@ export default function Classic() {
         setMyRole(data.roleId as HumanRoleId);
         setGuestOpen(false);
         requestAnimationFrame(() => guestField.current?.focus({ preventScroll: true }));
-        pushEvent('system', publicTopics ? '已加入公开提问。发言全桌可见，导演只把话题交给角色。' : `🎤 你已上桌:${HUMAN_ROLES.find((r) => r.id === data.roleId)?.label ?? data.roleId} —— 发言会真的进 AI 的耳朵`);
+        pushEvent('system', publicTopics
+          ? copy('已加入公开提问，发言全桌可见。','Public Q&A · Everyone can read your message.','公開質問に参加しました。全員に公開されます。','공개 질문에 참여했어요. 모두에게 보여요.')
+          : roleWords(copy)[data.roleId as HumanRoleId][0] + copy(' · 发言对全桌和 AI 可见',' · The table and AI can read your words.',' · 全員と AI に公開',' · 모두와 AI에게 공개'));
         // v6.143 — 🎤 guest_first 成就
         void import('../utils/achievements').then((m) => m.bumpProgress('guest_claimed', 1));
       } else {
-        pushEvent('system', data.reason === 'role_taken' ? '这个角色刚被别人抢了' : data.reason === 'already_has_role' ? '你已经有角色了,先退下再换' : '上桌失败');
+        pushEvent('system', joinError(copy,data.reason));
       }
     },
     'game:audience_topics': (data: { gameId: string; questions: string[] }) => {
-      if (data.gameId === gameId && publicTopics) pushEvent('system', '本场导演 · ' + data.questions.join(' '));
+      if (data.gameId === gameId && publicTopics) pushEvent('system', copy('本场导演 · ','Host · ','司会 · ','진행자 · ') + data.questions.join(' '));
     },
     'game:human_speech': (data: { gameId?: string; role: string; label: string; emoji: string; text: string }) => {
       if (data.gameId && data.gameId !== gameId) return;
@@ -455,7 +458,7 @@ export default function Classic() {
       if (data.reason === 'no_role') setMyRole(null);
       const error = data.reason === 'rate_limited' ? copy('发言太快，请稍后再试。','Try again shortly.','少し待ってください。','잠시 후 다시 시도하세요.')
         : data.reason === 'round_cap' ? copy('本轮发言次数已用完，下轮可继续。','Try again next round.','次のラウンドで発言できます。','다음 라운드에서 발언할 수 있어요.')
-        : data.reason === 'no_role' ? '请重新选择嘉宾身份。' : '没有发出，草稿已保留。';
+        : data.reason === 'no_role' ? copy('请重新选择嘉宾身份。','Pick a guest role again.','ゲストを選び直してください。','게스트를 다시 선택하세요.') : copy('没有发出，草稿已保留。','Not sent. Draft kept.','未送信です。下書きを残しました。','전송 실패. 초안을 유지했어요.');
       setGuestStatus(error);
       pushEvent('system', error);
     },
@@ -468,11 +471,7 @@ export default function Classic() {
     'game:claim_seat_result': (data: { ok: boolean; reason?: string }) => {
       setJoinResult(data);
       if (!data.ok) {
-        const msg = data.reason === 'seats_full' ? '🪑 席位已满,换局再占'
-          : data.reason === 'seat_taken' ? '🪑 这个席位刚被别人抢了'
-          : data.reason === 'has_guest_role' ? '🪑 先退下嘉宾角色再占座'
-          : data.reason === 'dead_player' ? '🪑 该角色已离职,换一个'
-          : '🪑 占座失败';
+        const msg = joinError(copy,data.reason);
         pushEvent('system', msg);
       }
     },
@@ -487,10 +486,10 @@ export default function Classic() {
       // v6.155 — seat_first 成就
       void import('../utils/achievements').then((m) => m.bumpProgress('seat_claimed', 1));
       // v6.160 — 讨论/投票已开始后才占座:这一轮引擎已按 AI 安排好,如实告诉用户从下一轮接手。
-      const when = phase === 'discussion' ? '本轮讨论已开始,这轮由 AI 代打,下一轮起系统会提示你发言'
-        : phase === 'voting' ? '本轮投票已开始,这轮由 AI 代投,下一轮起由你来'
-        : '讨论时系统会提示你发言';
-      pushEvent('system', `🪑 你已占座:${data.name}(${ROLE_LABELS[data.role] ?? data.role}) — ${when}`);
+      const when = phase === 'discussion'||phase==='voting'
+        ? copy('本轮已开始，下一轮由你接手。','Join in next round. AI will finish this turn.','次のラウンドから交代します。','다음 라운드부터 참여해요.')
+        : copy('轮到你时会有提示。','Watch for your turn.','手番になったらお知らせします。','차례가 되면 알려 드려요.');
+      pushEvent('system', data.name + ' · ' + when);
     },
 
     // seat_prompt:服务端提示真人发言或投票
@@ -505,18 +504,16 @@ export default function Classic() {
 
     // seat_timeout_public:全房公告(无身份信息)
     'game:seat_timeout_public': (data: { playerName: string; kind: string }) => {
-      pushEvent('system', `👤 ${data.playerName} 超时,本轮由 AI 代打`);
+      pushEvent('system', data.playerName + copy(' 超时，本轮由 AI 接手。',' · Time up. AI took over.',' · 時間切れで AI が代行しました。',' · 시간이 끝나 AI가 대신했어요.'));
     },
 
     // seat_speech 回执
     'game:seat_speech_result': (data: { ok: boolean; reason?: string }) => {
       if (data.ok) {
+        setSeatSpeechInput('');
         dispatchSeatPrompt({ type: 'submitted', kind: 'speech' });
       } else {
-        pushEvent('system', data.reason === 'wrong_phase' ? '🪑 当前不在发言阶段'
-          : data.reason === 'already_spoken' || data.reason === 'already_spoke' ? '🪑 本轮已发过言'
-          : data.reason === 'no_pending_speech' ? '🪑 本轮发言已由 AI 代打,下一轮再说'
-          : '🪑 发言没送出去');
+        pushEvent('system', seatReceipt(copy,'speech',data.reason));
       }
     },
 
@@ -525,10 +522,7 @@ export default function Classic() {
       if (data.ok) {
         dispatchSeatPrompt({ type: 'submitted', kind: 'vote' });
       } else {
-        pushEvent('system', data.reason === 'invalid_target' ? '🪑 无效投票目标'
-          : data.reason === 'wrong_phase' ? '🪑 当前不在投票阶段'
-          : data.reason === 'no_pending_vote' ? '🪑 本轮投票已由 AI 代投,下一轮再说'
-          : '🪑 投票没送出去');
+        pushEvent('system', seatReceipt(copy,'vote',data.reason));
       }
     },
 
@@ -567,7 +561,7 @@ export default function Classic() {
       const p = PHASE_NAMES[data.phase];
       // Event log stores plain text — use the emoji fallback here, not the
       // URL. Rendered phase chip below uses the <Icon> component for image.
-      pushEvent('phase', `${p?.emoji || '📌'} ${p?.label || data.phase}`);
+      pushEvent('phase', `${p?.emoji || '📌'} ${phaseName(copy,data.phase,p?.label||data.phase)}`);
       // v6.8 P4.2 — wave progress is per-discussion. Reset whenever we
       // leave discussion (server only emits during discussion anyway, but
       // clearing here lets the UI hide the bar between rounds).
@@ -1011,7 +1005,7 @@ export default function Classic() {
           }}>
           <Icon src={phaseInfo.icon} emoji={phaseInfo.emoji} size={16} />
           <span style={{ fontSize: 13, fontWeight: 800, color: '#fff', letterSpacing: '-0.01em',
-            textShadow: `0 0 10px ${phaseEl.glow}` }}>{phaseInfo.label}</span>
+            textShadow: `0 0 10px ${phaseEl.glow}` }}>{phaseName(copy,phase,phaseInfo.label)}</span>
         </motion.div>
 
         {/* Task progress */}
@@ -1175,7 +1169,7 @@ export default function Classic() {
             mobile responsiveness via index.css media query). */}
         <div className="game-side" data-phase={phase}>
           <div className="oz-reader-bar oz-feed-bar">
-            <h2>对局动态</h2>
+            <h2>{copy('对局动态','Game log','進行ログ','진행 기록')}</h2>
             {!connected && <span role="status">已断开</span>}
             {log.paused && <button type="button" className="oz-reader-jump" onClick={log.resume}>
               <Glyph name="jumpDown" size={16} />{log.unread ? log.unread+' 条新动态' : '最新动态'}
@@ -1370,10 +1364,11 @@ export default function Classic() {
           <div className="oz-guest-compose">
             <div className="oz-guest-title">
               <strong>{roleWords(copy)[myRole][0]}</strong>
-              <span>{publicTopics ? '全桌可见 · 导演选题' : copy('全桌可见 · AI 可读','Public · AI can read','全員と AI に公開','전체와 AI에 공개')}</span>
+              <span>{publicTopics ? copy('全桌可见 · 导演选题','Public · Curated','全員に公開 · 選題あり','전체 공개 · 질문 선정') : copy('全桌可见 · AI 可读','Public · AI can read','全員と AI に公開','전체와 AI에 공개')}</span>
               <button type="button" disabled={sendingGuest} onClick={() => {
                 socket.emit('game:release_role');
                 setMyRole(null);
+                requestAnimationFrame(()=>guestTrigger.current?.focus({preventScroll:true}));
                 setGuestInput('');
                 setGuestStatus('');
               }} aria-label={copy('退出嘉宾席','Leave guest seat','ゲストを退出','게스트 나가기')}>{copy('退下','Leave','退出','나가기')}</button>
@@ -1387,8 +1382,8 @@ export default function Classic() {
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) sendGuestLine();
                 }}
-                aria-label={publicTopics ? '公开发言，全桌可见' : copy('场边发言','Guest message','ゲスト発言','게스트 발언')}
-                placeholder={publicTopics ? '追问时间、路线或证据…' : copy('说说你的看法…','Add a comment…','コメントを入力…','의견 남기기…')}
+                aria-label={publicTopics ? copy('公开发言，全桌可见','Message everyone','全員に発言','공개 발언') : copy('场边发言','Guest message','ゲスト発言','게스트 발언')}
+                placeholder={publicTopics ? copy('追问时间、路线或证据…','Ask about the time, route or evidence…','時間や経路、証拠について尋ねる…','시간, 경로, 증거를 물어보세요…') : copy('说说你的看法…','Add a comment…','コメントを入力…','의견 남기기…')}
               />
               <MicButton value={guestInput} onChange={v => { setGuestInput(v.slice(0, 120)); setGuestStatus(''); }}
                 maxLen={120} style={{ width: 44, height: 44, borderRadius: 12 }}
@@ -1419,61 +1414,45 @@ export default function Classic() {
 
         {/* ── 席位倒计时提示:seat_timeout 后短暂显示 ── */}
         {seatTimeoutMsg && (
-          <div style={{ padding: '5px 10px', borderRadius: 8, fontSize: 11, fontWeight: 700,
-            background: 'rgba(255,165,0,0.18)', border: '1px solid rgba(255,165,0,0.5)',
-            color: '#ffb84c', backdropFilter: 'blur(8px)' }}
-            onClick={() => dispatchSeatPrompt({ type: 'dismiss_timeout' })}>
-            {seatTimeoutMsg} · 点击关闭
+          <div className="oz-seat-timeout" role="status">
+            <button type="button" onClick={() => dispatchSeatPrompt({ type: 'dismiss_timeout' })}>
+              {copy('已超时，本轮由 AI 接手','Time up. AI took over.','時間切れで AI が代行しました。','시간 초과로 AI가 대신했어요.')} · {copy('关闭','Dismiss','閉じる','닫기')}
+            </button>
           </div>
         )}
 
         {/* ── 投票提示框 ── */}
         {seatVotePrompt && !seatVotePrompt.submitted && (
-          <div style={{ padding: 10, borderRadius: 12, background: 'rgba(13,14,22,0.96)',
-            border: '1px solid rgba(251,191,36,0.5)', backdropFilter: 'blur(12px)',
-            boxShadow: '0 0 20px rgba(251,191,36,0.15)', width: 'min(280px, 88vw)' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(251,191,36,0.8)', textTransform: 'uppercase', marginBottom: 6 }}>
-              🗳️ 投票 · 第 {seatVotePrompt.round} 轮
+          <section className="oz-turn oz-turn-vote" aria-label={copy('投票','Vote','投票','투표')}>
+            <div className="oz-turn-heading">
+              {copy('投票','Vote','投票','투표')} · {copy('第 '+seatVotePrompt.round+' 轮','Round '+seatVotePrompt.round,'第 '+seatVotePrompt.round+' ラウンド',seatVotePrompt.round+' 라운드')}
             </div>
             {/* v6.155 — 倒计时条(v6.fix: 用实际超时时长作分母) */}
             <SeatCountdownBar expiresAt={seatVotePrompt.expiresAt} timeoutMs={seatVotePrompt.timeoutMs} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
+            <div className="oz-vote-options">
               {seatVotePrompt.candidates.map((cId) => {
                 const p = players.find((x) => x.id === cId);
                 return (
-                  <button key={cId}
-                    onClick={() => { socket.emit('game:seat_vote', { targetId: cId }); }}
-                    style={{ padding: '6px 10px', borderRadius: 8, cursor: 'pointer',
-                      background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.3)',
-                      color: '#fff', fontSize: 12, textAlign: 'left' }}>
-                    {p?.controller === 'human' ? '👤 ' : ''}{p?.name ?? cId}
+                  <button type="button" key={cId} disabled={!live} onClick={() => socket.emit('game:seat_vote',{targetId:cId})}>
+                    {p?.controller==='human' && <Glyph name="people" size={16}/>}{p?.name ?? cId}
                   </button>
                 );
               })}
-              {/* 弃票(如服务端 allowSkip)*/}
-              <button
-                onClick={() => { socket.emit('game:seat_vote', { targetId: 'skip' }); }}
-                style={{ padding: '5px 8px', borderRadius: 8, cursor: 'pointer',
-                  background: 'none', border: '1px solid rgba(255,255,255,0.14)',
-                  color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>
-                弃票(不投)
+              <button type="button" className="oz-vote-skip" disabled={!live} onClick={()=>socket.emit('game:seat_vote',{targetId:'skip'})}>
+                {copy('弃票','Abstain','棄権','기권')}
               </button>
             </div>
-          </div>
+          </section>
         )}
         {seatVotePrompt?.submitted && (
-          <div style={{ padding: '6px 12px', borderRadius: 8, fontSize: 11, fontWeight: 700,
-            background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)',
-            color: '#22c55e' }}>✅ 已投票</div>
+          <div className="oz-turn-receipt" role="status">{copy('已投票','Vote received','投票済み','투표 완료')}</div>
         )}
 
         {/* ── 发言提示框 ── */}
         {seatSpeechPrompt && !seatSpeechPrompt.submitted && (
-          <div style={{ padding: 10, borderRadius: 12, background: 'rgba(13,14,22,0.96)',
-            border: '1px solid rgba(127,212,255,0.5)', backdropFilter: 'blur(12px)',
-            boxShadow: '0 0 20px rgba(127,212,255,0.15)', width: 'min(320px, 90vw)' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.8)', textTransform: 'uppercase', marginBottom: 6 }}>
-              💬 发言 · 第 {seatSpeechPrompt.round} 轮
+          <section className="oz-turn oz-turn-speech" aria-label={copy('发言','Speak','発言','발언')}>
+            <div className="oz-turn-heading">
+              {copy('发言','Speak','発言','발언')} · {copy('第 '+seatSpeechPrompt.round+' 轮','Round '+seatSpeechPrompt.round,'第 '+seatSpeechPrompt.round+' ラウンド',seatSpeechPrompt.round+' 라운드')}
             </div>
             {privateNote}
             <SeatCountdownBar expiresAt={seatSpeechPrompt.expiresAt} timeoutMs={seatSpeechPrompt.timeoutMs} />
@@ -1482,14 +1461,13 @@ export default function Classic() {
                 value={seatSpeechInput}
                 onChange={(e) => setSeatSpeechInput(e.target.value.slice(0, 150))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && seatSpeechInput.trim()) {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && live && seatSpeechInput.trim()) {
                     socket.emit('game:seat_speech', { text: seatSpeechInput.trim() });
                   }
                 }}
-                placeholder="以鼠人身份发言…(最多 150 字)"
-                style={{ flex: 1, padding: '5px 8px', borderRadius: 8, fontSize: 12,
-                  background: 'rgba(255,255,255,0.06)', color: '#fff',
-                  border: '1px solid rgba(127,212,255,0.2)', outline: 'none' }}
+                aria-label={copy('席位发言','Speak as your character','自席で発言','캐릭터 발언')}
+                placeholder={copy('最多 150 字','Up to 150 characters','150 文字以内','최대 150자')}
+                maxLength={150}
               />
               {/* v6.155 — 席位发言也接麦克风 */}
               <MicButton
@@ -1498,30 +1476,29 @@ export default function Classic() {
                 maxLen={150}
                 onMessage={(msg) => pushEvent('system', `🎙 ${msg}`)}
               />
-              <button
-                onClick={() => { if (seatSpeechInput.trim()) { socket.emit('game:seat_speech', { text: seatSpeechInput.trim() }); } }}
-                style={{ padding: '5px 10px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 800,
-                  color: '#0a0a1e', background: '#7fd4ff', border: 'none', flexShrink: 0 }}>发言</button>
+              <button type="button" disabled={!live||!seatSpeechInput.trim()} onClick={()=>socket.emit('game:seat_speech',{text:seatSpeechInput.trim()})}>
+                {copy('发言','Send','送信','보내기')}
+              </button>
             </div>
-          </div>
+          </section>
         )}
         {seatSpeechPrompt?.submitted && (
-          <div style={{ padding: '6px 12px', borderRadius: 8, fontSize: 11, fontWeight: 700,
-            background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)',
-            color: '#22c55e' }}>✅ 已提交发言</div>
+          <div className="oz-turn-receipt" role="status">{copy('发言已提交','Message received','発言済み','발언 완료')}</div>
         )}
 
         {/* ── 我的席位身份卡(占座后显示) ── */}
         {mySeatInfo && !seatSpeechPrompt && !seatVotePrompt && phase !== 'game_over' && (
           <div className="oz-seat-card">
-            <h3>我的席位 · {mySeatInfo.name}</h3>
-            <p>{ROLE_LABELS[mySeatInfo.role] ?? mySeatInfo.role} · {mySeatInfo.team === 'cat' ? '猫阵营' : mySeatInfo.team === 'dog' ? '狗阵营' : mySeatInfo.team}</p>
-            {mySeatInfo.teammates.length > 0 && <p>同伴 · {mySeatInfo.teammates.join('、')}</p>}
+            <h3>{copy('我的席位','My seat','自分の席','내 자리')} · {mySeatInfo.name}</h3>
+            <p>{seatRole(copy,mySeatInfo.role)} · {mySeatInfo.team === 'cat' ? copy('猫阵营','Cats','猫陣営','고양이 팀') : mySeatInfo.team === 'dog' ? copy('狗阵营','Dogs','犬陣営','강아지 팀') : copy('中立','Neutral','中立','중립')}</p>
+            {mySeatInfo.teammates.length > 0 && <p>{copy('同伴','Team','仲間','동료')} · {mySeatInfo.teammates.join('、')}</p>}
             {privateNote}
             <button type="button" onClick={() => {
               socket.emit('game:release_seat');
               setMySeatPlayerId(null);
               setMySeatInfo(null);
+              setSeatSpeechInput('');
+              requestAnimationFrame(()=>seatTrigger.current?.focus({preventScroll:true}));
               setNote(undefined);
               dispatchSeatPrompt({ type: 'clear' });
             }}>{copy('退座并交给 AI','Hand seat to AI','AI に交代','AI에게 맡기기')}</button>

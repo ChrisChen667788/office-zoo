@@ -398,10 +398,128 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-@media(min-width:620px) and (max-height:590px) {
-  .oz-classic .oz-table-action {max-width:126px;padding-inline:9px}
+@media (min-width: 620px) and (max-height: 590px) {
+  .oz-classic .oz-table-action {
+    max-width: 126px;
+    padding-inline: 9px;
+  }
 }
-@media(max-width:359px) {
-  .oz-bond-body:lang(en) .oz-bond-pair {display:grid;grid-template-columns:1fr 16px 1fr}
-  .oz-bond-body:lang(en) .oz-bond-pair b{grid-column:1/-1; margin:0}
+@media (max-width: 359px) {
+  .oz-bond-body:lang(en) .oz-bond-pair {
+    display: grid;
+    grid-template-columns: 1fr 16px 1fr;
+  }
+  .oz-bond-body:lang(en) .oz-bond-pair b {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+}
+
+/* Keep the clock visible while long ballots scroll inside the action surface. */
+.oz-classic .oz-claim:has(> .oz-turn) {
+  right: 12px !important;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 136px);
+  z-index: 84 !important;
+}
+.oz-claim .oz-turn,
+.oz-seat-timeout,
+.oz-turn-receipt {
+  width: min(362px, calc(100vw - 24px));
+  background: #151e30fa;
+  color: #edf4ff;
+  border: 1px solid #7fd4ff63;
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: 0 12px 40px #070b1680;
+  font-size: 14px;
+  min-height: 0;
+  overflow: auto;
+}
+.oz-turn-heading {
+  color: #abe3ff;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.oz-turn.oz-turn-vote {
+  border-color: #eabb7066;
+  display: flex;
+  flex-direction: column;
+}
+.oz-turn-vote .oz-turn-heading {
+  color: #ffda98;
+}
+.oz-vote-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  margin: 6px -4px -4px;
+}
+.oz-turn button,
+.oz-turn input,
+.oz-seat-timeout button {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 12px;
+  border: 1px solid #697791;
+  background: #253148;
+  font-size: 14px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+  color: #f0f5ff;
+}
+.oz-turn input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  background: #101729;
+}
+.oz-turn input::placeholder {
+  color: #b7c6e1;
+}
+.oz-turn .oz-vote-skip {
+  grid-column: 1/-1;
+  background: transparent;
+  color: #ffda98;
+}
+.oz-turn button:hover:enabled {
+  border-color: #aedffc;
+  background: #33405a;
+}
+.oz-turn button:active:enabled {
+  background: #162539;
+}
+.oz-turn button:disabled {
+  color: #acb8ce;
+  background: #1d2637;
+}
+.oz-turn button:focus-visible,
+.oz-turn input:focus-visible,
+.oz-seat-timeout button:focus-visible {
+  outline: 2px solid #9fe6ff;
+  outline-offset: 2px;
+}
+.oz-seat-timeout {
+  padding: 4px;
+}
+.oz-seat-timeout button {
+  width: 100%;
+  color: #ffda98;
+  border: 0;
+  background: transparent;
+}
+.oz-turn-receipt {
+  color: #a5efd5;
+  width: auto;
+}
+.oz-seat-card h3,
+.oz-seat-card p {
+  overflow-wrap: anywhere;
+}
+.oz-guest-title button {
+  min-width: 44px;
+  flex-shrink: 0;
 }

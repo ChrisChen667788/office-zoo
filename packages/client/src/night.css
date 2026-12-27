@@ -664,3 +664,11 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
   .oz-setup .oz-main{margin-top:10px}
   .oz-setup .oz-public-toggle small{line-height:1.45}
 }
+#root:has(.oz-classic .oz-claim :is(.oz-seat-card,.oz-turn,.oz-turn-receipt,.oz-seat-timeout)) .oz-unlock{
+  bottom:auto;top:calc(12px + env(safe-area-inset-top));z-index:95
+}
+#root:has(.oz-classic .oz-turn) .oz-phase-tip {display:none}
+@media (max-height:520px) {
+  #root:has(.oz-classic :is(.oz-guest-compose,.oz-seat-card,.oz-turn)) .oz-unlock p {display:none}
+  #root:has(.oz-classic :is(.oz-guest-compose,.oz-seat-card,.oz-turn)) .oz-unlock>div {padding:3px 9px}
+}

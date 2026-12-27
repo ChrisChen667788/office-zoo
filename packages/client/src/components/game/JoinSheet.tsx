@@ -1,3 +1,4 @@
+import { joinError } from './seatText';
 import { useEffect, useRef, useState } from 'react';
 import { HUMAN_ROLES, maxHumanSeats, type HumanRoleId } from '@furball/shared';
 import { useT } from '../../utils/i18n';
@@ -109,12 +110,7 @@ export function JoinSheet({
             '응답이 없어요. 빈자리를 확인해 주세요.',
           )
         : response && !response.ok
-          ? t(
-              '没能加入，请换一个空位。',
-              'Could not join. Try another spot.',
-              '別の空席を選んでください。',
-              '다른 자리를 선택해 주세요.',
-            )
+          ? joinError(t, response.reason)
           : null;
   return (
     <Sheet
@@ -134,7 +130,12 @@ export function JoinSheet({
                 '차례가 오면 발언하고 투표하세요. 시간이 지나면 AI가 대신해요.',
               )
             : publicTopics
-              ? '全桌都能看到原文。导演每分钟选题，AI 只收到问题。'
+              ? t(
+                  '全桌都能看到原文。导演每分钟选题，AI 只收到问题。',
+                  'Everyone sees your message. AI only gets the selected question.',
+                  '原文は全員に公開され、AI には選ばれた質問だけが届きます。',
+                  '원문은 모두에게 공개되고 AI는 선택된 질문만 받아요.',
+                )
               : t(
                   '全桌都能看到你的发言，AI 也会读到原话。',
                   'Everyone at the table, including AI, can read your words.',
@@ -145,7 +146,12 @@ export function JoinSheet({
         <div role="status">
           {feedback ??
             (seat
-              ? t('可加入 ' + left + ' 席', left + ' open', '空席 ' + left, left + '석 남음')
+              ? t(
+                  '任选一位接手 · 真人名额剩 ' + left + ' 个',
+                  'Pick one · Human slots left: ' + left,
+                  '一人を選択 · 参加枠は残り ' + left + ' 人',
+                  '한 명 선택 · 참여 가능 ' + left + '명',
+                )
               : t('每个身份限一人', 'One guest per role', '各役一人まで', '역할별 한 명'))}
         </div>
         <div className="oz-join-options" data-seats={seat}>
