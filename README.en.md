@@ -4,9 +4,11 @@
 
 Watch a cast of AI coworkers talk their way out of trouble. Compare alibis in Classic, negotiate with HR in You’re Fired, watch Immersive, search Workplace Standup for a short set, or pick a side in Company Clash.
 
-[中文](README.md) · [Latest stable release](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [Changelog](docs/CHANGELOG.md) · [MIT](LICENSE)
+[Try a round](#try-a-round-locally) · [中文](README.md) · [Latest stable release](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [Changelog](docs/CHANGELOG.md) · [MIT](LICENSE)
 
-![The five entrances to the midnight office](assets/screenshots/14-midnight.jpg)
+![The five entrances to the midnight office](assets/screenshots/18-lobby.jpg)
+
+**Local preview · v6.170.0-alpha.3**　The lobby offers a six-seat scripted game on an unconfigured local server. With a model set up, it opens on the HR negotiation instead.
 
 ## Try a round locally
 
@@ -19,11 +21,13 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Wait for the connection, choose **Classic** and start a six-seat game. On an unconfigured local server, the preset option uses scripted lines. Immersive also supports this preview. Some controls and content are in Chinese.
+Open [localhost:5173](http://localhost:5173). Wait for the connection, then choose **Play with six**. On the stable build, choose **Classic** and select six seats. On an unconfigured local server, the preset option uses scripted lines. Immersive also supports this preview. Some controls and content are in Chinese.
 
 ![Classic game in progress](assets/screenshots/16-classic.jpg)
 
-**v6.170.0-alpha.2 preview** · [Revisit testimony](docs/CLASSIC_READER.md) · [Cancel an HR reply](docs/HR_INTERRUPT.md) · [Live first line](docs/STREAM_COMPATIBILITY.md) (local experiment, off by default). Guides in Chinese.
+**v6.170.0-alpha.3 preview** · [Mobile walkthrough](docs/PLAY.md) · [Revisit testimony](docs/CLASSIC_READER.md) · [Cancel an HR reply](docs/HR_INTERRUPT.md) · [Live first line](docs/STREAM_COMPATIBILITY.md) (local experiment, off by default). Guides in Chinese.
+
+In Standup, tap a title to listen. Tap the heart next to search to filter liked sets. Likes are grouped by network address, so people on shared networks may see the same results.
 
 ## When you want improvisation
 

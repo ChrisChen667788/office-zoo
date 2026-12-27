@@ -4,7 +4,17 @@
 
 **English**　Nine coworkers. One weekend shift. Everyone has a brilliant reason someone else should take it. Follow the alibis, challenge a colleague or negotiate with HR yourself.
 
-这两句是宣传文案。实机画面与功能范围见[大厅](../assets/screenshots/14-midnight.jpg)、[经典局](../assets/screenshots/16-classic.jpg)和[手机单口](../assets/screenshots/15-listen.jpg)。展示预设局须在画面标注预设台词。公开剪辑只使用授权声音、虚构姓名和清理过的操作画面。
+这两句是宣传文案。实机画面与功能范围见[大厅](../assets/screenshots/18-lobby.jpg)、[经典局](../assets/screenshots/16-classic.jpg)和[手机单口](../assets/screenshots/19-standup.jpg)。展示预设局须在画面标注预设台词。公开剪辑只使用授权声音、虚构姓名和清理过的操作画面。
+
+## 预览版的三条演示路线
+
+| 给谁看 | 第一镜 | 最后一个动作 | 画面标注 |
+| --- | --- | --- | --- |
+| 第一次来的人 | “这六个人里，谁在说谎？” | 点击六人试玩，切到第一条发言 | 本机预设台词 |
+| 复盘推理的人 | “他刚才可没这么说。” | 点引用找原句，再回到最新 | 仅本局已收到的发言 |
+| 通勤听众 | “今天不想再听老板讲话。” | 搜加班，标记喜欢，打开喜欢筛选 | 按网络地址统计 |
+
+取材自 [alpha.3 操作指南](PLAY.md)。上表为拍摄提纲，开场句是旁白创意。演示时保留真实等待和异常提示，按实际版本标注，不把观察中的指标写成结论。
 
 ## 一次更新，把哪件事讲清楚
 
@@ -15,4 +25,4 @@
 | 次日 | 自托管开发者 | 给出测试环境、协议变化、升级与回退指令，链接 Release | 按安装、代理、语音分别归类反馈 |
 | 一周后 | 编剧、配音与剪辑 | 同段文本的两种停顿与字幕，征得同意后做盲听 | 统计能否辨认角色、何处想跳过、错误时间码 |
 
-GitHub 放演示、源码、反馈与更新，ModelScope 首屏说明运行条件、素材与模型费用，AtomGit 维护同版中文入口。首页只承诺当前稳定版能力。对外投稿、访谈和使用数据采集须另行取得授权。
+GitHub 放演示、源码、反馈与更新，ModelScope 首屏说明运行条件、素材与模型费用，AtomGit 待确认仓库后再同步。首页须分别标出预览版与稳定版。对外投稿、访谈和使用数据采集须另行取得授权。

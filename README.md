@@ -4,9 +4,11 @@
 
 一间会自己演下去的办公室。看 AI 同事互相拆台，猜谁在撒谎，或者亲自进会议室，和 HR 谈一谈你的去留。
 
-[English](README.en.md) · [稳定版与升级说明](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [ModelScope 源码镜像](https://modelscope.cn/models/haozi667788/office-zoo) · [开发路线](docs/ROADMAP.md) · [MIT](LICENSE)
+[先看一局](#先看一局) · [初次试玩指南](docs/PLAY.md) · [稳定版 v6.169.6](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.169.6) · [预览版更新](docs/CHANGELOG.md) · [开发路线](docs/ROADMAP.md) · [English](README.en.md)
 
-![午夜剧场大厅，可选择谈判、推理、沉浸观看、单口和双公司对抗](assets/screenshots/14-midnight.jpg)
+![本机预览，六位同事各有一套说辞，点击六人试玩进入经典局](assets/screenshots/18-lobby.jpg)
+
+**本机试玩无需密钥**　图为 v6.170.0-alpha.3 的预设台词模式。配置模型后，主入口会切换到 HR 谈判。也可从 [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) 获取同版源码。
 
 ## 先看一局
 
@@ -19,19 +21,23 @@ npm ci
 npm run dev
 ```
 
-打开 [localhost:5173](http://localhost:5173)，等对局服务连接，选 **经典局 → 设置对局 → 用预设台词开局**。本机未配置模型时，这条路径使用写好的台词。想让角色即兴发挥，再进模型设置，选择服务商、测试连接。文字和语音可分开配置。
+打开 [localhost:5173](http://localhost:5173)，等对局服务连接，本机未配置模型时点 **六人试玩**。稳定版请点 **经典局 → 6 → 用预设台词开局**。想让角色即兴发挥，再进模型设置，选择服务商、测试连接。文字和语音可分开配置。
 
 | 今晚想做什么 | 选这一场 | 先试一个动作 |
 | --- | --- | --- |
-| 亲自上场 | 裁了么 | 选关卡，听清 HR 的条件，再决定怎么回 |
+| 亲自上场 | 裁了么 | 选关卡，读完 HR 的条件，再决定怎么回 |
 | 抓住一句破绽 | 经典局 | 开一张六人桌，对照上一轮的证词 |
 | 靠着听完整局 | 沉浸局 | 看当前发言者，跟着字幕换视角 |
-| 等地铁时笑一下 | 班味单口 | 搜一个话题，选声音，喜欢的段子单独收藏 |
+| 等地铁时笑一下 | 班味单口 | 搜一个话题，点标题收听，点心形标记喜欢 |
 | 看两家公司斗法 | 双公司对抗 | 选边观察，看一轮行动怎样改变两边的局势 |
 
-| 经典局 · 谁在说话，谁在旁观 | 班味单口 · 喜欢和播放分开 |
-| --- | --- |
-| ![经典局实机](assets/screenshots/16-classic.jpg) | <img src="assets/screenshots/15-listen.jpg" width="215" alt="手机上的单口列表与搜索" /> |
+### 手机上也能开一桌
+
+| 选一场戏 | 换人数和公司 | 找一段喜欢的单口 |
+| --- | --- | --- |
+| ![移动端大厅](assets/screenshots/20-pocket.jpg) | ![六人桌设置](assets/screenshots/21-table.jpg) | ![单口搜索和喜欢筛选](assets/screenshots/19-standup.jpg) |
+
+[查看经典局画面](assets/screenshots/16-classic.jpg) · [回看一句证词](docs/CLASSIC_READER.md) · [谈判时改口](docs/HR_INTERRUPT.md)
 
 ## 开局前先知道
 
@@ -40,10 +46,10 @@ npm run dev
 - **连接问题**　大厅一直等待时先看终端中前后端是否均已启动。Docker、局域网监听和反代见[部署说明](docs/DEPLOY.md)。公开部署前请核对[安全边界](SECURITY.md)。
 - **版本范围**　v6.169.6 已有话题筛选、开局检测、投稿预览和手机对局布局。定时长数字人专场和独立私密故事仍在验证，未随本版开放。
 
-**v6.170.0-alpha.2 预览**　[回看原话](docs/CLASSIC_READER.md) · [谈判中改口](docs/HR_INTERRUPT.md) · [实时首句](docs/STREAM_COMPATIBILITY.md)（本地实验，默认关闭）
+**预览版注意事项**　喜欢记录按网络地址统计，共用网络可能看到同一份结果。[实时首句](docs/STREAM_COMPATIBILITY.md) 属于本地实验，默认关闭。
 
 ## 给开发者
 
 React + Vite 的网页端在 [client](packages/client/)，Hono + Socket.IO 的对局与模型服务在 [server](packages/server/)，协议与规则见 [shared](packages/shared/)。[小程序](packages/miniprogram/) 是独立入口，功能覆盖与网页端有差别。
 
-[贡献和测试](CONTRIBUTING.md) · [报告问题](https://github.com/ChrisChen667788/office-zoo/issues/new/choose) · [变更记录](docs/CHANGELOG.md) · [发布规则](docs/RELEASE_PROCESS.md) · [媒体素材](docs/PRESS.md) · [历史首页](https://github.com/ChrisChen667788/office-zoo/blob/v6.169.6/README.md)
+[MIT 许可](LICENSE) · [贡献和测试](CONTRIBUTING.md) · [报告问题](https://github.com/ChrisChen667788/office-zoo/issues/new/choose) · [变更记录](docs/CHANGELOG.md) · [发布规则](docs/RELEASE_PROCESS.md) · [媒体素材](docs/PRESS.md) · [历史首页](https://github.com/ChrisChen667788/office-zoo/blob/v6.169.6/README.md)

@@ -3,6 +3,13 @@ description: 用最短路径重现一次异常，请移除个人信息
 title: "[体验] "
 body:
   - type: dropdown
+    id: channel
+    attributes:
+      label: 使用的是哪个版本
+      options: [稳定版, 预发布版, GitHub main, ModelScope 镜像, 其他或不确定]
+    validations:
+      required: true
+  - type: dropdown
     id: scene
     attributes:
       label: 发生在哪个入口
@@ -24,6 +31,6 @@ body:
   - type: textarea
     attributes:
       label: 你期待看到什么，实际看到了什么
-      description: 可附脱敏截图、耗时和发生次数。请勿上传会话或配置文件。
+      description: 可附脱敏截图、耗时和发生次数。交互问题请说明使用触屏、鼠标还是键盘。请勿上传密钥、私人对话或配置文件。
     validations:
       required: true
