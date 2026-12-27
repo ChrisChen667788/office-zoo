@@ -52,11 +52,9 @@ export default function MyBallotsPanel() {
         <div style={{
           fontSize: 11, fontWeight: 900, letterSpacing: '0.15em',
           color: '#FFD700', textTransform: 'uppercase', marginBottom: 6,
-        }}>🗳️ 我的本周选秀票 · {data.weekKey}</div>
+        }}>本周选秀票 · {data.weekKey}</div>
         <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-          还没投过. 去 Classic / Result / Squad 任意鼠人 hover, 点 click pin,
-          按 "🗳️ 选秀" 投出你这一周的票. 投票直接影响下周 GameEngine
-          50% personality bias.
+          本周还没有投票。打开角色档案，选「选秀」，为喜欢的性格投一票。
         </div>
       </div>
     );
@@ -79,7 +77,7 @@ export default function MyBallotsPanel() {
         <div style={{
           fontSize: 12, fontWeight: 900, letterSpacing: '0.18em',
           color: '#FFD700', textTransform: 'uppercase',
-        }}>🗳️ 我本周的选秀票 · {entries.length}/12</div>
+        }}>本周选秀票 · {entries.length}/12</div>
         <div style={{
           fontSize: 9, color: 'rgba(248,244,227,0.4)', fontWeight: 600,
         }}>{data.weekKey}</div>
@@ -137,7 +135,7 @@ export default function MyBallotsPanel() {
         marginTop: 6, fontSize: 9.5, color: 'rgba(248,244,227,0.4)',
         textAlign: 'center', fontStyle: 'italic',
       }}>
-        每行 click 跳鼠人档案. 想改投: 档案里 → 🗳️ 选秀.
+        点角色查看档案，选「选秀」可以改投。
       </div>
     </div>
   );

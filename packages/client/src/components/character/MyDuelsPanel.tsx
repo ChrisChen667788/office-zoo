@@ -79,19 +79,11 @@ export default function MyDuelsPanel() {
         <div style={{
           fontSize: 11, fontWeight: 900, letterSpacing: '0.15em',
           color: '#FF4FA3', textTransform: 'uppercase', marginBottom: 6,
-        }}>⚔️ 我的斗投战绩</div>
+        }}>投票对决</div>
         <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-          还没斗过. 去
-          <button
-            onClick={() => navigate('/duel/new')}
-            style={{
-              background: 'transparent', border: 'none', color: '#FFD700',
-              fontWeight: 700, cursor: 'pointer', padding: '0 4px',
-              textDecoration: 'underline', textDecorationStyle: 'dashed',
-              fontFamily: 'inherit',
-            }}>/duel/new</button>
-          创建一场 1v1, 选 3 鼠 + personality 押 weekly leader, 跟朋友比谁更懂大众.
-        </div>
+          选三个角色，猜猜哪种性格最受欢迎，再邀朋友来比一比。
+<button className="desk-btn mt-2" onClick={()=>navigate('/duel/new')}>发起对决</button>
+          </div>
       </div>
     );
   }
@@ -119,7 +111,7 @@ export default function MyDuelsPanel() {
         <div style={{
           fontSize: 12, fontWeight: 900, letterSpacing: '0.18em',
           color: '#FF4FA3', textTransform: 'uppercase',
-        }}>⚔️ 我的斗投战绩 · {duels.length} 局</div>
+        }}>投票对决 · {duels.length} 局</div>
         <div style={{ fontSize: 10, color: 'rgba(248,244,227,0.55)', fontWeight: 700 }}>
           <span style={{ color: '#5be24a' }}>{wins}W</span>
           <span style={{ color: 'rgba(248,244,227,0.3)', margin: '0 3px' }}>/</span>
@@ -157,8 +149,7 @@ export default function MyDuelsPanel() {
                 : { label: 'T', color: '#FFD700' };
           }
           return (
-            <button
-              key={d.duelId}
+            <div className="id-rematch" key={d.duelId}><button
               onClick={() => navigate(`/duel/${d.duelId}`)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10,
@@ -202,7 +193,7 @@ export default function MyDuelsPanel() {
                     background: youAreHost ? 'rgba(255,215,0,0.18)' : 'rgba(176,134,255,0.18)',
                     color: youAreHost ? '#FFD700' : '#B086FF',
                     fontWeight: 800, letterSpacing: '0.04em',
-                  }}>{youAreHost ? '你 host' : '你 guest'}</span>
+                  }}>{youAreHost ? '我发起' : '我加入'}</span>
                 </div>
                 <div style={{
                   fontSize: 9.5, color: 'rgba(248,244,227,0.5)', fontWeight: 600,
@@ -228,31 +219,9 @@ export default function MyDuelsPanel() {
                   fontSize: 10, color: 'rgba(248,244,227,0.55)', fontStyle: 'italic',
                 }}>等加入</span>
               )}
-              {/* v6.21 P1 — 再约一局: skip row click, jump direct to
-                   /duel/new?rematch=<duelId> with previous picks prefilled.
-                   Only meaningful when duel already concluded (guestBallot
-                   exists) — for waiting duels the user can still send the
-                   share link instead. */}
-              {status === 'live' && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigate(`/duel/new?rematch=${encodeURIComponent(d.duelId)}`);
-                  }}
-                  title={`再约一局 — 复用你上次的 ballot 当起点, opponent ${oppUserId?.slice(0, 8)}…`}
-                  style={{
-                    padding: '4px 8px', borderRadius: 6,
-                    background: 'rgba(176,134,255,0.16)', color: '#B086FF',
-                    fontWeight: 800, fontSize: 10,
-                    border: '1px solid rgba(176,134,255,0.55)',
-                    cursor: 'pointer', fontFamily: 'inherit',
-                  }}>
-                  ↻ 再约
-                </button>
-              )}
-              <span style={{ fontSize: 10, color: 'rgba(248,244,227,0.4)' }}>→</span>
-            </button>
+              </button>
+              {status==='live'&&<button className="desk-btn" type="button" onClick={()=>navigate('/duel/new?rematch='+encodeURIComponent(d.duelId))}>沿用选择，再约一局</button>}
+              </div>
           );
         })}
       </div>
@@ -260,7 +229,7 @@ export default function MyDuelsPanel() {
         marginTop: 6, fontSize: 9.5, color: 'rgba(248,244,227,0.4)',
         textAlign: 'center', fontStyle: 'italic',
       }}>
-        click 任意行查看 ballot + 实时分数. 比分活的 — leaders 漂移 → 分数刷新.
+        点开对局查看双方选票。得分会随本周排名变化。
       </div>
     </div>
   );

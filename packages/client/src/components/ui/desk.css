@@ -377,3 +377,15 @@ textarea.desk-field {
     margin-bottom: 10px;
   }
 }
+
+.poster-tools .desk-btn.grow {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  min-height: 48px;
+  padding-inline: 10px;
+}
+@media (max-width: 370px) {
+  .poster-tools a.desk-btn.grow {
+    flex-basis: 100%;
+  }
+}

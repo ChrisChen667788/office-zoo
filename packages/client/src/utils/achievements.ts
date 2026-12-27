@@ -44,39 +44,39 @@ export const ACHIEVEMENTS: Achievement[] = [
   // PSYWAR (4)
   {
     id: 'leak_first', emoji: '👻', label: '第一次匿名爆料',
-    desc: '在 Classic 鬼魂群里成功投递第 1 条战术 @ 消息.',
+    desc: '在经典局的鬼魂群投递一条战术爆料。',
     check: () => getLeakStats().submitted >= 1,
   },
   {
     id: 'leak_5', emoji: '💢', label: '心理战熟手 · 5 条',
-    desc: '提交 5 条战术 @ 爆料. 你开始相信 AI 在听你的.',
+    desc: '累计投递五条战术爆料。',
     check: () => getLeakStats().submitted >= 5,
   },
   {
     id: 'quote_first', emoji: '✨', label: 'AI 真的引用了你',
-    desc: 'AI 在 speech 里第一次引用你的爆料 (金色 ✨ chip 解锁).',
+    desc: '你的爆料首次被 AI 角色引用。',
     check: () => getLeakStats().quoted >= 1,
   },
   {
     id: 'quote_3', emoji: '🎯', label: '操盘手 · 3 条命中',
-    desc: 'AI 引用你 3 条爆料. 你已经在指挥这局了.',
+    desc: '累计三条爆料被 AI 角色引用。',
     check: () => getLeakStats().quoted >= 3,
   },
 
   // Spectator (3)
   {
-    id: 'classic_first', emoji: '🏢', label: '看完第一局 Classic',
-    desc: '观战 Classic 模式从 lobby 到 game_over 完整一局.',
+    id: 'classic_first', emoji: '🏢', label: '看完第一局经典局',
+    desc: '从开局到结算，完整观战一局。',
     check: () => getProgress('classic_finished') >= 1,
   },
   {
     id: 'talkshow_5', emoji: '🎤', label: '听完 5 段班味单口',
-    desc: '在 /talkshow 页面播放完 5 段 AI 段子 (累计).',
+    desc: '累计听完五段 AI 单口。',
     check: () => getProgress('talkshow_played') >= 5,
   },
   {
     id: 'rules_seen', emoji: '📖', label: '入门完成',
-    desc: '看完 RulesModal 三步引导 (或主动跳过).',
+    desc: '看完新手引导，或选择跳过。',
     check: () => {
       try { return localStorage.getItem('office-zoo.seen-rules') === '1'; }
       catch { return false; }
@@ -86,12 +86,12 @@ export const ACHIEVEMENTS: Achievement[] = [
   // Brand / IP (3)
   {
     id: 'anniversary_visited', emoji: '🎉', label: '走完周年回顾',
-    desc: '在 /anniversary 翻完 6 个里程碑 deck.',
+    desc: '翻完周年回顾的六个里程碑。',
     check: () => getProgress('anniversary_finished') >= 1,
   },
   {
     id: 'duel_first', emoji: '⚔️', label: '第一次斗投',
-    desc: '在 /duel/new 创建或加入一场 1v1 投票 duel.',
+    desc: '创建或加入一场双人投票对决。',
     check: () => getProgress('duel_participated') >= 1,
   },
   {
@@ -102,37 +102,37 @@ export const ACHIEVEMENTS: Achievement[] = [
 
   // v6.143 — 观众经济 + 双公司 + 真人嘉宾三条新钩子
   {
-    id: 'intervene_first', emoji: '🛒', label: '第一次买干预',
-    desc: '在干预商店花筹码真的改了一次剧情(护盾/邮件/聚光灯/猎头).',
+    id: 'intervene_first', emoji: '🛒', label: '首次干预剧情',
+    desc: '在干预商店使用一次筹码改变剧情。',
     check: () => getProgress('intervene_bought') >= 1,
   },
   {
     id: 'dual_first_watch', emoji: '⚔️', label: '看完第一局双公司',
-    desc: '完整看完一局「双公司对抗」— 谁吞并了谁?',
+    desc: '完整看完一局双公司对抗。',
     check: () => getProgress('dual_finished') >= 1,
   },
   {
     id: 'guest_first', emoji: '🎤', label: '第一次上桌',
-    desc: '认领真人嘉宾角色(HR/工会/律师/记者)坐上场边席.',
+    desc: '以人力、工会、律师或记者的身份入席。',
     check: () => getProgress('guest_claimed') >= 1,
   },
 
   // v6.155 — 真人席位:占座当鼠人
   {
     id: 'seat_first', emoji: '🪑', label: '第一次占座',
-    desc: '认领真人鼠人席位(占座当鼠人),参与一局正式游戏.',
+    desc: '认领一个角色席位，亲自参与一局。',
     check: () => getProgress('seat_claimed') >= 1,
   },
 
   // Meta (2)
   {
-    id: 'three_day_streak', emoji: '🔥', label: '连续 3 天回归',
-    desc: '3 个不同日期打开过任何路由.',
+    id: 'three_day_streak', emoji: '🔥', label: '累计回访 3 天',
+    desc: '在三个不同的日子回来看看。',
     check: () => getProgress('distinct_days') >= 3,
   },
   {
     id: 'completionist', emoji: '🏆', label: '集邮党',
-    desc: '解锁其他 15 个 achievements.',
+    desc: '解锁其余十五项成就。',
     // Self-referential — checked after every refreshAuto pass.
     check: () => getUnlocked().size >= 15,
   },

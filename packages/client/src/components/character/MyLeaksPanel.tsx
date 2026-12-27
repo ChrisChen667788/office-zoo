@@ -53,24 +53,12 @@ export default function MyLeaksPanel() {
           <div style={{
             fontSize: 10, fontWeight: 900, letterSpacing: '0.2em',
             color: '#FFD58A', textTransform: 'uppercase', marginBottom: 4,
-          }}>👻 LEAK STATS · 你的爆料命中率</div>
+          }}>爆料记录</div>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
-            Classic 模式的"战术 @" 给 AI 发匿名前同事爆料 — 这里看 AI 真引用了几条
+            查看 AI 在发言中引用了几条爆料。
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          title="去 Landing 启动经典模式"
-          style={{
-            padding: '4px 10px', borderRadius: 8,
-            background: 'rgba(176,134,255,0.16)',
-            color: '#B086FF',
-            fontWeight: 800, fontSize: 10,
-            border: '1px solid rgba(176,134,255,0.45)',
-            cursor: 'pointer', fontFamily: 'inherit',
-          }}
-        >投点 @ ↗</button>
+        <button className="desk-btn" type="button" style={{flexShrink:0}} onClick={()=>navigate('/')}>回大厅</button>
       </div>
 
       {/* Stat trio — 3 number boxes in a row, big numbers + small caption */}
@@ -89,7 +77,7 @@ export default function MyLeaksPanel() {
           color: 'rgba(255,255,255,0.4)', fontSize: 11,
           background: 'rgba(255,255,255,0.02)', borderRadius: 8,
         }}>
-          还没投过 — Classic 开局后, 鬼魂群里点 "战术 @" 试试
+          经典局开始后，可以在鬼魂群用「战术 @」投递爆料。
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

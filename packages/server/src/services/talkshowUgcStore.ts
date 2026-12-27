@@ -214,17 +214,26 @@ export async function reviewSubmission(
   id: string,
   decision: 'approved' | 'rejected',
   rejectionReason?: string,
-): Promise<TalkshowUgcEntry | null> {
+): Promise<TalkshowUgcEntry | null | 'already-reviewed'> {
   const s = await ensureLoaded();
+  if (!Object.hasOwn(s.byId, id)) return null;
   const e = s.byId[id];
-  if (!e) return null;
+  // Claim synchronously before yielding to disk I/O in this single-process store.
+  if (e.status !== 'pending') return 'already-reviewed';
+  const previousReason = e.rejectionReason;
   e.status = decision;
   if (decision === 'rejected') {
     e.rejectionReason = rejectionReason ?? 'manual review';
   } else {
     e.rejectionReason = undefined;
   }
-  await persist(s);
+  try {
+    await persist(s);
+  } catch (err) {
+    e.status = 'pending';
+    e.rejectionReason = previousReason;
+    throw err;
+  }
   return e;
 }
 

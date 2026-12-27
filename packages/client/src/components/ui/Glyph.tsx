@@ -25,6 +25,7 @@ const glyphs = {
   quote: 'M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v1',
   prev:'M5 5v14M19 5 9 12l10 7z',
   skip:'M19 5v14M5 5l10 7-10 7z',
+  download:'M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5',
   share:'M12 15V3m-4 4 4-4 4 4M5 11H3v9h18v-9h-2',
   office: 'M3 21h18M5 21V4a1 1 0 0 1 1-1h9v18m0-12h4v12M8 7h4M8 11h4M9 21v-5h2v5',
   people: 'M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M16 4a3.5 3.5 0 0 1 0 6.5M17.5 13.5Q21 15 21 19v1',

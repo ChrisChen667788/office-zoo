@@ -600,6 +600,7 @@ talkshowRoutes.post('/maker/review/:id', async (c) => {
   const v = await validateBody(c, MakerReviewSchema);
   if (!v.ok) return v.response;
   const entry = await reviewSubmission(id, v.data.decision, v.data.rejectionReason);
+  if (entry === 'already-reviewed') return c.json({ error: '这条投稿已处理，请刷新队列' }, 409);
   if (!entry) return c.json({ error: '段子不存在' }, 404);
   return c.json({
     id: entry.id, status: entry.status,

@@ -56,7 +56,7 @@ export default function StatsOverviewPanel() {
         border: '1px solid rgba(255,255,255,0.08)',
         color: 'rgba(255,255,255,0.4)', fontSize: 12, textAlign: 'center',
       }}>
-        📊 stats 暂未就绪 ({err})
+        暂时无法加载统计，将自动重试。
       </div>
     );
   }
@@ -76,9 +76,9 @@ export default function StatsOverviewPanel() {
         <div style={{
           fontSize: 10, fontWeight: 900, letterSpacing: '0.2em',
           color: '#4ECDC4', textTransform: 'uppercase', marginBottom: 4,
-        }}>📊 SERVER STATS · 全网概览</div>
+        }}>全网概览</div>
         <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
-          服务器累计 (启动以来) · 启动 {formatUptime(data.serverUptimeSec)} · 实时刷新
+          服务器已运行 {formatUptime(data.serverUptimeSec)} · 实时刷新
         </div>
       </div>
 
@@ -87,7 +87,7 @@ export default function StatsOverviewPanel() {
         display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14,
       }}>
         <StatBox label="开局" value={g.totalGames} sub={`${g.activeGames} 在线`} color="#4ECDC4" />
-        <StatBox label="鼠人发言" value={g.totalSpeeches} sub="累计 speech" color="#FFD700" />
+        <StatBox label="鼠人发言" value={g.totalSpeeches} sub="累计发言" color="#FFD700" />
         <StatBox label="爆料" value={g.totalLeaks} sub={`命中 ${g.totalLeakQuotes}`} color="#B086FF" />
       </div>
 
@@ -144,7 +144,7 @@ export default function StatsOverviewPanel() {
         }}>你的全网命中率</div>
         {userHitRate === null ? (
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
-            还没投过爆料 — Classic 模式里点 战术 @ 试试
+            在经典局用「战术 @」爆料后，可以查看引用次数。
           </div>
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

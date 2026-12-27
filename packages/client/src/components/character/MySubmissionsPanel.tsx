@@ -68,18 +68,9 @@ export default function MySubmissionsPanel() {
         <div style={{
           fontSize: 11, fontWeight: 900, letterSpacing: '0.15em',
           color: '#FF4FA3', textTransform: 'uppercase', marginBottom: 6,
-        }}>✍️ 我的 UGC 投稿</div>
+        }}>我的投稿</div>
         <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-          还没投过段子. 去 Classic 模式 hover 任意鼠人 → 点 "✍️ 编段子"
-          自动生成一条投稿. 通过后会出现在
-          <span
-            onClick={() => navigate('/talkshow/ugc')}
-            style={{
-              color: '#FFD700', cursor: 'pointer', fontWeight: 700,
-              textDecoration: 'underline', textDecorationStyle: 'dashed',
-              marginLeft: 4,
-            }}
-          >本月精选</span>.
+          还没有投稿。写一段职场趣事，审核通过后就有机会入选本月精选。
         </div>
       </div>
     );
@@ -99,14 +90,8 @@ export default function MySubmissionsPanel() {
         <div style={{
           fontSize: 12, fontWeight: 900, letterSpacing: '0.18em',
           color: '#FF4FA3', textTransform: 'uppercase',
-        }}>✍️ 我的 UGC 投稿</div>
-        <div
-          onClick={() => navigate('/talkshow/ugc')}
-          style={{
-            fontSize: 9, color: '#FFD700', fontWeight: 700, cursor: 'pointer',
-            letterSpacing: '0.05em',
-          }}
-        >→ 本月精选</div>
+        }}>我的投稿</div>
+        <button className="desk-btn" onClick={()=>navigate('/talkshow/ugc')}>本月精选</button>
       </div>
       <div style={{
         padding: '14px 18px', borderRadius: 14,
@@ -124,7 +109,7 @@ export default function MySubmissionsPanel() {
           marginTop: 6, fontSize: 10, color: 'rgba(248,244,227,0.45)',
           textAlign: 'center', fontStyle: 'italic',
         }}>
-          maker 通常 24h 内审核, 通过后立刻进精选池
+          审核通过后有机会入选本月精选。
         </div>
       )}
     </div>
