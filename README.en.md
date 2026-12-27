@@ -23,7 +23,7 @@ npm run dev
 
 Open [localhost:5173](http://localhost:5173). Wait for the connection, then choose **Play with six**. On the stable build, choose **Classic** and select six seats. On an unconfigured local server, the preset option uses scripted lines. Immersive also supports this preview. Some controls and content are in Chinese.
 
-![Classic game in progress](assets/screenshots/16-classic.jpg)
+![Classic game in progress](assets/screenshots/22-six.jpg)
 
 **v6.170.0-alpha.3 preview** · [Mobile walkthrough](docs/PLAY.md) · [Revisit testimony](docs/CLASSIC_READER.md) · [Cancel an HR reply](docs/HR_INTERRUPT.md) · [Live first line](docs/STREAM_COMPATIBILITY.md) (local experiment, off by default). Guides in Chinese.
 

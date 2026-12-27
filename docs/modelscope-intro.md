@@ -39,7 +39,7 @@ npm run dev
 | --- | --- | --- |
 | ![移动端大厅](https://modelscope.cn/models/haozi667788/office-zoo/resolve/master/assets/screenshots/20-pocket.jpg) | ![六人桌设置](https://modelscope.cn/models/haozi667788/office-zoo/resolve/master/assets/screenshots/21-table.jpg) | ![单口搜索和喜欢筛选](https://modelscope.cn/models/haozi667788/office-zoo/resolve/master/assets/screenshots/19-standup.jpg) |
 
-[查看经典局画面](https://modelscope.cn/models/haozi667788/office-zoo/resolve/master/assets/screenshots/16-classic.jpg) · [回看一句证词](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/CLASSIC_READER.md) · [谈判时改口](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/HR_INTERRUPT.md)
+[查看经典局画面](https://modelscope.cn/models/haozi667788/office-zoo/resolve/master/assets/screenshots/22-six.jpg) · [回看一句证词](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/CLASSIC_READER.md) · [谈判时改口](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/HR_INTERRUPT.md)
 
 ## 开局前先知道
 

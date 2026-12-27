@@ -118,3 +118,15 @@
   .oz-classic .oz-phase-tip {left:24px;translate:none;width:min(448px,calc(70vw - 216px))}
 }
 .oz-classic:has(.ghost-chat-expanded) .oz-phase-tip {display:none}
+.oz-roster-open {display:flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;border:1px solid #41475c;border-radius:var(--control);color:var(--copy);font-size:13px;font-weight:600;padding:0 10px;background:#ffffff07;font-variant-numeric:tabular-nums}
+.oz-roster-open:hover {color:var(--ink);background:var(--panel-hi)}
+.oz-rollcall {padding:4px 20px 12px}
+.oz-rollcall li {display:flex;align-items:center;gap:12px;min-height:54px;overflow-wrap:anywhere}
+.oz-rollcall li+li {border-top:1px solid var(--line)}
+.oz-rollcall span {margin-left:auto;color:var(--copy);font-size:14px;white-space:nowrap}
+.oz-rollcall svg {color:var(--subtle)}
+.oz-rollcall [aria-current=true] :is(svg,span) {color:var(--warm)}
+@media(max-width:420px) {
+ .oz-roster-open {font-size:12px;gap:4px;padding-inline:6px}
+ .oz-match-head>div:first-child {min-width:0}
+}

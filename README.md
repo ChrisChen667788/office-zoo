@@ -37,7 +37,7 @@ npm run dev
 | --- | --- | --- |
 | ![移动端大厅](assets/screenshots/20-pocket.jpg) | ![六人桌设置](assets/screenshots/21-table.jpg) | ![单口搜索和喜欢筛选](assets/screenshots/19-standup.jpg) |
 
-[查看经典局画面](assets/screenshots/16-classic.jpg) · [回看一句证词](docs/CLASSIC_READER.md) · [谈判时改口](docs/HR_INTERRUPT.md)
+[查看经典局画面](assets/screenshots/22-six.jpg) · [回看一句证词](docs/CLASSIC_READER.md) · [谈判时改口](docs/HR_INTERRUPT.md)
 
 ## 开局前先知道
 

@@ -4,7 +4,7 @@
 
 **English**　Nine coworkers. One weekend shift. Everyone has a brilliant reason someone else should take it. Follow the alibis, challenge a colleague or negotiate with HR yourself.
 
-这两句是宣传文案。实机画面与功能范围见[大厅](../assets/screenshots/18-lobby.jpg)、[经典局](../assets/screenshots/16-classic.jpg)和[手机单口](../assets/screenshots/19-standup.jpg)。展示预设局须在画面标注预设台词。公开剪辑只使用授权声音、虚构姓名和清理过的操作画面。
+这两句是宣传文案。实机画面与功能范围见[大厅](../assets/screenshots/18-lobby.jpg)、[经典局](../assets/screenshots/22-six.jpg)和[手机单口](../assets/screenshots/19-standup.jpg)。展示预设局须在画面标注预设台词。公开剪辑只使用授权声音、虚构姓名和清理过的操作画面。
 
 ## 预览版的三条演示路线
 

@@ -1,4 +1,5 @@
 import { useRef, useEffect, useCallback } from 'react';
+import { layoutMarkers, type Marker } from './mapLabels';
 import { activityIcons, itemIcons } from '../../constants/icons';
 import { ROOM_FURNITURE, FURNITURE_TYPES, type FurnitureKind } from '@furball/shared';
 import { drawFurnitureSprite } from './drawFurniture';
@@ -400,7 +401,7 @@ function drawPlayer(
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(player.name, cx, cy - radius - 6);
+    ctx.fillText(player.name, cx, cy - radius - 6, 58);
     return;
   }
 
@@ -501,19 +502,22 @@ function drawPlayer(
     ctx.fillText(player.companyId === 'a' ? 'A' : 'B', bx, by + 0.5);
   }
 
-  // Name label — glass pill above the avatar. Keeps a tight 9 px font so it
-  // doesn't compete with the avatar at typical zoom; team colour bleeds
-  // into the bottom border for at-a-glance team ID.
-  ctx.font = '600 9.5px ui-sans-serif, system-ui, sans-serif';
+  // Compact labels on the board. The roster always exposes the full name.
+  ctx.font = '650 12px ui-sans-serif, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // v6.101(审计 F11)— 热门提名内嵌为名牌前缀「🔥 名字」,量宽用展示串,pill 自动加宽。
-  const display = isHot ? `🔥${player.name}` : player.name;
+  let display = isHot ? `🔥${player.name}` : player.name;
+  if (ctx.measureText(display).width > 50) {
+    const chars = Array.from(display);
+    do { chars.pop(); display = chars.join('') + '…'; }
+    while (chars.length && ctx.measureText(display).width > 50);
+  }
   const nameWidth = ctx.measureText(display).width;
   const badgeW = nameWidth + 12;
-  const badgeH = 15;
+  const badgeH = 18;
   const badgeX = cx - badgeW / 2;
-  const badgeY = cy - radius - 19;
+  const badgeY = cy - radius - 23;
 
   // Glass background (slightly translucent, soft border).
   ctx.fillStyle = 'rgba(15,14,46,0.78)';
@@ -645,6 +649,7 @@ const ACTIVITY_ICON_KEYS: Record<string, keyof typeof activityIcons> = {
 /* ---------- Component ----------------------------------------------- */
 
 export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = null, ghostVotes = {}, hotNames = [], onPositions }: GameMapProps) {
+  const markers = useRef(new Map<string, Marker>());
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // v6.69 — onPositions via ref so the RAF loop reads the latest without re-subscribing.
   const onPositionsRef = useRef(onPositions);
@@ -798,8 +803,9 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = CANVAS_W * dpr;
-    canvas.height = CANVAS_H * dpr;
+    // Assigning either backing dimension clears the entire drawing state.
+    if (canvas.width !== Math.floor(CANVAS_W*dpr)) canvas.width = CANVAS_W*dpr;
+    if (canvas.height !== Math.floor(CANVAS_H*dpr)) canvas.height = CANVAS_H*dpr;
     // v6.25 P2 — style.width/height now controlled by the
     // gamemap-canvas-responsive CSS class (width: 900px max-width: 100%
     // + aspect-ratio: 900/550), so mobile shrinks gracefully. Internal
@@ -807,7 +813,8 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     // never sees the CSS size.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Clear
+    // Restore paint state between frames without reallocating the buffer.
+    ctx.save();
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
     // ── v0.6.4 background — radial light from upper-centre simulating a
@@ -890,53 +897,6 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       settledByRoom.get(roomId)!.push(p);
     }
 
-    // ── v0.6.4 anti-stacking — when the server emits the same (or very
-    //    close) position for multiple players (lobby state, shared anchor,
-    //    pre-game spawn), they collapse into a single dot in dead-reckon
-    //    mode. We cluster by 22-px iso cells and assign each player in a
-    //    cluster a deterministic radial offset around the cluster centre.
-    //    Stable hash by id keeps each player in the same slot frame-to-frame
-    //    so they don't shimmer.
-    const ANTI_STACK_CELL = 22;
-    const ANTI_STACK_RADIUS = 18;
-    /** clusterMap: cell key → [players, ...]  (only populated for cells
-     *  with > 1 player). Computed once per frame from the v0.5 dead-
-     *  reckoning predictions, and used inside targetXY to displace
-     *  collisions. */
-    const stackClusters = new Map<string, string[]>();
-    if (realtimeMode.current) {
-      for (const p of players) {
-        const rs = reckonState.current.get(p.id);
-        if (!rs) continue;
-        const iso = (() => {
-          const gx = (rs.predX / LOGICAL_W) * 8;
-          const gy = (rs.predY / LOGICAL_H) * 7;
-          return toIso(gx, gy);
-        })();
-        const cell = `${Math.round(iso.sx / ANTI_STACK_CELL)},${Math.round(iso.sy / ANTI_STACK_CELL)}`;
-        if (!stackClusters.has(cell)) stackClusters.set(cell, []);
-        stackClusters.get(cell)!.push(p.id);
-      }
-    }
-    /** Returns a small (dx, dy) offset for `playerId` if it shares an
-     *  iso cell with other players. Distributes them on a circle whose
-     *  radius scales with the cluster size; the angle is deterministic
-     *  by the player's index in the (sorted) cluster array. */
-    function antiStackOffset(playerId: string, cellKey: string): { dx: number; dy: number } {
-      const peers = stackClusters.get(cellKey);
-      if (!peers || peers.length < 2) return { dx: 0, dy: 0 };
-      const sorted = [...peers].sort();             // stable order across frames
-      const idx = sorted.indexOf(playerId);
-      if (idx < 0) return { dx: 0, dy: 0 };
-      const angle = (idx / peers.length) * Math.PI * 2 - Math.PI / 2;
-      // Radius grows with cluster count up to ~26px, then plateaus
-      const r = Math.min(ANTI_STACK_RADIUS + peers.length * 1.5, 26);
-      return {
-        dx: Math.cos(angle) * r,
-        dy: Math.sin(angle) * r * 0.55,             // squish vertically for iso
-      };
-    }
-
     /** v0.5+ — project a logical-world (x, y) into the existing isometric
      *  screen-space the rest of the renderer uses. We piggyback on `toIso`
      *  by mapping logical coords (0..LOGICAL_W × 0..LOGICAL_H) onto the
@@ -961,12 +921,7 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
         const rs = reckonState.current.get(p.id);
         if (rs) {
           const iso = worldToIso(rs.predX, rs.predY);
-          // v0.6.4 — apply anti-stacking offset if this player shares an
-          // iso cell with peers. Avoids the 5-avatars-stacked-into-one-dot
-          // failure mode visible in the lobby and shared-anchor cases.
-          const cell = `${Math.round(iso.sx / ANTI_STACK_CELL)},${Math.round(iso.sy / ANTI_STACK_CELL)}`;
-          const off = antiStackOffset(p.id, cell);
-          return { sx: iso.sx + off.dx, sy: iso.sy - 8 + off.dy, speakerHere };
+          return { sx: iso.sx, sy: iso.sy - 8, speakerHere };
         }
       }
 
@@ -1050,27 +1005,6 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       }
     }
 
-    // ── Speaker pulse — drawn FIRST so it sits behind the player avatar.
-    //    Uses a sine wave keyed on `now` so the ring breathes at ~1.4 Hz.
-    if (speakerRef.current) {
-      const speaker = players.find((p) => p.id === speakerRef.current);
-      if (speaker && speaker.isAlive) {
-        const { sx, sy } = targetXY(speaker);
-        const phase = (now % 1400) / 1400;          // 0..1
-        const ringR = 24 + Math.sin(phase * Math.PI * 2) * 6;
-        const alpha = 0.35 + Math.sin(phase * Math.PI * 2) * 0.18;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(255,184,76,${alpha.toFixed(3)})`;
-        ctx.lineWidth = 3;
-        ctx.shadowColor = 'rgba(255,184,76,0.75)';
-        ctx.shadowBlur = 18;
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
     // ── Draw players. Sort by their interpolated Y so back rows appear
     //    behind front rows (painter's algorithm at the player level too).
     const drawList = players.map((p) => {
@@ -1116,6 +1050,45 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       }
       return { p, sx, sy, speakerHere: target.speakerHere };
     });
+
+    // Separate visual markers after projection. Thin leaders preserve room location.
+    markers.current = layoutMarkers(drawList.map(({p,sx,sy})=>({id:p.id,sx,sy})), markers.current);
+    ctx.save();
+    ctx.lineWidth = 1.2;
+    for (const d of drawList) {
+      const marker = markers.current.get(d.p.id)!;
+      if (Math.hypot(d.sx-marker.sx, d.sy-marker.sy)>30) {
+        ctx.strokeStyle = d.speakerHere ? '#ffc57999' : '#b8d4fb66';
+        ctx.beginPath();
+        ctx.moveTo(d.sx,d.sy);
+        ctx.lineTo(marker.sx,marker.sy);
+        ctx.stroke();
+      }
+      d.sx=marker.sx;
+      d.sy=marker.sy;
+    }
+    ctx.restore();
+
+    // ── Speaker pulse — drawn FIRST so it sits behind the player avatar.
+    //    Uses a sine wave keyed on `now` so the ring breathes at ~1.4 Hz.
+    if (speakerRef.current) {
+      const speaker = drawList.find(d => d.speakerHere);
+      if (speaker?.p.isAlive) {
+        const { sx, sy } = speaker;
+        const phase = (now % 1400) / 1400;          // 0..1
+        const ringR = 24 + Math.sin(phase * Math.PI * 2) * 6;
+        const alpha = 0.35 + Math.sin(phase * Math.PI * 2) * 0.18;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255,184,76,${alpha.toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = 'rgba(255,184,76,0.75)';
+        ctx.shadowBlur = 18;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
 
     drawList.sort((a, b) => a.sy - b.sy);
 
@@ -1232,7 +1205,8 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
           nearestFurnitureKind: nearestKind,
           tSec,
         });
-        if (frame) {
+        if (frame && sy>72 && !drawList.some(other => other.p.id!==p.id &&
+            Math.abs(other.sx-sx)<40 && sy>other.sy && sy-other.sy<100)) {
           const bx = sx;
           // sy - 50 puts bubble center well above the name pill (which
           // lives at sy - 37 to sy - 22). 10-px tail still touches the
@@ -1356,6 +1330,7 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       ctx.fillStyle = vGrad;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     }
+    ctx.restore();
   }, [players, avatarUrls, currentSpeakerId]);
 
   // RAF loop — drives the lerp + pulse animations. Re-uses `drawFrame` which
@@ -1439,7 +1414,7 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     // resizes the display box.
     <canvas
       ref={canvasRef}
-      className="gamemap-canvas-responsive"
+      className="gamemap-canvas-responsive" role="img" aria-label="办公室地图，人员状态可从在职名单查看"
       style={{
         borderRadius: 16,
         border: '1px solid rgba(47,184,255,0.12)',

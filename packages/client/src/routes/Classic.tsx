@@ -29,6 +29,7 @@ import VoteEjectAnimation from '../components/game/VoteEjectAnimation';
 import HighlightReel from '../components/game/HighlightReel';
 import { ROLE_LABELS, teamForRole } from '../constants/roles';
 import Glyph from '../components/ui/Glyph';
+import Sheet from '../components/ui/Sheet';
 import ClassicDialogue, { type DialogueHandle } from '../components/game/ClassicDialogue';
 import { useLiveReader } from '../hooks/useLiveReader';
 import { uid } from '../utils/uid';
@@ -87,6 +88,7 @@ export default function Classic() {
 
   const { socket, connected, connecting, reconnectAttempt } = useSocket();
 
+  const [rosterOpen, setRosterOpen] = useState(false);
   const [eventLog, setEventLog] = useState<EventLogEntry[]>([]);
   const [activeDanmaku, setActiveDanmaku] = useState<GhostCommentItem[]>([]);
   // v6.25 P1 — set of psy-war leak texts the server has acked. The
@@ -798,6 +800,19 @@ export default function Classic() {
         }} />
       </div>
 
+      {rosterOpen && <Sheet title="本局同事" onClose={()=>setRosterOpen(false)}>
+        <ul className="oz-rollcall">
+          {players.map(p=>{
+            const speaking = p.isAlive && p.id===(preview?.playerId ?? currentSpeaker);
+            return <li key={p.id} aria-current={speaking?'true':undefined}>
+              <Glyph name={speaking?'mic':'people'} size={18}/>
+              <strong>{p.name}</strong>
+              <span>{!p.isAlive?'已离职':speaking?'发言中':'在职'}</span>
+            </li>
+          })}
+        </ul>
+      </Sheet>}
+
       {/* Top bar — frosted glass, tighter type scale */}
       <div className="oz-match-head" style={{
         position: 'relative', zIndex: 10,
@@ -814,15 +829,11 @@ export default function Classic() {
           </button>
           {/* v6.98 — stigma caption chip(崩坏 3 「STIGMA · TYPE」风) */}
           <span style={{ ...stigmaChipStyle('frost'), fontVariantNumeric: 'tabular-nums' }}>ROUND {round}</span>
-          <span style={{
-            fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 500,
-            padding: '3px 10px', borderRadius: 999,
-            background: 'rgba(255,255,255,0.04)',
-            border: '1px solid rgba(255,255,255,0.06)',
-            fontVariantNumeric: 'tabular-nums',
-          }}>
-            {alive}/{players.length} 在职
-          </span>
+          <button className="oz-roster-open" aria-haspopup="dialog" disabled={!players.length}
+            aria-label={`查看在职名单，${alive} 人在职，共 ${players.length} 人`}
+            onClick={()=>setRosterOpen(true)}>
+            <Glyph name="people" size={16}/>{alive}/{players.length} 在职
+          </button>
           {/* v6.129 — 邀请朋友同房旁观/上桌:复制房间链接(/classic/:gameId 本就可深链加入) */}
           <button
             onClick={() => {

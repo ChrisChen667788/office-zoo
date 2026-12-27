@@ -65,6 +65,13 @@ async function run(browser, width) {
   await page.waitForURL(/\/classic\/.+/);
   assert.deepEqual(games, [{playerCount:6,mode:'classic',companyPackId:undefined}]);
   assert.equal(await page.locator('dialog[open]').count(),0);
+  const roster = page.getByRole('button',{name:/^查看在职名单/});
+  await roster.click();
+  await page.locator('.oz-rollcall').waitFor();
+  assert.equal(await page.locator('.oz-rollcall li').count(),6);
+  await fits();
+  await page.keyboard.press('Escape');
+  await focus(roster);
   const chat = page.getByRole('button',{name:/^前同事吐槽群/});
   await chat.click();
   const close = button('收起前同事吐槽群');
