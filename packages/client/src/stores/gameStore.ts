@@ -83,7 +83,9 @@ export interface GamePlayer {
   controller?: 'ai' | 'human';
 }
 
-interface SpeechItem {
+export interface SpeechItem {
+  /** Local round at delivery. Absent on old/imported entries. */
+  round?: number;
   playerId: string;
   playerName: string;
   text: string;
@@ -425,7 +427,7 @@ export const useGameStore = create<GameStore>((set) => ({
       set((s) => ({
         preview: null, closedPreviewRound: s.round,
         currentSpeech: speech,
-        speechHistory: [...s.speechHistory, speech],
+        speechHistory: [...s.speechHistory, { ...speech, round: s.round }],
       })),
 
     setDiscussionProgress: (current, total, round) =>

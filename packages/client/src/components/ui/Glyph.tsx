@@ -1,5 +1,8 @@
 /** 24px canvas · 2px optical inset · monochrome action icons */
 const glyphs = {
+  jumpUp: 'M5 4h14M12 20V8m-6 6 6-6 6 6',
+  jumpDown: 'M5 20h14M12 4v12m-6-6 6 6 6-6',
+  quote: 'M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v1',
   prev:'M5 5v14M19 5 9 12l10 7z',
   skip:'M19 5v14M5 5l10 7-10 7z',
   share:'M12 15V3m-4 4 4-4 4 4M5 11H3v9h18v-9h-2',

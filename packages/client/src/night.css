@@ -513,10 +513,100 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
 
 /* In discussion keep the live line directly below the board. The phase
    tip yields to dialogue on compact screens, the log scrolls independently. */
-.oz-classic .oz-dialogue { scroll-padding-block: 10px; overscroll-behavior: contain; }
 @media (max-width: 768px) {
   .oz-classic .oz-event-list { flex: none !important; max-height: 24dvh; }
   .oz-classic .game-side[data-phase="discussion"] .oz-dialogue { order: -1; flex-shrink: 0; }
   .oz-classic:has(.game-side[data-phase="discussion"]) .oz-phase-tip { display: none; }
   .oz-classic .game-layout-row > .game-stage { min-height: min(36dvh, 72vw); }
+}
+
+/* Independent reading surfaces. The headers stay in flow, outside the scrollports. */
+.oz-classic .game-side { min-height: 0; }
+.oz-classic .oz-reader-bar {
+  flex: none; min-height: 48px; padding-inline: 14px 8px; display: flex;
+  flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--subtle);
+}
+.oz-reader-bar h2 {
+  display: inline-flex; gap: 8px; align-items: center; color: var(--ink);
+  font-size: 14px; font-weight: 700; letter-spacing: .06em;
+}
+.oz-reader-bar h2::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: var(--warm); }
+.oz-feed-bar h2::before { background: var(--ring); }
+.oz-reader-bar button, .oz-speech-row-cite {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  font-size:13px; font-weight:600; min-height:44px; min-width:44px; padding:4px 9px;
+  border-radius:var(--control); color:var(--ring); background:transparent;
+  transition:background-color .16s;
+}
+.oz-reader-bar button { margin-inline-start: auto; }
+.oz-dialogue .oz-reader-jump { color: var(--warm); }
+.oz-reader-bar .oz-suspect { color: #ffabb6; }
+.oz-reader-bar button:hover, .oz-speech-row-cite:hover, .oz-speech-row-by button:hover { background: #ffffff0e; }
+.oz-reader-bar button:active, .oz-speech-row-cite:active, .oz-speech-row-by button:active { background: #ffffff18; }
+.oz-classic .oz-dialogue {
+  display: flex; flex-flow: column; min-height: 0; max-height: clamp(212px, 34dvh, 340px);
+  border-top: 1px solid var(--line); background: #111421;
+}
+.oz-classic .oz-event-list, .oz-classic .oz-speech-list {
+  overflow-y: auto; overflow-x: hidden; overflow-anchor: none; min-height: 0;
+  scroll-padding: 6px; padding: 0 12px 8px; overflow-wrap: anywhere;
+  scrollbar-color: #4e5468 transparent; scrollbar-width: thin;
+}
+.oz-classic .oz-event-list { flex: 1; padding-top: 4px; }
+.oz-classic :is(.oz-speech-list,.oz-event-list,.oz-speech-row):focus-visible {
+  outline: 3px solid var(--ring); outline-offset: -3px; border-radius: 10px;
+}
+.oz-dialogue .oz-live-line, .oz-speech-row { font-size: 15px; line-height: 1.6; color: var(--ink); }
+.oz-live-line { border-left: 3px solid var(--warm); padding: 8px 12px; margin: 2px 0 6px;
+  background: #ffc5790f; border-radius: 2px 12px 12px 2px; }
+.oz-live-line [role=status] { color: var(--warm); font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+.oz-speech-row { padding: 0 8px 10px; border-bottom: 1px solid #ffffff14; }
+.oz-speech-row:last-child { border-bottom: 0; }
+.oz-speech-row[data-highlighted] { background: #ffc57913; box-shadow: inset 3px 0 var(--warm); border-radius: 8px; }
+.oz-speech-row-by, .oz-speech-row-trait { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.oz-speech-row-by { color: var(--subtle); font-size: 13px; min-height: 44px; }
+.oz-speech-row-by .oz-person-trigger { width: auto; min-width: 44px; max-width: 100%; font-size: 14px; gap: 2px; color: var(--ring); }
+.oz-speech-row-by [data-team=dog] { color: #ffabb6; }
+.oz-speech-row-by [data-team=neutral] { color: #ceafff; }
+.oz-speech-row-round { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.oz-speech-row-leak { color: var(--warm); display: block; font-size: 13px; }
+.oz-speech-row-note, .oz-wait { font-size: 14px; line-height: 1.6; color: var(--subtle); padding: 6px 2px; }
+.oz-speech-row-note { padding: 4px 14px; overflow: auto; max-height: 84px; overflow-wrap: anywhere; }
+@media (max-width:768px) {
+  .oz-classic .game-side .oz-dialogue { flex-shrink: 0; max-height: clamp(180px, min(35dvh, calc(64dvh - 240px)), 330px); }
+  .oz-classic .oz-event-list { max-height: 26dvh; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .oz-reader-bar button, .oz-speech-row-cite { transition: none; }
+}
+.oz-classic :is(.oz-speech-row button,.oz-reader-bar button,.oz-speech-list,.oz-event-list) { scroll-margin-block: 6px; }
+.oz-classic .oz-speech-list button:focus-visible { outline-offset: -2px !important; }
+
+/* In a short landscape window, reserve one row for controls. Give the
+   conversation a readable column and let the user scroll on to the log. */
+@media (min-width: 620px) and (max-height: 590px) {
+  .oz-classic { padding-bottom: var(--foot); }
+  .oz-classic .oz-match-head { padding-block: 5px !important; }
+  .oz-classic .oz-match-head > div:first-child { width: auto; gap: 6px !important; }
+  .oz-classic .oz-match-head > div:last-child { flex: 1; max-width: 220px; min-width: 98px !important; }
+  .oz-classic .oz-exit span { display: none; }
+  .oz-classic .oz-guest:has(>button:only-child) {
+    left: 115px !important; transform: none !important; bottom: var(--dock) !important;
+  }
+  .oz-classic .oz-claim:has(>button:only-child) {
+    left: 231px; right: auto !important; bottom: var(--dock) !important;
+  }
+  .oz-classic .game-layout-row { flex-direction: row; overflow: hidden; }
+  .oz-classic .game-layout-row > .game-stage { flex: 1; min-height: 0; padding: 8px 8px 54px; }
+  .oz-classic .gamemap-canvas-responsive { max-height: 100%; width: auto; }
+  .oz-classic .ghost-chat-panel-anchor { bottom: 6px; }
+  .oz-classic .game-layout-row > .game-side {
+    flex: 0 0 clamp(310px, 45vw, 490px); max-height: none; overflow-y: auto;
+    border: 0; border-left: 1px solid var(--line);
+  }
+  .oz-classic .game-side > * { flex-shrink: 0; }
+  .oz-classic .game-side[data-phase="discussion"] .oz-dialogue { order: -1; }
+  .oz-classic .game-side .oz-dialogue { max-height: clamp(156px, calc(100dvh - 190px), 300px); }
+  .oz-classic .game-side .oz-event-list { flex: none; max-height: max(116px, 32dvh); }
+  .oz-classic:has(.game-side[data-phase="discussion"]) .oz-phase-tip { display: none; }
 }

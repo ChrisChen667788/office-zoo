@@ -34,7 +34,8 @@ import LottieAsset from '../components/LottieAsset';
 import { ROLE_LABELS, teamForRole } from '../constants/roles';
 import { lottie } from '../constants/lottie';
 import { uid } from '../utils/uid';
-import { playTtsFromUrl, stopTts, isAudioUnlocked, primeAudio, speakViaBrowserTTS, hasBrowserTTS } from '../utils/audioUnlock';
+import { primeAudio } from '../utils/audioUnlock';
+import { useRoomVoice } from '../hooks/useRoomVoice';
 import { phaseIcons, teamIcons, personalityIcons, glyphIcons, Icon } from '../constants/icons';
 
 // Vite proxies /avatars and /api to :3100, so relative URLs are best —
@@ -98,25 +99,6 @@ function getTeamForRole(role: string): string {
   return 'neutral';
 }
 
-// How long to wait for `game:speech_audio` after a `game:speech` event before
-// giving up and reading the speech via browser TTS. Minimax speech-2.8-hd
-// typically takes 2-4 s to generate + transmit, so we wait 4.5 s. Once
-// real audio arrives we also call window.speechSynthesis.cancel() to stop
-// any browser-TTS that already started — see playTtsFromUrl in audioUnlock.
-const BROWSER_TTS_DELAY_MS = 4500;
-
-// Map role → speaker gender hint. Aligns with ROLE_VOICES in tts.ts so the
-// browser-TTS fallback at least picks a plausibly-gendered system voice.
-function inferGenderFromRole(role?: string): 'male' | 'female' | undefined {
-  if (!role) return undefined;
-  const female = new Set([
-    'medic_cat', 'mimic_cat', 'silencer_dog', 'lover',
-    'pigeon', 'adventurer_cat',
-  ]);
-  if (female.has(role)) return 'female';
-  return 'male';
-}
-
 export default function Immersive() {
   const { socket, connected } = useSocket();
   const navigate = useNavigate();
@@ -146,10 +128,7 @@ export default function Immersive() {
   // v6.163 — 埋点计时
   const mountedAtRef = useRef(Date.now());
   const firstSpeechRef = useRef(false);
-  // Pending browser-TTS state — captured on `game:speech`, consumed/cancelled
-  // on `game:speech_audio`. See the speech handler for the full race logic.
-  const pendingSpeechRef = useRef<{ text: string; gender?: 'male' | 'female' } | null>(null);
-  const browserTtsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const voice = useRoomVoice(gameId, connected, setAudioBlocked);
 
   // Elimination reveal + prediction bar plumbing — mirrors Classic.tsx.
   // See Classic.tsx for the detailed rationale on monotonic ids and the
@@ -226,6 +205,7 @@ export default function Immersive() {
     // PR1 free-roam tick — see Classic.tsx for rationale.
     'game:tick': (data: any) => applyTick(data),
     'game:speech_start': (data: { playerId: string }) => {
+      voice.start(data.playerId);
       setSpeaker(data.playerId);
       setSpeechText('');
     },
@@ -244,48 +224,18 @@ export default function Immersive() {
       }
       addSpeech(data);
       setSpeechText(data.text);
-      // Schedule a browser-TTS fallback. If `game:speech_audio` arrives within
-      // BROWSER_TTS_DELAY_MS we cancel this; otherwise we read the speech via
-      // the browser's native synth so the user always hears something even
-      // when the API quota is exhausted. The pending speech text+gender is
-      // captured in a ref so the audio handler can decide whether to skip.
-      const gender = inferGenderFromRole(data.role);
-      pendingSpeechRef.current = { text: data.text, gender };
-      if (browserTtsTimerRef.current) clearTimeout(browserTtsTimerRef.current);
-      browserTtsTimerRef.current = setTimeout(() => {
-        const pending = pendingSpeechRef.current;
-        if (pending && hasBrowserTTS()) {
-          speakViaBrowserTTS(pending.text, { genderHint: pending.gender });
-        }
-        pendingSpeechRef.current = null;
-      }, BROWSER_TTS_DELAY_MS);
+      voice.queue(data);
     },
-    'game:speech_end': () => setSpeaker(null),
-    'game:speech_audio': async (data: { audioUrl: string }) => {
-      // Server audio arrived — cancel the pending browser-TTS fallback and
-      // route through the shared, gesture-unlocked element. If play() is
-      // rejected (Safari autoplay), fall back to browser TTS using the
-      // text we just captured for this speech.
-      if (browserTtsTimerRef.current) {
-        clearTimeout(browserTtsTimerRef.current);
-        browserTtsTimerRef.current = null;
-      }
-      const pending = pendingSpeechRef.current;
-      pendingSpeechRef.current = null;
+    'game:speech_audio': (data: { playerId: string; audioUrl: string }) => {
+      void voice.deliver(data.playerId, data.audioUrl);
+    },
+    'game:speech_no_audio': (data: { playerId: string }) => {
+      void voice.deliver(data.playerId);
+    },
+    'game:speech_end': (data: { playerId: string }) => {
+      if (voice.finish(data.playerId)) setSpeaker(null);
+    },
 
-      const ok = await playTtsFromUrl(data.audioUrl);
-      if (ok) {
-        setAudioBlocked(false);
-        return;
-      }
-      // URL playback failed — try browser TTS as last resort.
-      if (pending && hasBrowserTTS()) {
-        await speakViaBrowserTTS(pending.text, { genderHint: pending.gender });
-        setAudioBlocked(false);
-      } else if (!isAudioUnlocked()) {
-        setAudioBlocked(true);
-      }
-    },
     'game:avatar_ready': (data: { role: string; url: string }) =>
       setAvatarUrl(data.role, `${SERVER_URL}${data.url}`),
 
@@ -419,8 +369,6 @@ export default function Immersive() {
     socket.emit('game:create', { playerCount: 8, mode: 'immersive', userId: getUserId(), locale: gameLocaleFromUiLocale(getLocale()) });
   }, [connected, socket, reset, byokCfg, runtime]);
 
-  // Pause any playing TTS audio when leaving the route.
-  useEffect(() => stopTts, []);
 
   const circleRadius = 244;
   const phaseInfo = PHASE_LABELS[phase] || { label: phase, emoji: '🎮', icon: '' };
@@ -499,7 +447,7 @@ export default function Immersive() {
           element couldn't be unlocked from Landing's "进入" gesture (rare —
           usually means the user clicked a back-button mid-flow or landed
           directly on /immersive/:id without going through Landing). Tapping
-          the banner primes the audio and immediately replays the last clip. */}
+          the banner primes playback for the next line. */}
       {audioBlocked && (
         <motion.button
           onClick={() => {

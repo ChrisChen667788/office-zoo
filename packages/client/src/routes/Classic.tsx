@@ -1,11 +1,11 @@
 import { useEffect, useState, useRef, useCallback, useReducer } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useSocket, useSocketEvents } from '../hooks/useSocket';
 import {
   type GhostCommentItem,
   usePhase, usePlayers, useRound, useTaskProgress,
-  useSpeechHistory, useGhostComments, useAvatarUrls,
+  useGhostComments, useAvatarUrls,
   useCurrentSpeaker, useSpeechPreview, useDiscussionProgress,
   useGhostVotes, useHotNames,
   useGameActions, useMarket, useDualMode,
@@ -29,12 +29,13 @@ import VoteEjectAnimation from '../components/game/VoteEjectAnimation';
 import HighlightReel from '../components/game/HighlightReel';
 import { ROLE_LABELS, teamForRole } from '../constants/roles';
 import Glyph from '../components/ui/Glyph';
-import PersonaCard from '../components/character/PersonaCard';
-import IdleBeat from '../components/character/IdleBeat';
+import ClassicDialogue, { type DialogueHandle } from '../components/game/ClassicDialogue';
+import { useLiveReader } from '../hooks/useLiveReader';
 import { uid } from '../utils/uid';
 // v6.160 — 席位提示框状态机(挡旧轮迟到 prompt + 终局清空)
 import { seatPromptReducer, initialSeatPromptState } from '../utils/seatPrompts';
-import { playTtsFromUrl, stopTts, speakViaBrowserTTS, hasBrowserTTS } from '../utils/audioUnlock';
+import { speakViaBrowserTTS } from '../utils/audioUnlock';
+import { useRoomVoice } from '../hooks/useRoomVoice';
 import { sfx, isSfxMuted } from '../utils/sfx';
 import { recordLeakSubmit, recordLeakQuoted } from '../utils/leakStats';
 import { phaseIcons, personalityIcons, glyphIcons, Icon } from '../constants/icons';
@@ -53,24 +54,10 @@ const SERVER_URL = '';
 // Local re-export kept as alias to minimize blast radius on call sites.
 import { PERSONALITY_LABELS } from '../constants/personalityLabels';
 import { trackEvent } from '../utils/analytics';
-import AiGeneratedBadge from '../components/ui/AiGeneratedBadge';
-
-/** Same gender heuristic as Immersive.tsx — kept as a separate function so
- *  Classic can be edited independently. The role->gender map is small and
- *  changes rarely; duplicating beats sharing a mid-stack util for clarity. */
-function inferGenderFromRoleClassic(role?: string): 'male' | 'female' | undefined {
-  if (!role) return undefined;
-  const female = new Set([
-    'medic_cat', 'mimic_cat', 'silencer_dog', 'lover',
-    'pigeon', 'adventurer_cat',
-  ]);
-  if (female.has(role)) return 'female';
-  return 'male';
-}
 
 interface EventLogEntry {
   id: number;
-  type: 'speech' | 'vote' | 'kill' | 'phase' | 'system' | 'ghost' | 'reaction' | 'defection' | 'smear' | 'human';
+  type: 'vote' | 'kill' | 'phase' | 'system' | 'ghost' | 'reaction' | 'defection' | 'smear' | 'human';
   text: string;
   timestamp: number;
 }
@@ -88,7 +75,6 @@ export default function Classic() {
   // v6.86 — 双公司:实时市占率 + 模式标记(单公司时 market undefined → 对撞条隐藏)
   const market = useMarket();
   const isDual = useDualMode();
-  const speechHistory = useSpeechHistory();
   const preview = useSpeechPreview();
   const currentSpeaker = useCurrentSpeaker();
   const discussionProgress = useDiscussionProgress();
@@ -223,15 +209,15 @@ export default function Classic() {
   const [voteResultTick, setVoteResultTick] = useState(0);
   // v6.87 — 双公司终局赢家('a'/'b'),驱动下注盘公司盘口结算。
   const [companyWinner, setCompanyWinner] = useState<'a' | 'b' | null>(null);
-  const logEndRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  const log = useLiveReader('bottom', gameId, eventLog.length);
+  const dialogue = useRef<DialogueHandle>(null);
   const nextId = useRef(0);
   const elimIdRef = useRef(0);
   // v6.87 — 换局清掉上一局的公司赢家,确保下注盘公司盘口的结算 effect(依赖 gameWinner)
   // 在新一局能正常 null→'a'/'b' 触发(防 Router 复用 Classic 实例时残留)。
   useEffect(() => { setCompanyWinner(null); }, [gameId]);
-  // Browser-TTS fallback bookkeeping — see Immersive.tsx for the rationale.
-  const pendingSpeechRef = useRef<{ text: string; gender?: 'male' | 'female' } | null>(null);
-  const browserTtsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const voice = useRoomVoice(gameId, connected);
   // Which (gameId) we've already emitted join+start for. Guards both:
   //   - React StrictMode double-invocation (dev)
   //   - Re-runs when deps churn (e.g. the `socket` or `pushEvent` identity
@@ -249,6 +235,8 @@ export default function Classic() {
 
   // v6.69 — 一只鼠被裁/出局时点燃"群众吐槽":先即时丢静态弹幕 + 事件,再异步拉一句
   // LLM 实时吐槽(结合身份/性格)追加。弹幕都从被裁工位坐标冒出来(拿不到则横向飘)。
+  const reactionEpoch = useRef(0);
+  useEffect(() => () => { reactionEpoch.current++; }, [gameId, connected]);
   const fireReactions = useCallback((
     kind: 'kill' | 'vote',
     victimId: string,
@@ -256,6 +244,7 @@ export default function Classic() {
     victim?: { role?: string; personality?: string },
   ) => {
     const origin = posRef.current[victimId];
+    const epoch = reactionEpoch.current;
     const groupId = ++dmIdRef.current;           // 本次裁员一组
     const evId = 2_000_000 + groupId;            // 受控日志 id(不撞 pushEvent 的 nextId)
     // v6.72 — 即时:静态一条(弹幕 1 颗 + 日志 1 行),不依赖网络先有反应
@@ -266,19 +255,13 @@ export default function Classic() {
     const victimRole = victim?.role ? ROLE_LABELS[victim.role] : undefined;
     const victimPersonality = victim?.personality ? PERSONALITY_LABELS[victim.personality]?.label : undefined;
     void fetchReactionLine({ kind, victimName, victimRole, victimPersonality }).then((line) => {
-      if (!line) return;
+      if (!line || epoch !== reactionEpoch.current) return;
       setDanmaku({ id: ++dmIdRef.current, kind, text: line, emoji: '🗣️', origin, groupId, replace: true });
       setEventLog((prev) => prev.map((e) => (e.id === evId ? { ...e, text: `🗣️ 群众:${line}` } : e)));
       // v6.70 — 用浏览器 TTS 把这句"群众吐槽"念出来(吃瓜路人音:略快略高);静音时不念
-      if (!isSfxMuted()) void speakViaBrowserTTS(line, { rate: 1.12, pitch: 1.3 });
+      if (voice.idle() && !isSfxMuted()) void speakViaBrowserTTS(line, { rate: 1.12, pitch: 1.3 });
     });
-  }, []);
-
-  useEffect(() => {
-    // Never move the viewport away from the speaker as the event log grows.
-    const log = logEndRef.current?.parentElement;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [eventLog]);
+  }, [voice]);
 
   // Join + start once the socket is connected. `joinedRef` ensures exactly one
   // join per gameId across StrictMode double-mount and dep-identity churn.
@@ -298,6 +281,9 @@ export default function Classic() {
     // the Classic route and we've just switched to a new gameId.
     reset();
     setGameId(gameId);
+    setEventLog([]);
+    setQuotedLeaks(new Map());
+    setAckedLeaks(new Set());
     socket.emit('game:join', gameId);
     pushEvent('system', `已入职公司`);
     socket.emit('game:start', gameId);
@@ -310,9 +296,6 @@ export default function Classic() {
     }
   }, [connected, closePreview, setSpeaker]);
 
-  // Stop any in-flight TTS when leaving the route so audio doesn't bleed
-  // into Result / Landing. Shared audio element is owned by audioUnlock.ts.
-  useEffect(() => stopTts, []);
 
   // Register all game-event listeners once. `useSocketEvents` handles cleanup on
   // unmount — the old code had 9 redundant `on`/`off` pairs prone to drift.
@@ -467,10 +450,10 @@ export default function Classic() {
     'speech:delta': previewSpeech,
     'speech:retract': retractPreview,
     'game:speech_start': (data: { playerId: string }) => {
+      voice.start(data.playerId);
       closePreview();
       setSpeaker(data.playerId);
     },
-    'game:speech_end': () => setSpeaker(null),
 
     // v6.8 P4.2 — wave progress. Updates progress bar + fires tick SFX
     // when entering the last 2 of the round (pressure window).
@@ -496,37 +479,16 @@ export default function Classic() {
         trackEvent('game_first_llm_response', { mode: 'classic', time_to_first_speech_ms: Date.now() - mountedAtRef.current });
       }
       addSpeech(data);
-      pushEvent('speech', `${data.playerName}: ${data.text}`);
-      // Schedule a browser-TTS fallback in case the server can't generate
-      // audio (api quota exhausted). The race is resolved in `game:speech_audio`
-      // — see Immersive.tsx for the full design rationale.
-      const gender = inferGenderFromRoleClassic(data.role);
-      pendingSpeechRef.current = { text: data.text, gender };
-      if (browserTtsTimerRef.current) clearTimeout(browserTtsTimerRef.current);
-      browserTtsTimerRef.current = setTimeout(() => {
-        const pending = pendingSpeechRef.current;
-        if (pending && hasBrowserTTS()) {
-          speakViaBrowserTTS(pending.text, { genderHint: pending.gender });
-        }
-        pendingSpeechRef.current = null;
-      }, 4500); // Minimax speech-2.8-hd takes ~2-4s; wait 4.5s before fallback
+      voice.queue(data);
     },
-
-    'game:speech_audio': async (data: { audioUrl: string }) => {
-      // Shared audio element unlocked by the initial "进入" gesture in Landing.
-      // Cancel the pending browser-TTS fallback; if the URL playback then
-      // fails we re-trigger browser TTS using the captured speech text.
-      if (browserTtsTimerRef.current) {
-        clearTimeout(browserTtsTimerRef.current);
-        browserTtsTimerRef.current = null;
-      }
-      const pending = pendingSpeechRef.current;
-      pendingSpeechRef.current = null;
-
-      const ok = await playTtsFromUrl(data.audioUrl);
-      if (!ok && pending && hasBrowserTTS()) {
-        await speakViaBrowserTTS(pending.text, { genderHint: pending.gender });
-      }
+    'game:speech_audio': (data: { playerId: string; audioUrl: string }) => {
+      void voice.deliver(data.playerId, data.audioUrl);
+    },
+    'game:speech_no_audio': (data: { playerId: string }) => {
+      void voice.deliver(data.playerId);
+    },
+    'game:speech_end': (data: { playerId: string }) => {
+      if (voice.finish(data.playerId)) setSpeaker(null);
     },
 
     // v6.24 P2 — incremental ghost vote signal. One event per ghost
@@ -792,11 +754,10 @@ export default function Classic() {
   }, [phase]);
 
   const eventTypeStyles: Record<string, { color: string; bg: string }> = {
-    speech: { color: 'rgba(255,255,255,0.85)', bg: 'transparent' },
     vote:   { color: '#fbbf24', bg: 'rgba(251,191,36,0.05)' },
-    kill:   { color: '#ef4444', bg: 'rgba(239,68,68,0.05)' },
+    kill:   { color: '#ff939c', bg: 'rgba(239,68,68,0.05)' },
     phase:  { color: '#2fb8ff', bg: 'rgba(47,184,255,0.05)' },
-    system: { color: '#a855f7', bg: 'rgba(168,85,247,0.05)' },
+    system: { color: '#c9adfc', bg: 'rgba(168,85,247,0.05)' },
     ghost:  { color: '#6ee7b7', bg: 'rgba(110,231,183,0.05)' },
     // v6.67 — 吃瓜群众表情包吐槽,粉系区别于正经播报
     reaction: { color: '#f472b6', bg: 'rgba(244,114,182,0.07)' },
@@ -1022,22 +983,9 @@ export default function Classic() {
             // v6.30 P3 — rate-limit signals from server.
             lockedUntilMs={lockedUntilMs}
             sessionLocked={sessionLocked}
-            // v6.27 P3 — clicking the ✨ badge scrolls the matching
-            // speech bubble into view + golden flash (mirror of v6.8
-            // P4.1 evidence jump). Maps leak text → speech text via
-            // quotedLeaks, computes the hash, queries by data attr.
             onJumpToQuotedSpeech={(leakText) => {
-              const entry = quotedLeaks.get(leakText);
-              if (!entry) return;
-              let h = 0;
-              for (let k = 0; k < entry.speechText.length; k++) h = ((h << 5) - h) + entry.speechText.charCodeAt(k);
-              const el = document.querySelector(`[data-speech-text-hash="${h}"]`) as HTMLElement | null;
-              if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el.style.transition = 'background 0.25s ease-out';
-                el.style.background = 'rgba(255,215,0,0.18)';
-                setTimeout(() => { el.style.background = ''; }, 1500);
-              }
+              const quote = quotedLeaks.get(leakText);
+              if (quote) dialogue.current?.showQuote(quote.byPlayerId, quote.speechText);
             }}
           />
 
@@ -1080,35 +1028,27 @@ export default function Classic() {
         {/* Right: Event panel — frosted glass (game-side class handles
             mobile responsiveness via index.css media query). */}
         <div className="game-side" data-phase={phase}>
-          {/* v6.98 — 元素色 caption + 发光 ribbon 竖条(frost) */}
-          <div style={{
-            padding: '14px 16px',
-            borderBottom: `1px solid ${mihoyo.element.frost.core}1f`,
-            fontWeight: 800, fontSize: 11, letterSpacing: '0.24em',
-            color: mihoyo.element.frost.core,
-            textTransform: 'uppercase',
-            display: 'flex', alignItems: 'center', gap: 8,
-          }}>
-            <span style={{ width: 3, height: 12, borderRadius: 2, background: mihoyo.element.frost.core, boxShadow: `0 0 8px ${mihoyo.element.frost.glow}` }} />
-            对局动态
-            {!connected && <span style={{ color: '#ef4444', marginLeft: 8, fontSize: 11 }}>Disconnected</span>}
+          <div className="oz-reader-bar oz-feed-bar">
+            <h2>对局动态</h2>
+            {!connected && <span role="status">已断开</span>}
+            {log.paused && <button type="button" className="oz-reader-jump" onClick={log.resume}>
+              <Glyph name="jumpDown" size={16} />{log.unread ? log.unread+' 条新动态' : '最新动态'}
+            </button>}
           </div>
 
-          <div className="oz-event-list" style={{ flex: 1, overflowY: 'auto', padding: '6px 12px' }}>
+          <div className="oz-event-list" tabIndex={0} role="region" aria-label="动态记录，最新在后"
+            ref={log.ref} onScroll={log.onScroll} onKeyDown={log.onKeyDown}>
             <AnimatePresence>
-              {/* v6.96 (审计 J) — speech 类条目下方 SPEECHES 区已有完整版(角色 chip +
-                  证据链),这里滤掉避免两栏讲同一件事; EVENT LOG 只留高信号事件
-                  (kill / vote / phase / ghost / 裁员 / 挖角 / 抹黑 / 系统)。 */}
-              {eventLog.filter((e) => e.type !== 'speech').map((entry) => {
-                const s = eventTypeStyles[entry.type] || eventTypeStyles.speech;
+              {eventLog.map((entry) => {
+                const s = eventTypeStyles[entry.type] || eventTypeStyles.system;
                 return (
-                  <motion.div key={entry.id}
-                    initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
+                  <motion.div key={entry.id} data-reader-row=""
+                    initial={reducedMotion ? false : { opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
                     transition={{ duration: 0.2 }}
                     style={{
                       // v6.108(审计视觉 F-14)— marginBottom 2→4 条目呼吸感;
                       // 类型左边条透明度 30→55,高亮屏(手机)上也能分清事件类型。
-                      padding: '6px 8px', marginBottom: 4, borderRadius: 8, fontSize: 12,
+                      padding: '6px 8px', marginBottom: 4, borderRadius: 8, fontSize: 13,
                       lineHeight: 1.6, background: s.bg,
                       borderLeft: `2px solid ${s.color}55`,
                     }}>
@@ -1119,7 +1059,6 @@ export default function Classic() {
                 );
               })}
             </AnimatePresence>
-            <div ref={logEndRef} />
           </div>
 
           {/* v6.8 P4.2 — discussion wave progress bar. Shown only while
@@ -1173,193 +1112,8 @@ export default function Classic() {
             );
           })()}
 
-          {/* Recent speeches */}
-          <div className="oz-dialogue" style={{
-            borderTop: '1px solid rgba(47,184,255,0.08)',
-            padding: '8px 12px', maxHeight: 200, overflowY: 'auto',
-          }}>
-            <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              marginBottom: 6, minHeight: 22,
-            }}>
-              <div style={{
-                fontSize: 11, color: mihoyo.element.void.core,
-                fontWeight: 800, letterSpacing: '0.24em', textTransform: 'uppercase',
-                display: 'inline-flex', alignItems: 'center', gap: 7,
-              }}>
-                <span style={{ width: 3, height: 11, borderRadius: 2, background: mihoyo.element.void.core, boxShadow: `0 0 8px ${mihoyo.element.void.glow}` }} />
-                现场发言
-                <AiGeneratedBadge />
-              </div>
-              {/* v6.8 P3 — show the currently-thinking AI's personality-aware
-                   idle beat when LLM hasn't yet emitted a speech event. */}
-              {currentSpeaker && (() => {
-                const speakingPlayer = players.find((p) => p.id === currentSpeaker);
-                if (!speakingPlayer) return null;
-                const sid = currentSpeaker;
-                const n = suspicion[sid] ?? 0;
-                return (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <IdleBeat
-                      personality={speakingPlayer.personality}
-                      tint="#FFD700"
-                      size={16}
-                      showCaption={true}
-                    />
-                    {/* v6.96(审计 G)— 讨论期给当前发言鼠点「在演」:计入本轮舆论热度,
-                        实时压低 TA 的下注赔率。填发言空窗 + 和 v6.93 赔率联动。 */}
-                    {phase === 'discussion' && (
-                      <button
-                        onClick={() => setSuspicion((s) => ({ ...s, [sid]: (s[sid] ?? 0) + 1 }))}
-                        title="你觉得 TA 在演 —— 计入本轮舆论热度, 实时压低 TA 的下注赔率"
-                        style={{
-                          display: 'inline-flex', alignItems: 'center', gap: 3,
-                          padding: '2px 7px', borderRadius: 999, cursor: 'pointer',
-                          fontSize: 10, fontWeight: 800, lineHeight: 1,
-                          color: n > 0 ? '#fb923c' : 'rgba(255,255,255,0.6)',
-                          background: n > 0 ? 'rgba(251,146,60,0.16)' : 'rgba(255,255,255,0.05)',
-                          border: `1px solid ${n > 0 ? 'rgba(251,146,60,0.5)' : 'rgba(255,255,255,0.14)'}`,
-                        }}>
-                        🤥 在演{n > 0 ? ` ·${n}` : ''}
-                      </button>
-                    )}
-                  </span>
-                );
-              })()}
-            </div>
-            {preview && (
-              <div data-testid="live-speech" style={{
-                borderInlineStart: '3px solid #ffc85c', background: '#ffc85c12',
-                padding: '9px 12px', marginBottom: 8, borderRadius: '2px 10px 10px 2px',
-                color: '#fff7e6', fontSize: 14, lineHeight: 1.55, overflowWrap: 'anywhere',
-              }}>
-                <div role="status" style={{ color: '#ffda91', fontSize: 12, fontWeight: 700, marginBottom: 3 }}>
-                  {players.find(p => p.id === preview.playerId)?.name} · 正在发言
-                </div>
-                <span aria-live="off">{preview.text}</span>
-              </div>
-            )}
-            {speechHistory.slice(-5).reverse().map((s, i) => {
-              const speaker = players.find((p) => p.id === s.playerId);
-              const pLabel = speaker?.personality ? PERSONALITY_LABELS[speaker.personality] : null;
-              return (
-                <div key={speechHistory.length - i}
-                  data-speech-player={s.playerId}
-                  // v6.27 P3 — text-hash anchor lets the GhostChatPanel
-                  // ✨ chip jump to THIS specific bubble (not just any
-                  // bubble by this speaker). Hash trick (sum char codes)
-                  // is good enough — collisions across a single round's
-                  // speech list are vanishingly rare.
-                  data-speech-text-hash={(() => {
-                    let h = 0;
-                    for (let k = 0; k < s.text.length; k++) h = ((h << 5) - h) + s.text.charCodeAt(k);
-                    return String(h);
-                  })()}
-                  style={{
-                    fontSize: 12, padding: '4px 0',
-                    borderBottom: '1px solid rgba(255,255,255,0.03)',
-                    color: 'rgba(255,255,255,0.7)',
-                  }}>
-                  {/* v6.8 — wrap speaker name in PersonaCard so the user
-                       can hover/click to see this rat's epithet + 反差 chip
-                       + catchphrases. Keeps the original color coding
-                       (cat blue / dog red / neutral violet) inside. */}
-                  <PersonaCard playerName={s.playerName} personality={speaker?.personality}>
-                    <span style={{
-                      fontWeight: 700,
-                      color: s.team === 'cat' ? '#4c9eff' : s.team === 'dog' ? '#ff4757' : '#a855f7',
-                      borderBottom: '1px dashed rgba(255,215,0,0.4)',
-                    }}>
-                      {/* v6.155 — 真人席位玩家加 👤 前缀 */}
-                      {speaker?.controller === 'human' ? '👤 ' : ''}{s.playerName}
-                    </span>
-                  </PersonaCard>
-                  {pLabel && (
-                    <span style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 2,
-                      fontSize: 9, marginLeft: 4, padding: '1px 4px', borderRadius: 3,
-                      background: `${pLabel.color}15`, color: pLabel.color,
-                      border: `1px solid ${pLabel.color}30`,
-                    }}>
-                      <Icon src={pLabel.icon} emoji={pLabel.emoji} size={10} />
-                      {pLabel.label}
-                    </span>
-                  )}
-                  <span style={{ color: 'rgba(255,255,255,0.4)' }}>: </span>
-                  {/* v6.26 P1 — gold ✨ chip when this speech was the
-                      one that quoted a psy-war leak. Detection happens
-                      on the server (substring match against leakedHints)
-                      and arrives via game:leak_quoted → quotedLeaks Map.
-                      Tooltip exposes which leak got referenced. */}
-                  {(() => {
-                    const matchedQuote = Array.from(quotedLeaks.entries()).find(
-                      ([, info]) => info.speechText === s.text,
-                    );
-                    if (!matchedQuote) return null;
-                    return (
-                      <span
-                        title={`引用了: "${matchedQuote[0].slice(0, 40)}"`}
-                        style={{
-                          display: 'inline-block', marginRight: 6,
-                          padding: '0 6px', borderRadius: 4,
-                          background: 'rgba(255,215,0,0.25)',
-                          fontSize: 9, fontWeight: 900, letterSpacing: '0.06em',
-                          color: '#FFD700', verticalAlign: 'middle',
-                          boxShadow: '0 0 8px rgba(255,215,0,0.4)',
-                        }}
-                      >✨ 引用前同事爆料</span>
-                    );
-                  })()}
-                  {s.text}
-                  {/* v6.8 P4.1 — evidence chips: who this speaker is citing
-                       from earlier in the round. Click jumps to the cited
-                       speech (scrolls into view + golden flash). */}
-                  {s.evidence && s.evidence.length > 0 && (
-                    <div style={{
-                      marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4,
-                      paddingLeft: 8, borderLeft: '2px solid rgba(255,215,0,0.18)',
-                    }}>
-                      {s.evidence.map((ev, j) => (
-                        <button
-                          key={j}
-                          type="button"
-                          title={`${ev.refToPlayerName}: ${ev.refToTextSnippet}`}
-                          onClick={() => {
-                            // Find the cited row in the same scroll list and
-                            // flash-highlight it for ~1.5s. Uses data-speech-id
-                            // selector below.
-                            const el = document.querySelector(
-                              `[data-speech-player="${ev.refToPlayerId}"]`,
-                            ) as HTMLElement | null;
-                            if (el) {
-                              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                              el.style.transition = 'background 0.25s ease-out';
-                              el.style.background = 'rgba(255,215,0,0.12)';
-                              setTimeout(() => { el.style.background = ''; }, 1500);
-                            }
-                          }}
-                          style={{
-                            fontSize: 9.5, padding: '1px 6px', borderRadius: 999,
-                            background: ev.kind === 'at_tag'
-                              ? 'rgba(255,215,0,0.16)' : 'rgba(124,58,237,0.16)',
-                            color: ev.kind === 'at_tag' ? '#FFD700' : '#B086FF',
-                            border: `1px solid ${ev.kind === 'at_tag' ? 'rgba(255,215,0,0.45)' : 'rgba(124,58,237,0.45)'}`,
-                            cursor: 'pointer', fontWeight: 700,
-                            letterSpacing: '0.02em',
-                          }}
-                        >
-                          ↳ 引用 {ev.refToPlayerName}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {!preview && speechHistory.length === 0 && (
-              <div style={{ fontSize: 12, color: '#aeb5ce' }}>{phase === 'discussion' ? '正在准备发言…' : '等待全员大会…'}</div>
-            )}
-          </div>
+          <ClassicDialogue ref={dialogue} key={gameId} gameId={gameId} quotes={quotedLeaks}
+            suspicion={suspicion} onSuspect={id => setSuspicion(prev => ({...prev, [id]:(prev[id]??0)+1}))} />
 
           {/* Dead players observer panel */}
           {deadPlayers.length > 0 && (

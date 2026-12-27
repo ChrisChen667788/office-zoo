@@ -165,15 +165,30 @@ export async function playTtsFromUrl(url: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 let cachedVoices: SpeechSynthesisVoice[] = [];
+// Some webviews expose the property but disable the underlying service.
+// Voice enumeration is optional and may be denied independently of playback.
+function deviceSpeech() {
+  try {
+    const synth = typeof window === 'undefined' ? null : window.speechSynthesis;
+    return synth && typeof synth.speak === 'function' && typeof synth.cancel === 'function' &&
+      typeof SpeechSynthesisUtterance === 'function' ? synth : null;
+  } catch {
+    return null;
+  }
+}
+
 function loadVoices() {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  const v = window.speechSynthesis.getVoices();
-  if (v && v.length) cachedVoices = v;
+  try {
+    const voices = deviceSpeech()?.getVoices?.();
+    cachedVoices = Array.isArray(voices) ? voices : [];
+  } catch {
+    cachedVoices = [];
+  }
 }
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-  loadVoices();
-  window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
-}
+loadVoices();
+try {
+  deviceSpeech()?.addEventListener?.('voiceschanged', loadVoices);
+} catch { /* Native default voice is enough to play. */ }
 
 /** Pick a Chinese voice if available, biased by gender hint when provided. */
 function pickVoice(genderHint?: 'male' | 'female'): SpeechSynthesisVoice | null {
@@ -207,9 +222,14 @@ export async function speakViaBrowserTTS(
   text: string,
   opts?: { genderHint?: 'male' | 'female'; rate?: number; pitch?: number; reportFailure?: boolean },
 ): Promise<void> {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
+  if (!text) return;
+  const synth = deviceSpeech();
+  if (!synth) {
+    if (opts?.reportFailure) throw new Error('Device speech unavailable');
+    return;
+  }
   // Cancel any currently-speaking utterance so we don't get overlapping voices.
-  try { window.speechSynthesis.cancel(); } catch { /* noop */ }
+  try { synth.cancel(); } catch { /* noop */ }
   // Also cancel any URL-based playback so the two channels don't fight.
   if (sharedAudio) {
     try { sharedAudio.pause(); } catch { /* noop */ }
@@ -225,11 +245,11 @@ export async function speakViaBrowserTTS(
       u.rate = opts?.rate ?? 1.05;
       u.pitch = opts?.pitch ?? 1.0;
       u.volume = 1.0;
-      u.onend = () => resolve();
+      // speak() can return normally and immediately report not-allowed.
+      u.onstart = () => { unlocked = true; };
+      u.onend = () => { unlocked = true; resolve(); };
       u.onerror = fail;
-      window.speechSynthesis.speak(u);
-      // Mark unlocked: once speak() succeeded once it's gesture-free thereafter.
-      unlocked = true;
+      synth.speak(u);
     } catch {
       fail();
     }
@@ -251,15 +271,17 @@ export async function playTtsWithFallback(
     if (ok) return 'audio';
   }
   if (fallbackText) {
-    await speakViaBrowserTTS(fallbackText, opts);
-    return 'browser';
+    try {
+      await speakViaBrowserTTS(fallbackText, { ...opts, reportFailure: true });
+      return 'browser';
+    } catch { return 'failed'; }
   }
   return 'failed';
 }
 
 /** True if the browser exposes Web Speech API. */
 export function hasBrowserTTS(): boolean {
-  return typeof window !== 'undefined' && 'speechSynthesis' in window;
+  return deviceSpeech() !== null;
 }
 
 /**

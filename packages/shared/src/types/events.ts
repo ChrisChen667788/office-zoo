@@ -146,6 +146,7 @@ export interface ServerToClientEvents {
   'game:discussion_progress': (data: { current: number; total: number; round: number }) => void;
   'game:speech': (data: { playerId: string; playerName: string; text: string; role?: string; team?: string; evidence?: EvidenceRef[] }) => void;
   'game:speech_audio': (data: { playerId: string; audioUrl: string }) => void;
+  'game:speech_no_audio': (data: { playerId: string }) => void;
   'game:speech_end': (data: { playerId: string }) => void;
   'game:ghost_comment': (data: GhostComment) => void;
   'game:vote_result': (data: {

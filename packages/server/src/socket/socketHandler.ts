@@ -885,7 +885,7 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
         let waitTime = 3000;
         try {
           const audioBuffer = await generateTTSAudio(item.text, item.role);
-          if (audioBuffer) {
+          if (audioBuffer?.length) {
             const base64 = audioBuffer.toString('base64');
             const audioUrl = `data:audio/mp3;base64,${base64}`;
             room.emit('game:speech_audio', {
@@ -906,17 +906,15 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
               waitMs: waitTime,
             }, 'TTS audio generated');
           } else {
-            // No real audio — client uses browser-TTS. Browser Tingting reads
-            // Chinese at ~3.5 字/秒, so allow ~286 ms/char + 1s buffer. This
-            // matches the actual playback latency of speechSynthesis better
-            // than the previous 60ms/char estimate (which was 5x too fast).
-            speakerLog.warn('TTS returned null — using browser-TTS-paced delay');
+            speakerLog.warn('no audio — using device speech or text');
+            room.emit('game:speech_no_audio', { playerId: item.playerId });
             waitTime = Math.max(4000, item.text.length * 290 + 1000);
           }
-        } catch (err) {
-          speakerLog.error({ err }, 'TTS generation failed');
-          // Conservative default — long enough for a short browser-TTS read.
-          waitTime = Math.max(4000, item.text.length * 200);
+        } catch {
+          // Never send provider diagnostics or dialogue in this event.
+          speakerLog.warn('audio unavailable — using device speech or text');
+          room.emit('game:speech_no_audio', { playerId: item.playerId });
+          waitTime = Math.max(4000, item.text.length * 290 + 1000);
         }
 
         // Sanity guard — don't hang on NaN / negative.

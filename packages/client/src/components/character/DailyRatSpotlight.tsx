@@ -32,7 +32,12 @@ export default function DailyRatSpotlight() {
     return () => { cancelled = true; };
   }, []);
 
-  if (!data) return null;
+  // A gateway can return a 200 with a partial payload during navigation
+  // back from a game. A missing spotlight must not take down the lobby.
+  if (!data?.character || typeof data.date !== 'string' ||
+      typeof data.character.name !== 'string' || !data.character.name ||
+      typeof data.character.emoji !== 'string' || typeof data.character.epithet !== 'string' ||
+      !Array.isArray(data.character.catchphrases) || typeof data.character.catchphrases[0] !== 'string') return null;
   const { character } = data;
 
   function open() {
