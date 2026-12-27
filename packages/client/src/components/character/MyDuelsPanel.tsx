@@ -1,236 +1,85 @@
-/**
- * MyDuelsPanel — v6.20 P3 "我的斗投战绩" on /profile.
- *
- * Fetches /api/characters/votes/duels/me, renders each duel as a
- * compact row:
- *   - weekKey
- *   - your score · opponent score
- *   - verdict W/L/T chip
- *   - status: 等加入 (no guest) / 实时 (joined)
- *   - click → /duel/:id (deep-link to full result view)
- *
- * Sits below MyBallotsPanel — together they document the user's
- * weekly vote participation (solo ballots + 1v1 duels).
- *
- * Live scoring: this panel only stores duel raw data. It re-computes
- * "your score" using whatever /votes/leaders looks like RIGHT NOW
- * (matches v6.18 P3 scoreDuel logic — keeps consistent). Stale duels
- * from previous weeks won't auto-resolve since current leaders may not
- * carry their old winning personality; we accept this drift as a
- * feature (stale duels grey out).
- */
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Heading, LoadState, useDeskData } from '../ui/Desk';
+import { readDuel, duelApi, votesApi, validTrait, type Duel, type PickRow } from '../../utils/duel';
 import { getUserId } from '../../utils/userId';
-import { PERSONALITY_LABELS_LITE } from '../../constants/personalityLabels';
+import { useCast } from './Cast';
 
-interface BallotPick { rat: string; personality: string }
-interface Duel {
-  duelId: string;
-  weekKey: string;
-  createdAt: number;
-  hostUserId: string;
-  hostBallot: BallotPick[];
-  guestUserId?: string;
-  guestBallot?: BallotPick[];
-  joinedAt?: number;
+function history(data: { duels: Duel[] }) {
+  if (!Array.isArray(data.duels) || data.duels.some((d) => readDuel(d).role === 'viewer')) throw Error();
+  return data.duels;
 }
-
-interface LeadersPayload {
-  leaders: Record<string, string>;
+function weekly(data: { leaders: Record<string, string> }) {
+  if (
+    !data.leaders ||
+    typeof data.leaders !== 'object' ||
+    Array.isArray(data.leaders) ||
+    !Object.values(data.leaders).every(validTrait)
+  )
+    throw Error();
+  return data.leaders;
 }
-
 export default function MyDuelsPanel() {
-  const navigate = useNavigate();
-  const myId = getUserId();
-  const [duels, setDuels] = useState<Duel[] | null>(null);
-  const [leaders, setLeaders] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      fetch('/api/characters/votes/duels/me', { headers: { 'X-User-Id': myId } })
-        .then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
-      // Current week leaders for live score recomputation (1 call, reused
-      // across all duels in the panel).
-      fetch('/api/characters/votes/leaders')
-        .then((r) => (r.ok ? r.json() : { leaders: {} })),
-    ])
-      .then(([dData, lData]: [{ duels: Duel[] }, LeadersPayload]) => {
-        if (cancelled) return;
-        setDuels(dData.duels ?? []);
-        setLeaders(lData.leaders ?? {});
-      })
-      .catch(() => { if (!cancelled) setDuels([]); });
-    return () => { cancelled = true; };
-  }, [myId]);
-
-  if (duels === null) return null; // silent loading
-
-  if (duels.length === 0) {
+  const nav = useNavigate();
+  const { l, trait } = useCast();
+  const games = useDeskData(duelApi + '/me', history, getUserId());
+  const top = useDeskData(games.value?.some((d) => d.guestBallot) ? votesApi + '/leaders' : null, weekly);
+  const score = (rows: PickRow[]) => rows.filter((p) => top.value?.[p.rat] === p.personality).length;
+  const counts = [0, 0, 0];
+  const rows = games.value?.map((d) => {
+    const [mine, other] = d.role === 'host' ? [d.hostBallot!, d.guestBallot] : [d.guestBallot!, d.hostBallot];
+    let result = l('等好友加入', 'Awaiting friend');
+    if (other) {
+      result = top.value ? l('待投票', 'Awaiting votes') : l('比分待更新', 'Score pending');
+      if ([...mine, ...other].some((p) => top.value?.[p.rat])) {
+        const a = score(mine),
+          b = score(other);
+        counts[1 - Math.sign(a - b)]++;
+        result = l('我 ', 'Me ') + a + ' : ' + b;
+      }
+    }
     return (
-      <div style={{
-        width: '100%', maxWidth: 512, marginTop: 16,
-        padding: '14px 18px', borderRadius: 14,
-        background: 'linear-gradient(135deg, rgba(255,79,163,0.06), rgba(176,134,255,0.04))',
-        border: '1px dashed rgba(255,79,163,0.32)',
-        color: 'rgba(248,244,227,0.65)',
-      }}>
-        <div style={{
-          fontSize: 11, fontWeight: 900, letterSpacing: '0.15em',
-          color: '#FF4FA3', textTransform: 'uppercase', marginBottom: 6,
-        }}>投票对决</div>
-        <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-          选三个角色，猜猜哪种性格最受欢迎，再邀朋友来比一比。
-<button className="desk-btn mt-2" onClick={()=>navigate('/duel/new')}>发起对决</button>
-          </div>
+      <div key={d.duelId} className="cast-history">
+        <button className="desk-btn" onClick={() => nav('/duel/' + d.duelId)}>
+          <span>
+            {d.weekKey} · {result}
+          </span>
+          <small>{mine.map((p) => p.rat + ' ' + trait(p.personality)).join(' / ')}</small>
+        </button>
+        {other && (
+          <button className="desk-btn" onClick={() => nav('/duel/new?rematch=' + d.duelId)}>
+            {l('沿用选择，再约一局', 'Rematch with my picks')}
+          </button>
+        )}
       </div>
     );
-  }
-
-  // Compute aggregate stats
-  const filled = duels.filter((d) => d.guestBallot);
-  let wins = 0, losses = 0, ties = 0;
-  for (const d of filled) {
-    const youAreHost = d.hostUserId === myId;
-    const myBallot = youAreHost ? d.hostBallot : d.guestBallot!;
-    const oppBallot = youAreHost ? d.guestBallot! : d.hostBallot;
-    const myScore = myBallot.filter((p) => leaders[p.rat] === p.personality).length;
-    const oppScore = oppBallot.filter((p) => leaders[p.rat] === p.personality).length;
-    if (myScore > oppScore) wins++;
-    else if (myScore < oppScore) losses++;
-    else ties++;
-  }
-
+  });
   return (
-    <div style={{ width: '100%', maxWidth: 512, marginTop: 16 }}>
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        marginBottom: 8, padding: '0 4px',
-      }}>
-        <div style={{
-          fontSize: 12, fontWeight: 900, letterSpacing: '0.18em',
-          color: '#FF4FA3', textTransform: 'uppercase',
-        }}>投票对决 · {duels.length} 局</div>
-        <div style={{ fontSize: 10, color: 'rgba(248,244,227,0.55)', fontWeight: 700 }}>
-          <span style={{ color: '#5be24a' }}>{wins}W</span>
-          <span style={{ color: 'rgba(248,244,227,0.3)', margin: '0 3px' }}>/</span>
-          <span style={{ color: '#ff6347' }}>{losses}L</span>
-          {ties > 0 && (
-            <>
-              <span style={{ color: 'rgba(248,244,227,0.3)', margin: '0 3px' }}>/</span>
-              <span>{ties}T</span>
-            </>
+    <section className="desk-panel desk-stack">
+      <Heading icon="people">{l('投票对决', 'Duels')}</Heading>
+      {!rows ? (
+        <LoadState label="对决" {...games} />
+      ) : !rows.length ? (
+        <p className="desk-detail">
+          {l('猜三位同事的热门性格，邀好友比眼力。', 'Predict three popular traits and challenge a friend.')}
+        </p>
+      ) : (
+        <>
+          {top.failed ? (
+            <LoadState label="比分" {...top} />
+          ) : (
+            top.value && (
+              <p className="desk-detail">
+                {l('按本周榜单重算 · 领先 / 持平 / 落后', 'Current votes · Ahead / Level / Behind')}{' '}
+                {counts.join(' / ')}
+              </p>
+            )
           )}
-        </div>
-      </div>
-
-      <div style={{
-        padding: '10px 12px', borderRadius: 14,
-        background: 'linear-gradient(135deg, rgba(20,15,40,0.85), rgba(255,79,163,0.10))',
-        border: '1px solid rgba(255,79,163,0.32)',
-        display: 'flex', flexDirection: 'column', gap: 6,
-      }}>
-        {duels.map((d) => {
-          const youAreHost = d.hostUserId === myId;
-          const oppUserId = youAreHost ? (d.guestUserId ?? null) : d.hostUserId;
-          const status: 'waiting' | 'live' = d.guestBallot ? 'live' : 'waiting';
-          let myScore: number | null = null, oppScore: number | null = null;
-          let verdictChip: { label: string; color: string } | null = null;
-          if (status === 'live') {
-            const myBallot = youAreHost ? d.hostBallot : d.guestBallot!;
-            const oppBallot = youAreHost ? d.guestBallot! : d.hostBallot;
-            myScore = myBallot.filter((p) => leaders[p.rat] === p.personality).length;
-            oppScore = oppBallot.filter((p) => leaders[p.rat] === p.personality).length;
-            verdictChip = myScore > oppScore
-              ? { label: 'W', color: '#5be24a' }
-              : myScore < oppScore
-                ? { label: 'L', color: '#ff6347' }
-                : { label: 'T', color: '#FFD700' };
-          }
-          return (
-            <div className="id-rematch" key={d.duelId}><button
-              onClick={() => navigate(`/duel/${d.duelId}`)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 10,
-                padding: '8px 10px', borderRadius: 10,
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid rgba(255,255,255,0.06)',
-                cursor: 'pointer', color: '#F8F4E3',
-                fontFamily: 'inherit', textAlign: 'left',
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,79,163,0.06)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.03)'; }}
-            >
-              {/* W/L/T chip OR ⏳ */}
-              {verdictChip ? (
-                <span style={{
-                  width: 24, height: 24, borderRadius: 6, flex: '0 0 24px',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 11, fontWeight: 900,
-                  background: `${verdictChip.color}22`, color: verdictChip.color,
-                  border: `1px solid ${verdictChip.color}66`,
-                }}>{verdictChip.label}</span>
-              ) : (
-                <span style={{
-                  width: 24, height: 24, borderRadius: 6, flex: '0 0 24px',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 12,
-                  background: 'rgba(255,215,0,0.12)', color: '#FFD700',
-                  border: '1px dashed rgba(255,215,0,0.45)',
-                }}>⏳</span>
-              )}
-
-              {/* week + opp + role */}
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <div style={{
-                  fontSize: 11, fontWeight: 800, color: 'rgba(248,244,227,0.85)',
-                  display: 'flex', gap: 6, alignItems: 'baseline',
-                }}>
-                  <span>{d.weekKey}</span>
-                  <span style={{
-                    fontSize: 9, padding: '1px 5px', borderRadius: 4,
-                    background: youAreHost ? 'rgba(255,215,0,0.18)' : 'rgba(176,134,255,0.18)',
-                    color: youAreHost ? '#FFD700' : '#B086FF',
-                    fontWeight: 800, letterSpacing: '0.04em',
-                  }}>{youAreHost ? '我发起' : '我加入'}</span>
-                </div>
-                <div style={{
-                  fontSize: 9.5, color: 'rgba(248,244,227,0.5)', fontWeight: 600,
-                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                  fontFamily: 'monospace',
-                }}>
-                  对手: {oppUserId ? `${oppUserId.slice(0, 16)}…` : '等加入'}
-                </div>
-              </div>
-
-              {/* Score or status */}
-              {status === 'live' && myScore !== null && oppScore !== null ? (
-                <span style={{
-                  fontSize: 13, fontWeight: 900, color: '#F8F4E3',
-                  whiteSpace: 'nowrap',
-                }}>
-                  <span style={{ color: '#FFD700' }}>{myScore}</span>
-                  <span style={{ color: 'rgba(248,244,227,0.4)', margin: '0 4px' }}>:</span>
-                  <span style={{ color: '#FF4FA3' }}>{oppScore}</span>
-                </span>
-              ) : (
-                <span style={{
-                  fontSize: 10, color: 'rgba(248,244,227,0.55)', fontStyle: 'italic',
-                }}>等加入</span>
-              )}
-              </button>
-              {status==='live'&&<button className="desk-btn" type="button" onClick={()=>navigate('/duel/new?rematch='+encodeURIComponent(d.duelId))}>沿用选择，再约一局</button>}
-              </div>
-          );
-        })}
-      </div>
-      <div style={{
-        marginTop: 6, fontSize: 9.5, color: 'rgba(248,244,227,0.4)',
-        textAlign: 'center', fontStyle: 'italic',
-      }}>
-        点开对局查看双方选票。得分会随本周排名变化。
-      </div>
-    </div>
+          {rows}
+        </>
+      )}
+      <button className="desk-btn" onClick={() => nav('/duel/new')}>
+        {l('发起对决', 'New duel')}
+      </button>
+    </section>
   );
 }

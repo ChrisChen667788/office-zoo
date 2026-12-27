@@ -14,7 +14,7 @@ export default function PosterSheet({
   name: string;
   title: string;
   onClose: () => void;
-  kind: 'fortune' | 'profile' | 'weekly';
+  kind: 'fortune' | 'profile' | 'weekly' | 'duel';
 }) {
   const [file, setFile] = useState<File>();
   const [src, setSrc] = useState('');
@@ -65,7 +65,7 @@ export default function PosterSheet({
     }
   }
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet actionKeys={kind === 'duel'} title={title} onClose={onClose}>
       <div className="desk-confirm">
         {failed ? (
           <>

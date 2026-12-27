@@ -11,19 +11,19 @@
  *
  * Lifecycle:
  *   1. Host POST /duels { ballot } → { duelId, shareUrl }
- *   2. Guest opens shareUrl → GET /duels/:id (host ballot visible)
+ *   2. Guest opens shareUrl → GET /duels/:id (predictions hidden until the guest joins)
  *   3. Guest POST /duels/:id/join { ballot }
  *   4. From now on, GET /:id returns live scores from /votes/leaders.
  *
  * Anti-griefing:
  *   - 1 ballot per (user, duel) — can't overwrite once joined
- *   - duelId is 12-char base36 random → not guessable
- *   - Self-duel allowed (host can also be guest, useful for solo
- *     "lock in 3 picks then 3 more" practice). Not actively encouraged.
+ *   - Same-browser practice rounds from older clients remain readable but unranked.
+ *   - Browser IDs and invite URLs are not proof of identity.
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALL_CHARACTER_NAMES, ALL_PERSONALITIES } from '@furball/shared';
 import { currentWeekKey, getWeeklyLeaders } from './characterVoteStore';
 import { DATA_DIR } from '../utils/dataDir';
 import { writeJsonAtomic } from '../utils/atomicJson';
@@ -41,6 +41,8 @@ export interface BallotPick {
 }
 
 export interface DuelData {
+  /** Local receipt, never included in a public view. */
+  requestId?: string;
   duelId: string;
   weekKey: string;
   createdAt: number;
@@ -62,17 +64,16 @@ async function loadFromDisk(): Promise<StoreShape> {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoreShape>;
-    if (!parsed.byId || typeof parsed.byId !== 'object') return { byId: {} };
+    if (!parsed.byId || typeof parsed.byId !== 'object' || Array.isArray(parsed.byId)) throw Error('invalid duel store');
     return { byId: parsed.byId };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { byId: {} };
-    console.error('[voteDuelStore] load failed:', err);
-    return { byId: {} };
+    throw err;
   }
 }
 async function ensureLoaded(): Promise<StoreShape> {
   if (cache) return cache;
-  if (!loadPromise) loadPromise = loadFromDisk().then((s) => { cache = s; return s; });
+  if (!loadPromise) loadPromise = loadFromDisk().then((s) => { cache = s; return s; }).finally(() => { loadPromise = null });
   return loadPromise;
 }
 async function persist(s: StoreShape): Promise<void> {
@@ -107,6 +108,9 @@ function validateBallot(ballot: unknown): { ok: true; picks: BallotPick[] } | { 
     if (typeof rat !== 'string' || typeof personality !== 'string') {
       return { ok: false, reason: 'pick.rat and .personality must be strings' };
     }
+    if (!ALL_CHARACTER_NAMES.includes(rat) || !ALL_PERSONALITIES.some(id => id === personality)) {
+      return { ok: false, reason: 'unknown character or personality' };
+    }
     if (seenRats.has(rat)) return { ok: false, reason: `duplicate rat in ballot: ${rat}` };
     seenRats.add(rat);
     picks.push({ rat, personality });
@@ -114,42 +118,86 @@ function validateBallot(ballot: unknown): { ok: true; picks: BallotPick[] } | { 
   return { ok: true, picks };
 }
 
-export async function createDuel(hostUserId: string, ballot: unknown): Promise<{ ok: true; duel: DuelData } | { ok: false; reason: string }> {
-  if (!hostUserId) return { ok: false, reason: 'missing host userId' };
-  const v = validateBallot(ballot);
-  if (!v.ok) return { ok: false, reason: v.reason };
-  const s = await ensureLoaded();
-  const duel: DuelData = {
-    duelId: randomDuelId(),
-    weekKey: currentWeekKey(),
-    createdAt: Date.now(),
-    hostUserId,
-    hostBallot: v.picks,
-  };
-  s.byId[duel.duelId] = duel;
-  evictOldDuels(s);
-  await persist(s);
-  return { ok: true, duel };
+type Receipt = { ok: true; duel: DuelData } | { ok: false; reason: string };
+let writes: Promise<void> = Promise.resolve();
+
+// Only publish a new snapshot after disk acknowledgement. A failed write must not
+// publish a phantom guest or evict a previous invitation. Single-process store.
+function transact(change: (draft: StoreShape) => Receipt): Promise<Receipt> {
+  const result = writes.then(async () => {
+    const current = await ensureLoaded();
+    const draft = { byId: { ...current.byId } };
+    const receipt = change(draft);
+    if (receipt.ok && current.byId[receipt.duel.duelId] !== receipt.duel) {
+      await persist(draft);
+      cache = draft;
+    }
+    return receipt;
+  });
+  writes = result.then(() => {}, () => {});
+  return result;
 }
 
-export async function joinDuel(duelId: string, guestUserId: string, ballot: unknown): Promise<{ ok: true; duel: DuelData } | { ok: false; reason: string }> {
+function repeat(duel: DuelData, previous: BallotPick[], picks: BallotPick[]): Receipt {
+  const same = picks.every((p,i) => previous[i]?.rat === p.rat && previous[i]?.personality === p.personality);
+  return same ? { ok: true, duel } : { ok: false, reason: 'different ballot' };
+}
+
+export async function createDuel(hostUserId: string, ballot: unknown, requestId?: string): Promise<Receipt> {
+  if (!hostUserId) return { ok: false, reason: 'missing host userId' };
+  if (requestId !== undefined && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(requestId))) {
+    return { ok: false, reason: 'invalid request id' };
+  }
+  const v = validateBallot(ballot);
+  if (!v.ok) return { ok: false, reason: v.reason };
+  return transact(s => {
+    if (requestId) {
+      const past = Object.values(s.byId).find(d => d.hostUserId === hostUserId && d.requestId === requestId);
+      if (past) return repeat(past,past.hostBallot,v.picks);
+    }
+    const duel: DuelData = {
+      duelId: randomDuelId(), weekKey: currentWeekKey(), createdAt: Date.now(),
+      hostUserId, hostBallot: v.picks, requestId,
+    };
+    s.byId[duel.duelId] = duel;
+    evictOldDuels(s);
+    return { ok:true, duel };
+  });
+}
+
+export async function joinDuel(duelId: string, guestUserId: string, ballot: unknown): Promise<Receipt> {
   if (!duelId || !guestUserId) return { ok: false, reason: 'missing fields' };
   const v = validateBallot(ballot);
   if (!v.ok) return { ok: false, reason: v.reason };
-  const s = await ensureLoaded();
-  const duel = s.byId[duelId];
-  if (!duel) return { ok: false, reason: 'duel not found' };
-  if (duel.guestBallot) return { ok: false, reason: 'duel already joined' };
-  duel.guestUserId = guestUserId;
-  duel.guestBallot = v.picks;
-  duel.joinedAt = Date.now();
-  await persist(s);
-  return { ok: true, duel };
+  return transact(s => {
+    if (!Object.hasOwn(s.byId,duelId)) return { ok:false, reason:'duel not found' };
+    const current = s.byId[duelId];
+    if (current.hostUserId === guestUserId) return { ok:false, reason:'host cannot join' };
+    if (current.guestBallot) {
+      return current.guestUserId === guestUserId
+        ? repeat(current,current.guestBallot,v.picks)
+        : { ok:false, reason:'duel already joined' };
+    }
+    const duel = { ...current, guestUserId, guestBallot:v.picks, joinedAt:Date.now() };
+    s.byId[duelId] = duel;
+    return { ok:true, duel };
+  });
 }
 
 export async function getDuel(duelId: string): Promise<DuelData | null> {
   const s = await ensureLoaded();
-  return s.byId[duelId] ?? null;
+  return Object.hasOwn(s.byId,duelId) ? s.byId[duelId] : null;
+}
+
+// Anonymous browser IDs are a convenience, not authentication. Do not publish
+// either player's ID, the retry receipt or unjoined predictions in a link.
+export function duelView(d: DuelData, viewer: string) {
+  const role = d.hostUserId === viewer ? 'host' : d.guestUserId === viewer ? 'guest' : 'viewer';
+  return {
+    duelId: d.duelId, weekKey: d.weekKey, createdAt: d.createdAt, joinedAt: d.joinedAt, role,
+    hostBallot: role === 'host' || d.guestBallot ? d.hostBallot : null,
+    guestBallot: d.guestBallot ?? null,
+  };
 }
 
 /**
@@ -242,7 +290,8 @@ export async function getDuelLeaders(
 
   for (const d of Object.values(s.byId)) {
     if (d.weekKey !== weekKey) continue;
-    if (!d.guestBallot || !d.guestUserId) continue;
+    if (!d.guestBallot || !d.guestUserId || d.hostUserId === d.guestUserId) continue;
+    if (![...d.hostBallot,...d.guestBallot].some(p => leaders[p.rat])) continue;
     // Score inline using already-fetched leaders (avoid re-fetch per duel)
     const hostScore = d.hostBallot.filter((p) => leaders[p.rat] === p.personality).length;
     const guestScore = d.guestBallot.filter((p) => leaders[p.rat] === p.personality).length;

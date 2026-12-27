@@ -67,18 +67,17 @@ async function loadFromDisk(): Promise<StoreShape> {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoreShape>;
-    if (!parsed.byWeek || typeof parsed.byWeek !== 'object') return { byWeek: {} };
+    if (!parsed.byWeek || typeof parsed.byWeek !== 'object' || Array.isArray(parsed.byWeek)) throw Error('invalid vote store');
     return { byWeek: parsed.byWeek };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { byWeek: {} };
-    console.error('[characterVoteStore] load failed:', err);
-    return { byWeek: {} };
+    throw err;
   }
 }
 
 async function ensureLoaded(): Promise<StoreShape> {
   if (cache) return cache;
-  if (!loadPromise) loadPromise = loadFromDisk().then((s) => { cache = s; return s; });
+  if (!loadPromise) loadPromise = loadFromDisk().then((s) => { cache = s; return s; }).finally(() => { loadPromise = null });
   return loadPromise;
 }
 
@@ -109,6 +108,9 @@ function evictOldWeeks(s: StoreShape): void {
   for (const w of drop) delete s.byWeek[w];
 }
 
+// Serialize writes and clone only the touched week, voter and character.
+// A failed save must never change the public tally or any live duel score.
+let voteWrites = Promise.resolve();
 /**
  * Cast (or overwrite) the user's ballot for a character this week.
  * Returns { previousPersonality } if user had voted before — caller
@@ -123,12 +125,20 @@ export async function castVote(
   if (!userId || !characterName || !personality) {
     return { ok: false, reason: 'missing required fields' };
   }
-  try {
-    const s = await ensureLoaded();
-    if (!s.byWeek[weekKey]) s.byWeek[weekKey] = { byCharacter: {}, byUserBallot: {} };
-    const week = s.byWeek[weekKey];
-    if (!week.byUserBallot[userId]) week.byUserBallot[userId] = {};
-    const prevPersonality = week.byUserBallot[userId][characterName];
+  const save = voteWrites.then(async () => {
+    const base = await ensureLoaded();
+    const prior = base.byWeek[weekKey];
+    const byUserBallot = { ...prior?.byUserBallot };
+    const ballot = Object.hasOwn(byUserBallot,userId) ? { ...byUserBallot[userId] } : {};
+    const prevPersonality = ballot[characterName];
+    if (prevPersonality === personality) return { ok:true as const, previousPersonality:prevPersonality };
+    const old = prior?.byCharacter[characterName];
+    const next = { votes:{ ...old?.votes }, totalVotes:old?.totalVotes ?? 0 };
+    const week: WeekData = {
+      byCharacter:{...prior?.byCharacter,[characterName]:next},
+      byUserBallot:{...byUserBallot,[userId]:ballot}
+    };
+    const s = {byWeek:{...base.byWeek,[weekKey]:week}};
 
     // Decrement prev tally if any
     if (prevPersonality) {
@@ -141,9 +151,6 @@ export async function castVote(
     }
 
     // Apply new tally
-    if (!week.byCharacter[characterName]) {
-      week.byCharacter[characterName] = { votes: {}, totalVotes: 0 };
-    }
     const tally = week.byCharacter[characterName];
     tally.votes[personality] = (tally.votes[personality] ?? 0) + 1;
     tally.totalVotes += 1;
@@ -151,11 +158,11 @@ export async function castVote(
 
     evictOldWeeks(s);
     await persist(s);
-    return { ok: true, previousPersonality: prevPersonality };
-  } catch (err) {
-    console.error('[characterVoteStore] castVote failed:', err);
-    return { ok: false, reason: 'persist failed' };
-  }
+    cache = s;
+    return {ok:true as const, previousPersonality:prevPersonality};
+  });
+  voteWrites = save.then(() => {}, () => {});
+  return save.catch(() => ({ok:false as const, reason:'unable to save vote'}));
 }
 
 export async function getCharacterVotes(
@@ -174,7 +181,8 @@ export async function getUserBallot(
 ): Promise<{ ballot: Record<string, string>; weekKey: string }> {
   if (!userId) return { ballot: {}, weekKey };
   const s = await ensureLoaded();
-  const ballot = s.byWeek[weekKey]?.byUserBallot?.[userId] ?? {};
+  const voters = s.byWeek[weekKey]?.byUserBallot;
+  const ballot = voters && Object.hasOwn(voters,userId) ? voters[userId] : {};
   return { ballot, weekKey };
 }
 
