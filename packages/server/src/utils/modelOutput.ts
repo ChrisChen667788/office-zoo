@@ -10,9 +10,14 @@ function decode(raw: string): unknown {
 
 const sentence = z.string().trim().min(1).max(1200);
 
-export function readVote(raw: string, voter: string, candidates: { id: string }[]) {
+// A gateway may omit finish_reason on an otherwise complete legacy response.
+// An explicit non-stop reason disqualifies even a syntactically valid prefix.
+export function completeOutput(result: {ok: boolean; finishReason?: string; cancelled?: boolean}) {
+  return result.ok && !result.cancelled && (result.finishReason === undefined || result.finishReason === 'stop');
+}
+export function readVote(raw: string, voter: string, candidates: { id: string }[], abstain: 'skip'|'pass' = 'skip') {
   const value = raw.trim();
-  const target = z.string().refine(id => id === 'skip' ||
+  const target = z.string().refine(id => id === abstain ||
     (id !== voter && candidates.some(c => c.id === id)));
   const parsed = z.object({ vote: target }).strict().safeParse(
     value.startsWith('{') || value.startsWith('```') ? decode(value) : { vote: value },

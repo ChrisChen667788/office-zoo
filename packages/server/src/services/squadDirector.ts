@@ -11,7 +11,7 @@
  * the room.
  */
 
-import { readPlay } from '../utils/modelOutput';
+import { completeOutput, readPlay } from '../utils/modelOutput';
 import { callLLMWithTimeout } from '../utils/llm';
 import {
   SQUAD_DIRECTOR_SYSTEM_PROMPT,
@@ -129,7 +129,7 @@ export async function directSquadStory(opts: {
     temperature: 0.95,
   });
 
-  if (res.ok) {
+  if (completeOutput(res)) {
     const parsed = readPlay(res.text, opts.members.map(m => m.userId));
     if (parsed) return { ...parsed, chemistryHints, chemistryTags };
     console.warn('[squad] invalid model script — using template');

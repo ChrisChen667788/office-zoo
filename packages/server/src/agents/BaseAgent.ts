@@ -4,7 +4,7 @@ import {
   sampleJargonJa, sampleJargonKo,
   type GameLocale,
 } from '@furball/shared';
-import { readVote } from '../utils/modelOutput';
+import { completeOutput, readVote } from '../utils/modelOutput';
 import type { SpeechPreview } from '../utils/speechStream';
 import { callOpeningSpeech, callLLMWithTimeout } from '../utils/llm';
 import { logger } from '../utils/logger';
@@ -1013,7 +1013,7 @@ export class BaseAgent {
       temperature: 0.5,
     });
 
-    if (!res.ok) {
+    if (!completeOutput(res)) {
       agentLog.warn(
         {
           kind: 'vote',
@@ -1056,7 +1056,7 @@ export class BaseAgent {
       temperature: 1.0,
     });
 
-    if (!res.ok) {
+    if (!completeOutput(res)) {
       // Ghost comments are decorative — silently fall back without logging spam
       return this.fallbackGhostComment();
     }
@@ -1093,19 +1093,9 @@ export class BaseAgent {
       temperature: 0.6,
     });
 
-    if (!res.ok) return 'pass';
-
-    const vote = res.text;
-    if (vote === 'pass') return 'pass';
-    const valid = candidates.find((c) => c.id === vote);
-    if (valid) return valid.id;
-    const match = vote.match(/player_\d+/);
-    if (match) {
-      const found = candidates.find((c) => c.id === match[0]);
-      if (found) return found.id;
-    }
-    // Ghost AI defaults to pass if confused (save the vote)
-    return 'pass';
+    if (!completeOutput(res)) return 'pass';
+    // Ambiguous text must not spend the player's single ghost vote.
+    return readVote(res.text, this.playerId, candidates, 'pass') ?? 'pass';
   }
 
   private fallbackGhostComment(): string {

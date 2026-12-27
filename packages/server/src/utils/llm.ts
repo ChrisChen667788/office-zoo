@@ -349,7 +349,7 @@ async function tryMinimaxFallback(
       return null;
     }
     const data = await resp.json() as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
       base_resp?: { status_code?: number; status_msg?: string };
     };
     if (options.abortSignal?.aborted) return null;
@@ -362,7 +362,7 @@ async function tryMinimaxFallback(
     // v6.169.6 — MiniMax-M2 可能把思考写在正文的 <think> 段里,去掉再用
     const text = stripThinkTags(data.choices?.[0]?.message?.content ?? '').text.trim();
     if (!text) return null;
-    return { ok: true, text };
+    return { ok: true, text, finishReason: data.choices?.[0]?.finish_reason };
   } catch {
     if (!options.abortSignal?.aborted) console.warn('[LLM/Minimax] request failed', kind);
     return null;
