@@ -104,6 +104,12 @@ export interface SquadRoom {
    *  both arrays are populated in lock-step by the server; clients
    *  pick which to render based on the active locale. */
   chemistryTags?: ChemistryHint[];
+  /** Optional for older snapshots. The roster stays stable across reconnects. */
+  onlineIds?: string[];
+  /** A rerun is a new performance of the same table. */
+  round?: number;
+  source?: 'preset' | 'model' | 'fallback';
+  endedAt?: number;
   /** Wall-clock for TTL sweeper. */
   createdAt: number;
 }

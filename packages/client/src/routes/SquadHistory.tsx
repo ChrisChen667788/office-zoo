@@ -8,6 +8,8 @@ import Glyph from '../components/ui/Glyph';
 import './history.css';
 interface HistoryEntry {
   roomId: string;
+  round?: number;
+  source?: 'model' | 'preset' | 'fallback';
   endedAt: number;
   members: Array<
     Pick<SquadMember, 'userId' | 'displayName' | 'archetypeId' | 'archetypeName' | 'archetypeEmoji'>
@@ -66,7 +68,7 @@ const date = (ts: number) =>
     hour: '2-digit',
     minute: '2-digit',
   });
-function MemberStats({ member }: { member: Member }) {
+export function MemberStats({ member }: { member: Member }) {
   const { value: s, ...state } = useDeskData(
     '/api/squad/stats/of/' + encodeURIComponent(member.userId),
     decodeStats,
@@ -94,10 +96,10 @@ function MemberStats({ member }: { member: Member }) {
     </>
   );
 }
-function Recap({ entry }: { entry: HistoryEntry }) {
+function Recap({ entry, latest }: { entry: HistoryEntry; latest: HistoryEntry }) {
   const navigate = useNavigate();
   const [now, tick] = useState(Date.now);
-  const expires = entry.endedAt + 30 * 60 * 1000;
+  const expires = latest.endedAt + 30 * 60 * 1000;
   useEffect(() => {
     if (now >= expires) return;
     const id = setTimeout(() => tick(Date.now()), Math.min(60000, expires - now + 1));
@@ -107,6 +109,7 @@ function Recap({ entry }: { entry: HistoryEntry }) {
     <>
       <div className="desk-detail">
         {date(entry.endedAt)} · {entry.actCount} 幕
+        {entry.round && entry.round > 1 ? ' · 第 ' + entry.round + ' 场' : ''}
       </div>
       {entry.scenarioBrief && <p>{entry.scenarioBrief}</p>}
       <h3>{entry.recap?.headline || '这一局没有生成总结'}</h3>
@@ -123,6 +126,9 @@ function Recap({ entry }: { entry: HistoryEntry }) {
         </div>
       )}
       {entry.recap?.closer && <p>{entry.recap.closer}</p>}
+      {latest !== entry && now < expires && (
+        <p className="desk-detail">房间会打开同桌最新的一场。这份回顾会保留。</p>
+      )}
       {now < expires ? (
         <button
           className="desk-btn"
@@ -193,17 +199,30 @@ export default function SquadHistory() {
               <h2>最近 {history.length} 局</h2>
               {start}
             </div>
-            {history.map((e, i) => {
+            {history.map((e) => {
               const mine = e.recap?.awards?.find((a) => a.userId === myId);
               return (
-                <article className="desk-panel desk-stack" key={e.roomId + '-' + i}>
+                <article
+                  className="desk-panel desk-stack"
+                  key={e.roomId + '-' + (e.round ?? 1) + '-' + e.endedAt}
+                >
                   <div className="desk-caption">
                     <span>{date(e.endedAt)}</span>
                     <span>
+                      {e.round && e.round > 1 ? '第 ' + e.round + ' 场 · ' : ''}
                       {e.members.length} 人 · {e.actCount} 幕
                     </span>
                   </div>
                   <h3 className="history-title">{e.recap?.headline || e.scenarioBrief || '即兴攒局'}</h3>
+                  {e.source && (
+                    <div className="desk-detail">
+                      {e.source === 'model'
+                        ? 'AI 编剧'
+                        : e.source === 'preset'
+                          ? '预设剧本'
+                          : '编剧未完成，改用预设'}
+                    </div>
+                  )}
                   {cast(e.members)}
                   <div className="desk-caption">
                     {mine && (
@@ -250,7 +269,14 @@ export default function SquadHistory() {
           onClose={() => select(undefined)}
         >
           <div className="desk-confirm">
-            {'members' in selected ? <Recap entry={selected} /> : <MemberStats member={selected} />}
+            {'members' in selected ? (
+              <Recap
+                entry={selected}
+                latest={history?.find((item) => item.roomId === selected.roomId) ?? selected}
+              />
+            ) : (
+              <MemberStats member={selected} />
+            )}
           </div>
         </Sheet>
       )}

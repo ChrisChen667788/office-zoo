@@ -198,6 +198,9 @@
     border-color 0.16s;
 }
 .desk-btn[data-primary='true'] {
+  /* Enabling swaps both foreground and background. A delayed fill makes
+     the dark label briefly disappear against the disabled surface. */
+  transition-property: border-color;
   background: var(--warm);
   color: #291b0c;
   border-color: #ffd49d;

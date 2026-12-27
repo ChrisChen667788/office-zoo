@@ -6,11 +6,12 @@
  *
  * Failure mode: returns a synthesized fallback story so the squad
  * always has something to read. The fallback is template-driven
- * (per-member dialogue keyed off archetype.commonTactics) — passable
+ * (a distinct part for each seat) — passable
  * but obvious not-LLM, signaling "try again later" without breaking
  * the room.
  */
 
+import { squadPreset } from './squadPreset';
 import { readPlay } from '../utils/modelOutput';
 import { callLLMWithTimeout } from '../utils/llm';
 import {
@@ -30,6 +31,7 @@ import { chatModel } from '../utils/aiClient';
 
 
 interface DirectorResult {
+  source: 'model' | 'fallback';
   acts: SquadAct[];
   recap: SquadRecap;
   /** v3.1.0 — zh-CN chemistry hint strings (also fed into the LLM
@@ -42,6 +44,7 @@ interface DirectorResult {
 export async function directSquadStory(opts: {
   members: SquadMember[];
   scenarioBrief?: string;
+  round?: number;
   /** v6.51 P2 — explicit model override for A/B comparison harnesses.
    *  When set, wins over SQUAD_DIRECTOR_MODEL/env so the squad:ab script
    *  can run the same roster through opus vs sonnet. Production callers
@@ -92,7 +95,7 @@ export async function directSquadStory(opts: {
     `Squad 成员名册(共 ${opts.members.length} 人):\n${roster}` +
     chemistryBlock +
     briefBlock +
-    `\n\n请按格式输出严格 JSON,${SQUAD_ACT_COUNT} 幕 + recap。所有 speakerUserId 必须从上面 id= 那一栏抄一致 (除非用 "narrator")。realLifePrompt.targetUserId 同理。`;
+    `\n\n请按格式输出严格 JSON,${SQUAD_ACT_COUNT} 幕 + recap。每人至少在两幕里有台词，结尾每人一个奖项。所有 speakerUserId 必须从上面 id= 那一栏抄一致 (除非用 "narrator")。realLifePrompt.targetUserId 同理。`;
 
   // v3.5.0 — dedicated SQUAD_DIRECTOR_MODEL env var, default to the
   // strongest reasonable model on the QingYun聚合 proxy ('claude-opus-4-7').
@@ -105,7 +108,7 @@ export async function directSquadStory(opts: {
   // configured base URL:
   //   1. ai-sdk returns 4xx → tryMinimaxFallback() kicks in
   //      (MiniMax-M2 — same path used by every other LLM call)
-  //   2. Both fail → directSquadStory returns fallbackStory(members)
+  //   2. Both fail → directSquadStory returns squadPreset(members)
   //      with the template-driven 5-act arc
   // So a bad SQUAD_DIRECTOR_MODEL value degrades gracefully without
   // blocking the room. Set SQUAD_DIRECTOR_MODEL=<your-model> in .env
@@ -131,66 +134,20 @@ export async function directSquadStory(opts: {
 
   if (res.ok) {
     const parsed = readPlay(res.text, opts.members.map(m => m.userId));
-    if (parsed) return { ...parsed, chemistryHints, chemistryTags };
+    // Valid JSON can still leave a guest out of the show. Enforce the
+    // director brief before replacing the playable rehearsal.
+    if (parsed && opts.members.every(m =>
+      parsed.acts.filter(act => act.beats.some(b => b.speakerUserId === m.userId)).length >= 2 &&
+      parsed.recap.awards.some(a => a.userId === m.userId),
+    )) {
+      return { ...parsed, source: 'model', chemistryHints, chemistryTags };
+    }
     console.warn('[squad] invalid model script — using template');
   }
   // Fallback — templated story so the squad isn't blocked on LLM down.
   // Chemistry hints + tags still flow through so the client can render
   // the "为什么这局特别" chips even when the AI script is the template.
-  return { ...fallbackStory(opts.members), chemistryHints, chemistryTags };
-}
-
-/** Template-driven fallback. Picks each member's archetype catchphrase
- *  and slots it into a generic week-arc structure. Reads as "the LLM
- *  was down" but better than an error toast. */
-function fallbackStory(members: SquadMember[]): DirectorResult {
-  const labels: Record<string, string> = {};
-  for (const m of members) {
-    const arc = m.archetypeId ? findArchetype(m.archetypeId) : null;
-    labels[m.userId] = arc ? `${arc.emoji} ${arc.name} · ${m.displayName}` : `🐀 ${m.displayName}`;
-  }
-
-  const titles = ['周一早会的预言', '茶水间的真相', '下午临时加班通知', '群消息互怼夜', '周五复盘会的反转'];
-
-  const acts: SquadAct[] = Array.from({ length: SQUAD_ACT_COUNT }, (_, i) => {
-    const idx = i + 1;
-    const beats = [
-      { speakerUserId: 'narrator' as const, speakerLabel: '旁白', line: `第 ${idx} 幕 - ${titles[i]}。` },
-      ...members.slice(0, 3).map((m) => {
-        const arc = m.archetypeId ? findArchetype(m.archetypeId) : null;
-        const tactic = arc?.tagline ?? '一切尽在不言中。';
-        return {
-          speakerUserId: m.userId,
-          speakerLabel: labels[m.userId],
-          line: tactic,
-        };
-      }),
-    ];
-    return {
-      index: idx,
-      title: `第 ${idx} 幕 · ${titles[i]}`,
-      beats,
-      realLifePrompt: i === 2 ? {
-        targetUserId: members[Math.min(1, members.length - 1)].userId,
-        prompt: '@你 你今晚还加班吗?',
-      } : undefined,
-    };
-  });
-
-  const recap: SquadRecap = {
-    headline: '这一桌的故事 — AI 编剧暂时离线,模板版凑合看',
-    awards: members.slice(0, 4).map((m, i) => ({
-      userId: m.userId,
-      label: ['💎 MVP', '🎭 戏精', '👻 隐身王', '🦊 老油条'][i] || '✦ 出场',
-      line: labels[m.userId],
-    })),
-    closer: '编剧 AI 在路上,稍后试试 "重新开演" 拿真版本',
-  };
-
-  // v6.25 P4 — fallback path: no chemistry analysis when LLM is
-  // unavailable. Return empty arrays so the DirectorResult contract
-  // is honored end-to-end.
-  return { acts, recap, chemistryHints: [], chemistryTags: [] };
+  return { ...squadPreset(opts.members, opts.round), source: 'fallback', chemistryHints, chemistryTags };
 }
 
 // ────────────────────────────────────────────────────────────────────
