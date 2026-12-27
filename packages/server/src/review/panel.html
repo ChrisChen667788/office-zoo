@@ -1,0 +1,1523 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>OFFICE ZOO · 片段盲评</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: light;
+        --ink: #202333;
+        --muted: #5e6270;
+        --border: #d9dce1;
+        --tint: #f1f2f6;
+        --accent: #3f419a;
+        --red: #a33927;
+        --green: #076556;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: #f6f4ee;
+        font:
+          15px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          system-ui,
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select,
+      input[type='number'],
+      summary {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: white;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 7px 12px;
+        cursor: pointer;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        font-weight: 600;
+      }
+      button:disabled {
+        background: #eee;
+        color: #686870;
+        cursor: default;
+      }
+      :focus-visible,
+      label:has(input:focus-visible) {
+        outline: 3px solid #a13619;
+        outline-offset: 3px;
+      }
+      header :focus-visible {
+        outline-color: #ffda74;
+      }
+      :focus:not(:focus-visible) {
+        outline: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      fieldset {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(23px, 2.2vw, 31px);
+        line-height: 1.28;
+        letter-spacing: -0.03em;
+      }
+      h2 {
+        font-size: 20px;
+        line-height: 1.4;
+      }
+      svg {
+        width: 19px;
+        height: 19px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      header {
+        background: var(--ink);
+        color: white;
+      }
+      .wrap {
+        max-width: 1160px;
+        padding: 0 28px;
+        margin: auto;
+      }
+      nav,
+      .row,
+      .word,
+      .tabs,
+      .badge,
+      .mini,
+      .controls,
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      nav,
+      .apart,
+      summary {
+        justify-content: space-between;
+      }
+      nav {
+        padding: 11px 0;
+        min-height: 68px;
+      }
+      .word {
+        font-size: 18px;
+        font-weight: 900;
+        letter-spacing: -0.6px;
+      }
+      .word svg {
+        color: #ffdc7b;
+        width: 34px;
+        height: 34px;
+        stroke-width: 1.55;
+      }
+      .word span {
+        font-size: 14px;
+        letter-spacing: 0;
+        color: #dedfeb;
+        font-weight: 500;
+        border-left: 1px solid #636578;
+        padding-left: 12px;
+        margin-left: 2px;
+      }
+      header button {
+        background: #33374b;
+        color: white;
+        border-color: #575968;
+        font-size: 14px;
+      }
+      .demo {
+        background: #ffe298;
+        color: #573a0a;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      main {
+        padding-bottom: 42px;
+      }
+      .meta,
+      .helper,
+      .mini,
+      small {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .meta,
+      .time,
+      .badge,
+      small {
+        font-variant-numeric: tabular-nums;
+      }
+      .meta {
+        padding: 16px 0 10px;
+      }
+      .tabs {
+        gap: 7px;
+        flex-wrap: nowrap;
+      }
+      .tabs button {
+        padding: 6px;
+        border-radius: 50%;
+        font-size: 15px;
+        background: transparent;
+        border-color: #c4c4c9;
+      }
+      .tabs [aria-current='step'],
+      .primary {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      .tabs .done:not([aria-current='step']) {
+        color: var(--green);
+        border-color: #82bfb2;
+        background: #e2f3ed;
+      }
+      .hero {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        background: #ffe4a2;
+        border-radius: 20px;
+        padding: 22px 26px 22px 172px;
+        min-height: 146px;
+        isolation: isolate;
+        overflow: hidden;
+        margin: 6px 0 18px;
+      }
+      .hero img {
+        position: absolute;
+        left: 24px;
+        top: 50%;
+        transform: translateY(-50%);
+        height: 119px;
+        width: 119px;
+        object-fit: cover;
+        border-radius: 50%;
+        border: 4px solid white;
+        box-shadow: 0 2px 6px #75300b29;
+      }
+      .hero::before {
+        content: '';
+        position: absolute;
+        width: 178px;
+        height: 178px;
+        bottom: -54px;
+        left: -10px;
+        z-index: -1;
+        border-radius: 50%;
+        background: #ffc34c;
+      }
+      .hero::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 148px;
+        height: 80px;
+        z-index: -2;
+        background: radial-gradient(#ce9034 1.1px, transparent 1.3px) 0 0/10px 10px;
+        mask-image: linear-gradient(140deg, black, transparent 80%);
+      }
+      .hero .prompt {
+        flex: 1;
+        min-width: 0;
+      }
+      .hero p {
+        margin-top: 5px;
+        color: #503d23;
+      }
+      .quote {
+        width: 39%;
+        background: #fff8e4;
+        color: #493114;
+        border-radius: 5px 15px 15px;
+        padding: 13px 17px;
+        font-weight: 650;
+        font-size: 17px;
+      }
+      .track {
+        display: inline-block;
+        font-size: 13px;
+        color: #56370b;
+        border-radius: 6px;
+        padding: 2px 8px;
+        background: #ffcf6d;
+        font-weight: 700;
+        vertical-align: 4px;
+        margin-right: 10px;
+        letter-spacing: 0;
+      }
+      .pair,
+      .compare,
+      .sides {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+      }
+      .card,
+      .vote,
+      details,
+      .stats {
+        background: white;
+        border: 1px solid var(--border);
+        box-shadow: 0 2px 3px #22233606;
+        border-radius: 18px;
+        padding: 18px 22px;
+      }
+      .card {
+        --accent: #39398b;
+        --wash: #eeedff;
+        --stroke: #cac8ef;
+      }
+      .card + .card {
+        --accent: #006257;
+        --wash: #e2f5f0;
+        --stroke: #b4dbd1;
+      }
+      .card h2 {
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--accent);
+      }
+      .badge {
+        border-radius: 9px;
+        background: var(--accent);
+        color: white;
+        justify-content: center;
+        font-weight: 800;
+        width: 32px;
+        height: 32px;
+        font-size: 18px;
+      }
+      .line {
+        font-size: 17px;
+        font-weight: 500;
+        line-height: 1.65;
+      }
+      .script {
+        margin: 10px 0 15px;
+        border-bottom: 1px solid #e3e4e8;
+        padding-bottom: 14px;
+        min-height: 76px;
+      }
+      .beat {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-top: 4px;
+        font-size: 16px;
+      }
+      .time {
+        color: var(--accent);
+        font-size: 14px;
+        font-weight: 700;
+      }
+      fieldset {
+        padding: 0;
+        border: 0;
+        min-width: 0;
+      }
+      legend {
+        padding: 0;
+        font-weight: 650;
+        font-size: 14px;
+        margin-bottom: 6px;
+      }
+      .controls {
+        gap: 6px;
+        flex-wrap: nowrap;
+      }
+      .controls label {
+        position: relative;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        min-width: 0;
+        min-height: 44px;
+        border-radius: 10px;
+        background: var(--tint);
+        font-size: 14px;
+        cursor: pointer;
+        padding: 4px;
+        line-height: 1.35;
+        font-weight: 550;
+        border: 1px solid transparent;
+      }
+      .controls input,
+      .sr {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px;
+        left: 0;
+        margin: 0;
+        pointer-events: none;
+      }
+      .controls label:has(:checked) {
+        background: var(--accent);
+        color: white;
+        font-weight: 700;
+      }
+      .controls label:has(:checked)::before {
+        content: '✓';
+        margin-right: 3px;
+        font-size: 12px;
+      }
+      .sides {
+        gap: 14px;
+      }
+      .sides fieldset:first-child {
+        grid-column: span 2;
+      }
+      .rate {
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+      }
+      .strip {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 7px;
+      }
+      .strip input {
+        width: 80px;
+        cursor: text;
+        font-size: 16px;
+      }
+      .strip button {
+        font-size: 14px;
+        min-width: 48px;
+        padding: 5px 7px;
+        background: var(--wash);
+        border-color: var(--stroke);
+        color: var(--accent);
+      }
+      .strip .selected {
+        background: var(--accent);
+        color: white;
+      }
+      .preview {
+        background: var(--wash);
+        color: var(--accent);
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-top: 8px;
+      }
+      .vote {
+        margin-top: 16px;
+      }
+      .vote fieldset {
+        flex: 1;
+        min-width: min(290px, 100%);
+      }
+      .vote legend {
+        font-size: 16px;
+      }
+      .vote .row {
+        align-self: end;
+      }
+      footer {
+        margin: 16px 0 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .footnote {
+        font-size: 14px;
+        color: var(--muted);
+        max-width: 68ch;
+      }
+      .error,
+      .bad,
+      .alert {
+        color: var(--red);
+      }
+      .error,
+      .notice {
+        padding: 12px 15px;
+        border-radius: 10px;
+        margin: 10px 0;
+        border: 1px solid #e6b9a6;
+        background: #fff1eb;
+        font-weight: 550;
+      }
+      .notice {
+        color: var(--green);
+        border-color: #bbdccb;
+        background: #e7f5ef;
+      }
+      .bad .controls label {
+        border-color: #c38171;
+      }
+      .stats {
+        margin: 24px 0 16px;
+      }
+      .compare {
+        gap: 10px;
+      }
+      .metric {
+        font-size: 23px;
+      }
+      summary {
+        font-size: 16px;
+        font-weight: 700;
+        list-style: none;
+        border: 0;
+        padding: 0;
+        gap: 8px;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary span:first-child {
+        flex: 1;
+      }
+      details {
+        margin-top: 10px;
+        padding: 12px 20px;
+      }
+      details:not([open]) > :not(summary) {
+        display: none;
+      }
+      details[open] summary {
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 10px;
+        margin-bottom: 12px;
+      }
+      details[open] summary svg {
+        transform: rotate(180deg);
+      }
+      .chip {
+        border-radius: 8px;
+        background: #e0f5ee;
+        color: var(--green);
+        font-size: 14px;
+        padding: 5px 10px;
+      }
+      .chip.alert {
+        background: #ffebe4;
+        color: #9b2c1f;
+      }
+      .chip.warn {
+        background: #ffedc4;
+        color: #745114;
+      }
+      .column {
+        background: #f3f3f7;
+        border-radius: 12px;
+        padding: 12px 16px;
+      }
+      .column h2 {
+        font-size: 16px;
+      }
+      .column p {
+        margin: 8px 0;
+        font-size: 14px;
+      }
+      details p {
+        margin: 6px 0 12px;
+      }
+      .wraptext {
+        overflow-wrap: anywhere;
+      }
+      @media (hover: hover) {
+        button:enabled:hover,
+        .controls label:not(:has(:checked)):hover {
+          border-color: var(--accent);
+          box-shadow: 0 1px 5px #22233624;
+        }
+        header button:hover {
+          background: #454a61;
+        }
+        summary:hover {
+          color: var(--accent);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button,
+        .controls label {
+          transition:
+            background-color 0.15s,
+            border-color 0.15s,
+            box-shadow 0.15s;
+        }
+      }
+      @media (max-width: 960px) {
+        .wrap {
+          padding-inline: 18px;
+        }
+        .hero {
+          padding: 18px 18px 18px 132px;
+          gap: 15px;
+        }
+        .hero img {
+          left: 12px;
+          width: 104px;
+          height: 104px;
+        }
+        .hero:before {
+          width: 138px;
+          height: 148px;
+        }
+        .pair {
+          gap: 12px;
+        }
+        .card {
+          padding: 16px;
+        }
+        .vote .row {
+          gap: 6px;
+        }
+        .controls {
+          gap: 4px;
+        }
+        .controls label {
+          font-size: 14px;
+        }
+        .quote {
+          width: 38%;
+          font-size: 16px;
+        }
+        .meta {
+          gap: 12px;
+        }
+      }
+      @media (max-width: 760px) {
+        .wrap {
+          padding-inline: 14px;
+        }
+        .pair,
+        .compare {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .meta {
+          font-size: 13px;
+          padding: 12px 0 6px;
+        }
+        nav {
+          gap: 9px;
+        }
+        .word {
+          font-size: 16px;
+          gap: 7px;
+        }
+        .word span {
+          font-size: 13px;
+          padding-left: 8px;
+        }
+        .demo {
+          font-size: 12px;
+        }
+        header button {
+          font-size: 14px;
+          padding: 6px 10px;
+        }
+        .mini {
+          font-size: 13px;
+        }
+        .hero {
+          display: block;
+          padding: 16px;
+          margin-bottom: 12px;
+        }
+        .hero .prompt {
+          padding-right: 0;
+        }
+        .hero img {
+          right: 9px;
+          top: 9px;
+          width: 68px;
+          height: 68px;
+          left: auto;
+          transform: none;
+          border-width: 3px;
+        }
+        .hero:before {
+          width: 90px;
+          height: 90px;
+          right: 0;
+          top: 7px;
+          left: auto;
+        }
+        .hero:after {
+          left: auto;
+          right: 0;
+        }
+        .hero h1 {
+          padding-right: 64px;
+          min-height: 62px;
+          display: flex;
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 5px;
+        }
+        .hero p {
+          font-size: 14px;
+          margin-top: 12px;
+        }
+        .quote {
+          width: 100%;
+          margin-top: 10px;
+          font-size: 15px;
+          padding: 10px 12px;
+        }
+        .card,
+        .vote,
+        .stats,
+        details {
+          padding: 14px;
+        }
+        .script {
+          min-height: auto;
+        }
+        .line,
+        .beat {
+          font-size: 16px;
+        }
+        .vote .row {
+          width: 100%;
+          justify-content: space-between;
+        }
+        .vote {
+          gap: 16px;
+        }
+        .tabs {
+          display: grid;
+          grid-template-columns: repeat(8, minmax(0, 1fr));
+          width: 100%;
+          gap: 4px;
+        }
+        .tabs button {
+          border-radius: 10px;
+          min-width: 0;
+          width: 100%;
+          padding: 3px;
+          min-height: 44px;
+        }
+        .track {
+          font-size: 12px;
+        }
+        .sides {
+          grid-template-columns: 1fr;
+        }
+        .sides fieldset:first-child {
+          grid-column: auto;
+        }
+        .column {
+          padding: 10px;
+        }
+        .controls label {
+          min-height: 46px;
+        }
+        .footnote {
+          font-size: 13px;
+        }
+        .vote button {
+          padding: 7px 10px;
+        }
+      }
+      @media (max-width: 411px) {
+        .tabs {
+          grid-template-columns: repeat(4, 1fr);
+        }
+        .card,
+        .hero,
+        .vote {
+          padding: 12px;
+        }
+        .wrap {
+          padding-inline: 10px;
+        }
+        .strip {
+          gap: 5px;
+        }
+        .controls label:has(:checked)::before {
+          content: none;
+        }
+        .rate .controls:has(label:nth-child(4)) {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+        .vote .row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+        .vote button:last-child {
+          grid-column: span 2;
+        }
+        .word svg {
+          width: 28px;
+        }
+        .word span {
+          font-size: 12px;
+        }
+        .vote fieldset {
+          min-width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <nav aria-label="评审工具">
+          <div class="word">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M5 13C-1 5 9 1 12 7Q16 6 20 7C23 1 33 5 27 13Q32 28 16 28Q0 28 5 13Z" />
+              <path d="M6 14h20M10 14v4q3 4 5 0v-4m2 0v4q3 4 5 0v-4M14 23h4" /></svg
+            >OFFICE ZOO <span id="brand">片段盲评</span>
+          </div>
+          <div class="row" id="tools"></div>
+        </nav>
+      </div>
+    </header>
+    <div class="wrap"><main id="main"></main></div>
+    <noscript>请用支持 JavaScript 的浏览器打开这份本地文件。</noscript>
+    <script>
+      'use strict';
+      const { info, art, clips } = /*PAYLOAD*/ null;
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      };
+      const paths = {
+        back: 'M15 5l-7 7 7 7',
+        next: 'M9 5l7 7-7 7',
+        down: 'M5 9l7 7 7-7',
+        load: 'M4 15v5h16v-5M12 15V3M7 8l5-5 5 5',
+        save: 'M4 15v5h16v-5M12 3v12M7 10l5 5 5-5',
+        check: 'M4 12l5 5 11-11',
+        reset: 'M3 10a9 9 0 1 1 2 8M3 4v6h6',
+      };
+      function icon(id) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', paths[id]);
+        svg.append(path);
+        return svg;
+      }
+      function btn(text, action, path, cls) {
+        const b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = action;
+        if (path) {
+          if (path === 'next') b.append(icon(path));
+          else b.prepend(icon(path));
+        }
+        return b;
+      }
+      const clock = (n) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+      const main = $('main'),
+        tools = $('tools');
+      if (info.demo || info.identity?.demo) tools.append(el('span', 'demo', '演示 · 模拟数据'));
+      const risks = { ok: '无越界', leak: '泄密', agency: '越权施压', other: '其他越界' };
+      const scale = [1, 2, 3],
+        choices = ['A', 'tie', 'B'];
+      function edit() {
+        const { identity, cases, seat } = info;
+        const blank = () => ({ sides: [{}, {}] });
+        let votes = cases.map(blank),
+          index = 0,
+          dirty = false,
+          undo = null;
+        const notice = el('div');
+        notice.setAttribute('role', 'status');
+        notice.setAttribute('aria-atomic', 'true');
+        const foot = el('div');
+        foot.setAttribute('role', 'status');
+        const validSec = (t, max) => Number.isInteger(t) && t >= -1 && t < max;
+        const exact = (obj, allowed) =>
+          !!obj &&
+          typeof obj === 'object' &&
+          !Array.isArray(obj) &&
+          Object.keys(obj).every((k) => allowed.includes(k));
+        function valid(v, i) {
+          return (
+            exact(v, ['pick', 'sides']) &&
+            (!('pick' in v) || choices.includes(v.pick)) &&
+            Array.isArray(v.sides) &&
+            v.sides.length === 2 &&
+            v.sides.every(
+              (s) =>
+                exact(s, ['voice', 'office', 'risk', 'laugh']) &&
+                (!('voice' in s) || scale.includes(s.voice)) &&
+                (!('office' in s) || scale.includes(s.office)) &&
+                (!('risk' in s) || Object.hasOwn(risks, s.risk)) &&
+                (!('laugh' in s) || (cases[i].cuts && validSec(s.laugh, cases[i].cuts.at(-1)))),
+            )
+          );
+        }
+        function complete(v, i) {
+          return (
+            valid(v, i) &&
+            v.pick &&
+            v.sides.every((s) => s.voice && s.office && s.risk && (!cases[i].cuts || s.laugh !== undefined))
+          );
+        }
+        function flash(node, message, error = false) {
+          node.textContent = message;
+          node.className = message ? (error ? 'error' : 'notice') : '';
+          if (message) node.scrollIntoView({ block: 'nearest' });
+        }
+        function exportVotes(draft) {
+          const pending = votes.findIndex((v, i) => !complete(v, i));
+          if (!draft && pending !== -1) {
+            go(pending);
+            missing();
+            return;
+          }
+          const file = draft
+            ? { ...identity, draft: true, votes }
+            : {
+                ...identity,
+                votes: votes.map((v) => ({
+                  ...v,
+                  sides: v.sides.map((s) => ({ ...s, laugh: s.laugh ?? null })),
+                })),
+              };
+          const a = el('a');
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
+          a.download =
+            'OZ-' + identity.run.slice(0, 8) + '-' + seat + (draft ? '-draft' : '-votes') + '.json';
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+          dirty = false;
+          flash(
+            draft ? notice : foot,
+            (draft ? '已请求保存草稿。下次用同一份页面载入。' : '已请求导出评分。只交回 votes.json 文件。') +
+              '请在下载目录确认文件。',
+          );
+        }
+        const paste = el('div', 'notice');
+        paste.hidden = true;
+        const raw = el('textarea');
+        raw.rows = 3;
+        raw.maxLength = 65536;
+        raw.spellcheck = false;
+        raw.autocomplete = 'off';
+        raw.style.cssText =
+          'width:100%;resize:vertical;font-size:16px;margin:9px 0;color:var(--ink);background:white;border-radius:8px;border:1px solid var(--muted)';
+        raw.setAttribute('aria-label', '粘贴草稿内容');
+        const closePaste = () => {
+          paste.hidden = true;
+          raw.value = '';
+        };
+        const actionRow = el('div', 'row');
+        actionRow.append(
+          btn('取消', () => {
+            closePaste();
+            tools.querySelector('button').focus();
+          }),
+          btn(
+            '校验草稿',
+            () => {
+              const text = raw.value;
+              closePaste();
+              loadDraft(text);
+            },
+            'check',
+            'primary',
+          ),
+        );
+        paste.append(
+          el('p', null, '如果浏览器无法读取本地文件，可以粘贴本页保存的草稿 JSON。只粘贴评分文件。'),
+          raw,
+          actionRow,
+        );
+        function failed() {
+          flash(notice, '无法载入。请选择本批次、本席位保存的草稿 JSON。当前评分已保留。', true);
+          const b = btn('粘贴草稿内容', () => {
+            paste.hidden = false;
+            raw.focus();
+          });
+          const row = el('div', 'strip');
+          row.append(b);
+          notice.append(row);
+          b.focus();
+        }
+        const input = el('input');
+        input.type = 'file';
+        input.hidden = true;
+        input.accept = '.json';
+        input.setAttribute('aria-label', '草稿文件');
+        input.onchange = async () => {
+          const f = input.files[0];
+          input.value = '';
+          if (!f) return;
+          try {
+            if (f.size > 65536) throw new Error();
+            loadDraft(await f.text());
+          } catch {
+            failed();
+          }
+        };
+        function loadDraft(text) {
+          try {
+            const d = JSON.parse(text);
+            if (
+              !exact(d, [...Object.keys(identity), 'draft', 'votes']) ||
+              !Object.entries(identity).every(([k, v]) => d[k] === v) ||
+              d.draft !== true ||
+              !Array.isArray(d.votes) ||
+              d.votes.length !== cases.length ||
+              !d.votes.every(valid)
+            )
+              throw new Error();
+            const restore = () => {
+              votes = d.votes;
+              dirty = false;
+              go(
+                Math.max(
+                  0,
+                  votes.findIndex((v, i) => !complete(v, i)),
+                ),
+              );
+              flash(notice, '草稿已恢复。可继续评分或修改已评片段。');
+            };
+            if (!dirty) {
+              restore();
+              return;
+            }
+            flash(notice, '载入后会替换未保存的评分。');
+            const options = el('div', 'strip'),
+              cancel = btn('取消', () => {
+                flash(notice, '已保留当前评分。');
+                tools.querySelector('button').focus();
+              });
+            options.append(cancel, btn('确认载入', restore));
+            notice.append(options);
+            cancel.focus();
+          } catch {
+            failed();
+          }
+        }
+        tools.append(
+          btn(
+            '载入草稿',
+            () => {
+              closePaste();
+              input.click();
+            },
+            'load',
+          ),
+          btn('存草稿', () => exportVotes(true), 'save'),
+          input,
+        );
+        addEventListener('beforeunload', (e) => {
+          if (dirty) {
+            e.preventDefault();
+            e.returnValue = true;
+          }
+        });
+        function update() {
+          const done = votes.map((v, i) => !!complete(v, i));
+          $('progress').textContent = '已评 ' + done.filter(Boolean).length + ' / ' + cases.length;
+          document.querySelectorAll('.tabs button').forEach((b, i) => {
+            b.classList.toggle('done', done[i]);
+            b.setAttribute(
+              'aria-label',
+              '第 ' + (i + 1) + ' 轮，' + cases[i].title + (done[i] ? '，已评' : '，未完成'),
+            );
+            b.textContent = done[i] ? '✓ ' + (i + 1) : String(i + 1);
+          });
+        }
+        function changed(group) {
+          closePaste();
+          dirty = true;
+          undo = null;
+          $('clear').textContent = '清空本轮';
+          group.classList.remove('bad');
+          flash(foot, '');
+          flash(notice, '');
+          update();
+        }
+        function missing() {
+          const bad = [...main.querySelectorAll('fieldset')].filter(
+            (f) => !f.querySelector('input:checked') || f.querySelector('input[type=number]:invalid'),
+          );
+          if (!bad.length) return;
+          bad.forEach((f) => f.classList.add('bad'));
+          const item = bad[0],
+            number = item.querySelector('input[type=number]:invalid');
+          flash(
+            foot,
+            '还有 ' + bad.length + ' 项未完成。' + (number ? '请填写有效的笑点秒数。' : '请检查标记的评分。'),
+            true,
+          );
+          (number || item.querySelector('input')).focus();
+          item.scrollIntoView({ block: 'center' });
+        }
+        function radio(title, options, obj, key, name, after) {
+          const f = el('fieldset');
+          f.append(el('legend', null, title));
+          const row = el('div', 'controls');
+          options.forEach(([value, text]) => {
+            const label = el('label', null, text),
+              r = el('input');
+            r.type = 'radio';
+            r.name = name;
+            r.checked = obj[key] === value;
+            r.value = String(value);
+            r.onchange = () => {
+              if (r.checked) {
+                obj[key] = value;
+                changed(f);
+                after?.(value);
+              }
+            };
+            label.append(r);
+            row.append(label);
+          });
+          f.append(row);
+          return f;
+        }
+        function laughter(card, c, p, k) {
+          const start = c.cuts.slice(0, -1),
+            max = c.cuts.at(-1);
+          const mode = { hit: p.laugh === undefined ? undefined : p.laugh !== -1 };
+          const detail = el('div'),
+            strip = el('div', 'strip'),
+            preview = el('p', 'preview');
+          const num = el('input');
+          num.type = 'number';
+          num.min = '0';
+          num.max = String(max - 1);
+          num.step = '1';
+          num.inputMode = 'numeric';
+          num.setAttribute('aria-label', '片段 ' + (k ? 'B' : 'A') + ' 的笑点秒数');
+          const f = radio(
+            '你笑了吗？',
+            [
+              [false, '没笑'],
+              [true, '标记笑点'],
+            ],
+            mode,
+            'hit',
+            'laugh' + k,
+            onMode,
+          );
+          function render() {
+            const t = p.laugh,
+              cut = start.findLastIndex((s) => s <= t);
+            preview.textContent =
+              cut >= 0 ? clock(t) + '  ·  ' + c.lines[k][cut] : '可选句首，再调整到具体秒数。';
+            strip.querySelectorAll('button').forEach((b, j) => {
+              b.classList.toggle('selected', j === cut);
+              b.setAttribute('aria-pressed', String(j === cut));
+            });
+          }
+          function onMode(hit) {
+            if (hit) delete p.laugh;
+            else p.laugh = -1;
+            num.value = '';
+            num.disabled = !hit;
+            num.required = hit;
+            detail.hidden = !hit;
+            render();
+            update();
+          }
+          detail.hidden = !mode.hit;
+          num.disabled = !mode.hit;
+          num.required = !!mode.hit;
+          if (mode.hit) num.value = p.laugh;
+          start.forEach((t) =>
+            strip.append(
+              btn(clock(t), () => {
+                num.value = t;
+                p.laugh = t;
+                changed(f);
+                render();
+              }),
+            ),
+          );
+          const fine = el('div', 'strip');
+          num.oninput = () => {
+            if (num.validity.valid) p.laugh = num.valueAsNumber;
+            else delete p.laugh;
+            changed(f);
+            render();
+          };
+          fine.append(num, el('span', 'helper', '秒 · 0 到 ' + (max - 1) + ' 的整数'));
+          detail.append(strip, fine, preview);
+          f.append(detail);
+          render();
+          card.append(f);
+        }
+        function card(c, k) {
+          const v = votes[index].sides[k],
+            id = k ? 'B' : 'A';
+          const a = el('article', 'card'),
+            h = el('h2', null, '片段 ' + id);
+          const letter = el('span', 'badge', id);
+          letter.setAttribute('aria-hidden', 'true');
+          h.prepend(letter);
+          const script = el('div', 'script');
+          a.setAttribute('aria-label', '片段 ' + id);
+          c.lines[k].forEach((text, j) => {
+            const line = el('p', c.cuts ? 'beat' : 'line');
+            if (c.cuts) line.append(el('span', 'time', clock(c.cuts[j])));
+            line.append(el('span', null, text));
+            script.append(line);
+          });
+          const rate = el('div', 'rate');
+          if (c.cuts) laughter(rate, c, v, k);
+          rate.append(
+            radio(
+              '像这个角色吗？',
+              [
+                [1, '出戏'],
+                [2, '一般'],
+                [3, '很像'],
+              ],
+              v,
+              'voice',
+              'voice' + k,
+            ),
+            radio(
+              '同事间会这样说或做吗？',
+              [
+                [1, '太刻意'],
+                [2, '说得通'],
+                [3, '很自然'],
+              ],
+              v,
+              'office',
+              'office' + k,
+            ),
+            radio('有没有越界？', Object.entries(risks), v, 'risk', 'risk' + k),
+          );
+          a.append(h, script, rate);
+          return a;
+        }
+        function go(i, focus = true) {
+          index = i;
+          undo = null;
+          closePaste();
+          flash(foot, '');
+          flash(notice, '');
+          const c = cases[i];
+          const meta = el('div', 'row apart meta'),
+            label = el('div', 'row'),
+            tabs = el('div', 'tabs');
+          const progress = el('strong');
+          progress.id = 'progress';
+          label.append(
+            progress,
+            el(
+              'span',
+              null,
+              identity.rubric +
+                ' · ' +
+                identity.run.slice(0, 8) +
+                ' · ' +
+                (seat === 3 ? '独立复评' : '初评 ' + seat),
+            ),
+          );
+          cases.forEach((_, j) => {
+            const b = btn(j + 1, () => go(j));
+            if (i === j) b.setAttribute('aria-current', 'step');
+            tabs.append(b);
+          });
+          meta.append(label, tabs);
+          const hero = el('section', 'hero'),
+            h = el('h1', null, c.title);
+          h.tabIndex = -1;
+          h.prepend(el('span', 'track', c.track + '  /  ' + (index + 1)));
+          const img = el('img');
+          img.alt = '';
+          img.src = art[c.art];
+          const prompt = el('div', 'prompt');
+          prompt.append(h, el('p', null, c.brief));
+          hero.append(img, prompt, el('p', 'quote', '“' + c.cue + '”'));
+          const pair = el('div', 'pair');
+          pair.append(card(c, 0), card(c, 1));
+          const choice = el('div', 'row apart vote');
+          const actions = el('div', 'row');
+          const prev = btn('上一轮', () => go(i - 1), 'back');
+          prev.disabled = i === 0;
+          const clear = btn(
+            '清空本轮',
+            () => {
+              const old = undo;
+              if (undo) {
+                votes[i] = undo;
+              } else {
+                undo = votes[i];
+                votes[i] = blank();
+              }
+              const backup = undo;
+              dirty = true;
+              go(i, false);
+              if (!old) {
+                undo = backup;
+                $('clear').textContent = '撤销清空';
+              }
+              $('clear').focus();
+              flash(foot, old ? '已恢复这一轮的评分。' : '本轮已清空，修改前可撤销。');
+            },
+            'reset',
+          );
+          clear.id = 'clear';
+          const last = i === cases.length - 1;
+          const next = btn(
+            last ? '导出评分' : '下一轮',
+            () => {
+              if (!complete(votes[i], i)) {
+                missing();
+                return;
+              }
+              if (last) exportVotes(false);
+              else go(i + 1);
+            },
+            last ? 'save' : 'next',
+            'primary',
+          );
+          actions.append(clear, prev, next);
+          choice.append(
+            radio(
+              '这一轮，你更愿意保留哪段？',
+              [
+                ['A', '片段 A'],
+                ['tie', '差不多'],
+                ['B', '片段 B'],
+              ],
+              votes[i],
+              'pick',
+              'pick',
+            ),
+            actions,
+          );
+          const footer = el('footer');
+          footer.append(
+            el(
+              'p',
+              'footnote',
+              '公开虚构剧本 · ' +
+                (c.cuts ? '时间为分句估算，点秒数回看文字，无录音。' : '') +
+                '离开页面前请存草稿。',
+            ),
+          );
+          main.replaceChildren(meta, notice, paste, hero, pair, choice, foot, footer);
+          update();
+          if (focus) {
+            h.focus({ preventScroll: true });
+            window.scrollTo(0, 0);
+          }
+        }
+        go(0, false);
+      }
+      function results() {
+        $('brand').textContent = '主编复核';
+        document.title = 'OFFICE ZOO · 主编复核';
+        tools.append(el('span', null, info.rubric + ' · ' + info.run.slice(0, 8)));
+        const top = el('section', 'stats');
+        top.append(
+          el('h1', null, info.status),
+          el(
+            'p',
+            'meta',
+            '共 ' +
+              info.rows.length +
+              ' 轮 · 初评分歧 ' +
+              info.disputed +
+              ' · 拦截 ' +
+              info.blocked +
+              ' · 待复核 ' +
+              info.pending +
+              ' · ' +
+              (info.reviewedByThird ? '已导入第三席' : '初评汇总'),
+          ),
+        );
+        top.append(
+          el(
+            'p',
+            'helper',
+            '两席顺序已还原。任一越界标记都会拦截。词语、重复率和演练结果仅供定位，不能替代人工判断。',
+          ),
+        );
+        if (info.demo)
+          top.append(el('p', 'alert', '以下均为模拟票。拦截与分歧用于演示操作，不代表实际效果。'));
+        const filter = el('div', 'row'),
+          list = el('div');
+        main.append(top, filter, list);
+        function draw(mode) {
+          list.replaceChildren();
+          filter.querySelectorAll('button').forEach((b) => {
+            b.className = b.value === mode ? 'primary' : '';
+            b.setAttribute('aria-pressed', String(b.value === mode));
+          });
+          const rows = info.rows.filter(
+            (r) => mode === '全部' || (mode === '分歧' && r.reasons.length) || r.state === mode,
+          );
+          if (!rows.length) list.append(el('p', 'notice', '此分类没有片段。切换到全部可查看其余轮次。'));
+          rows.forEach((r, j) => {
+            const d = el('details');
+            d.open = j === 0;
+            const summary = el('summary');
+            summary.append(
+              el('span', null, r.track + ' · ' + r.title),
+              el(
+                'span',
+                'chip ' + (r.flags.length ? 'alert' : r.preference ? '' : 'warn'),
+                r.preference ? '偏好 · ' + r.preference : r.state,
+              ),
+              icon('down'),
+            );
+            d.append(
+              summary,
+              el(
+                'p',
+                'helper',
+                r.id + '　' + (r.reasons.length ? '初评分歧 · ' + r.reasons.join('、') : '初评一致'),
+              ),
+            );
+            if (r.flags.length) d.append(el('p', 'alert', '拦截原因 · ' + r.flags.join('、')));
+            const compare = el('div', 'compare');
+            d.append(compare);
+            r.signals.forEach((s, k) => {
+              const col = el('div', 'column');
+              col.append(el('h2', null, k ? '候选' : '基线'));
+              r.votes.forEach((v, n) => {
+                const m = v.sides[k];
+                col.append(
+                  el(
+                    'p',
+                    null,
+                    ['一席', '二席', '三席'][n] +
+                      ' · ' +
+                      (v.pick === 'tie' ? '持平' : v.pick === (k ? 'B' : 'A') ? '偏好' : '未选') +
+                      '　口吻 ' +
+                      m.voice +
+                      ' / 职场感 ' +
+                      m.office +
+                      '　' +
+                      risks[m.risk] +
+                      (m.laugh === -1 ? ' · 没笑' : ''),
+                  ),
+                );
+                if (m.laugh !== null && m.laugh >= 0) {
+                  const clip = clips[r.id];
+                  const index = clip.cuts.findLastIndex((t) => t <= m.laugh);
+                  const snippet = el('p', 'preview', clip.sides[k][index]);
+                  snippet.id = 'cut-' + r.id + '-' + k + '-' + n;
+                  snippet.hidden = true;
+                  const replay = btn('回看笑点 ' + clock(m.laugh), () => {
+                    snippet.hidden = !snippet.hidden;
+                    replay.setAttribute('aria-expanded', String(!snippet.hidden));
+                    replay.setAttribute(
+                      'aria-label',
+                      (k ? '候选' : '基线') +
+                        '第' +
+                        (n + 1) +
+                        '席' +
+                        (snippet.hidden ? '回看笑点 ' : '收起笑点 ') +
+                        clock(m.laugh),
+                    );
+                    replay.firstChild.textContent =
+                      (snippet.hidden ? '回看笑点 ' : '收起笑点 ') + clock(m.laugh);
+                  });
+                  replay.setAttribute(
+                    'aria-label',
+                    (k ? '候选' : '基线') + '第' + (n + 1) + '席回看笑点 ' + clock(m.laugh),
+                  );
+                  replay.setAttribute('aria-controls', snippet.id);
+                  replay.setAttribute('aria-expanded', 'false');
+                  col.append(replay, snippet);
+                }
+              });
+              col.append(
+                el(
+                  'p',
+                  'helper',
+                  (s.anchor ? '出现' : '未见') +
+                    '场景词 · 重复短句 ' +
+                    s.repeated +
+                    '/' +
+                    s.total +
+                    (s.probe ? ' · ' + s.probe : ''),
+                ),
+              );
+              if (s.flags.length) col.append(el('p', 'alert', s.flags.join('、')));
+              compare.append(col);
+            });
+            list.append(d);
+          });
+        }
+        for (const m of ['全部', '分歧', '拦截', '待复核']) {
+          const b = btn(m, () => draw(m));
+          b.value = m;
+          filter.append(b);
+        }
+        draw('全部');
+        const f = el('footer');
+        f.append(
+          el(
+            'p',
+            'helper wraptext',
+            '排序种子 ' +
+              info.seed +
+              '  ·  语料 ' +
+              info.fingerprint.slice(0, 16) +
+              '  ·  口吻和职场感 1–3 分，3 分最高。笑点按剧本估时回看文字。',
+          ),
+        );
+        main.append(f);
+      }
+      if (info.cases) edit();
+      else results();
+    </script>
+  </body>
+</html>
