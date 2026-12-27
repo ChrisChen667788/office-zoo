@@ -1,3 +1,5 @@
+import {useT} from '../../utils/i18n';
+import {roomText} from '../game/relationshipModel';
 import Glyph from '../ui/Glyph';
 /**
  * RoleLegend — toggleable side panel showing all roles grouped by faction.
@@ -78,6 +80,7 @@ const FACTIONS: FactionDef[] = [
 ];
 
 export default function RoleLegend() {
+  const {t:roomLabel}=roomText(useT().locale);
   const [open, setOpen] = useState(false);
 
   return (
@@ -85,7 +88,7 @@ export default function RoleLegend() {
       {/* Trigger button — fixed on the right edge, low-key */}
       <button
         onClick={() => setOpen(true)}
-        aria-label="查看角色图鉴"
+        aria-label={roomLabel('查看角色图鉴','Role guide','役職一覧','역할 안내')}
         className="oz-legend fixed right-4 bottom-20 z-40 rounded-full px-3 py-2 text-xs font-bold tracking-wide flex items-center gap-1.5 transition hover:scale-105"
         style={{
           background: 'rgba(15, 14, 46, 0.85)',
@@ -95,7 +98,7 @@ export default function RoleLegend() {
           backdropFilter: 'blur(10px)',
         }}
       >
-        <Glyph name="book" size={17}/>图鉴
+        <Glyph name="book" size={17}/>{roomLabel('图鉴','Roles','役職','역할')}
       </button>
 
       <AnimatePresence>

@@ -1,3 +1,7 @@
+import Sheet from '../components/ui/Sheet';
+import { JoinSheet, roleWords } from '../components/game/JoinSheet';
+import { roomText } from '../components/game/relationshipModel';
+import { useT } from '../utils/i18n';
 import { BallotCurtain, TestimonyProgress, type BallotResult } from '../components/game/BallotCurtain';
 import { useEffect, useState, useRef, useCallback, useReducer } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
@@ -68,6 +72,12 @@ interface EventLogEntry {
 export default function Classic() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
+  const roomLocale=useT().locale;
+  const {t:copy}=roomText(roomLocale);
+  const [joinResult,setJoinResult]=useState<{ok:boolean; reason?:string}>();
+  const guestTrigger=useRef<HTMLButtonElement>(null);
+  const seatTrigger=useRef<HTMLButtonElement>(null);
+  const [manualInvite,setManualInvite]=useState(false);
   const entry = useLocation();
   const trial = !!gameId && entry.state?.presetGame === gameId;
 
@@ -173,6 +183,8 @@ export default function Classic() {
     setSendingGuest(false);
     setMyRole(null);
     setGuestOpen(false);
+    setManualInvite(false);
+    setJoinResult(undefined);
     return releaseReceipt;
   }, [gameId]);
   useEffect(() => {
@@ -411,6 +423,7 @@ export default function Classic() {
     // ── v6.127 · Phase C 真人场边嘉宾 ─────────────────────────────────
     'game:role_claims': (data: { taken: Record<string, boolean> }) => setRoleTaken(data.taken ?? {}),
     'game:role_claim_result': (data: { ok: boolean; roleId: string; reason?: string }) => {
+      setJoinResult(data);
       if (data.ok) {
         setMyRole(data.roleId as HumanRoleId);
         setGuestOpen(false);
@@ -436,12 +449,12 @@ export default function Classic() {
       setSendingGuest(false);
       if (data.ok) {
         setGuestInput(value => value === sent.text ? '' : value);
-        setGuestStatus('已发到本桌');
+        setGuestStatus(copy('已发到本桌','Sent','送信済み','전송됨'));
         return;
       }
       if (data.reason === 'no_role') setMyRole(null);
-      const error = data.reason === 'rate_limited' ? '发言太快，请稍后再试。'
-        : data.reason === 'round_cap' ? '本轮发言次数已用完，下轮可继续。'
+      const error = data.reason === 'rate_limited' ? copy('发言太快，请稍后再试。','Try again shortly.','少し待ってください。','잠시 후 다시 시도하세요.')
+        : data.reason === 'round_cap' ? copy('本轮发言次数已用完，下轮可继续。','Try again next round.','次のラウンドで発言できます。','다음 라운드에서 발언할 수 있어요.')
         : data.reason === 'no_role' ? '请重新选择嘉宾身份。' : '没有发出，草稿已保留。';
       setGuestStatus(error);
       pushEvent('system', error);
@@ -453,6 +466,7 @@ export default function Classic() {
 
     // 占座回执
     'game:claim_seat_result': (data: { ok: boolean; reason?: string }) => {
+      setJoinResult(data);
       if (!data.ok) {
         const msg = data.reason === 'seats_full' ? '🪑 席位已满,换局再占'
           : data.reason === 'seat_taken' ? '🪑 这个席位刚被别人抢了'
@@ -951,8 +965,8 @@ export default function Classic() {
         borderBottom: '1px solid rgba(76,158,255,0.1)',
       }}>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-          <button className="oz-exit" onClick={()=>navigate('/')} aria-label="返回大厅">
-            <Glyph name="back"/><span>大厅</span>
+          <button className="oz-exit" onClick={()=>navigate('/')} aria-label={copy('返回大厅','Lobby','ロビー','로비')}>
+            <Glyph name="back"/><span>{copy('大厅','Lobby','ロビー','로비')}</span>
           </button>
           {/* v6.98 — stigma caption chip(崩坏 3 「STIGMA · TYPE」风) */}
           <span style={{ ...stigmaChipStyle('frost'), fontVariantNumeric: 'tabular-nums' }}>ROUND {round}</span>
@@ -961,24 +975,25 @@ export default function Classic() {
             title="名单与地图定位" onKeyDown={event => {
               if (event.key === 'Escape' && followed && !rosterOpen) clearChoice();
             }}
-            aria-label={`查看在职名单，${alive} 人在职，共 ${players.length} 人，可在地图定位`}
+            aria-label={copy('查看在职名单','Show roster','名簿を表示','명단 보기')+' '+alive+'/'+players.length}
             onClick={()=>setRosterOpen(true)}>
-            <Glyph name={followed ? 'locate' : 'people'} size={16}/>{alive}/{players.length} 在职
+            <Glyph name={followed ? 'locate' : 'people'} size={16}/>{alive}/{players.length} {copy('在职','left','在籍','생존')}
           </button>
           {/* v6.129 — 邀请朋友同房旁观/上桌:复制房间链接(/classic/:gameId 本就可深链加入) */}
           <button
-            onClick={() => {
-              navigator.clipboard?.writeText(window.location.href)
-                .then(() => pushEvent('system', '🔗 房间链接已复制 — 发给朋友一起看戏/上桌'))
-                .catch(() => pushEvent('system', `🔗 复制失败,手动分享地址:${window.location.href}`));
+            onClick={async () => {
+              try{
+                await navigator.clipboard.writeText(window.location.href);
+                pushEvent('system',copy('已复制房间链接','Room link copied','リンクをコピーしました','링크 복사 완료'));
+              }catch{setManualInvite(true)}
             }}
-            title="复制房间链接,朋友打开即进同一局(可旁观、可上桌当嘉宾)"
+            title={copy('复制房间链接','Copy room link','リンクをコピー','방 링크 복사')}
             style={{
               fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 999, cursor: 'pointer',
               color: 'rgba(127,212,255,0.85)', background: 'rgba(127,212,255,0.08)',
               border: '1px solid rgba(127,212,255,0.3)',
             }}>
-            邀请
+            {copy('邀请','Invite','招待','초대')}
           </button>
         </div>
 
@@ -1354,14 +1369,14 @@ export default function Classic() {
         {myRole ? (
           <div className="oz-guest-compose">
             <div className="oz-guest-title">
-              <strong>{HUMAN_ROLES.find(r => r.id === myRole)?.label}</strong>
-              <span>{publicTopics ? '全桌可见 · 导演选题' : '全桌可见 · AI 可读'}</span>
+              <strong>{roleWords(copy)[myRole][0]}</strong>
+              <span>{publicTopics ? '全桌可见 · 导演选题' : copy('全桌可见 · AI 可读','Public · AI can read','全員と AI に公開','전체와 AI에 공개')}</span>
               <button type="button" disabled={sendingGuest} onClick={() => {
                 socket.emit('game:release_role');
                 setMyRole(null);
                 setGuestInput('');
                 setGuestStatus('');
-              }} aria-label="退出嘉宾席">退下</button>
+              }} aria-label={copy('退出嘉宾席','Leave guest seat','ゲストを退出','게스트 나가기')}>{copy('退下','Leave','退出','나가기')}</button>
             </div>
             <div className="oz-guest-field">
               <input
@@ -1372,56 +1387,29 @@ export default function Classic() {
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) sendGuestLine();
                 }}
-                aria-label={publicTopics ? '公开发言，全桌可见' : '场边发言'}
-                placeholder={publicTopics ? '追问时间、路线或证据…' : '说说你的看法…'}
+                aria-label={publicTopics ? '公开发言，全桌可见' : copy('场边发言','Guest message','ゲスト発言','게스트 발언')}
+                placeholder={publicTopics ? '追问时间、路线或证据…' : copy('说说你的看法…','Add a comment…','コメントを入力…','의견 남기기…')}
               />
               <MicButton value={guestInput} onChange={v => { setGuestInput(v.slice(0, 120)); setGuestStatus(''); }}
                 maxLen={120} style={{ width: 44, height: 44, borderRadius: 12 }}
                 onMessage={msg => setGuestStatus(msg)} />
-              <button type="button" aria-label="发送发言" className="oz-guest-submit"
+              <button type="button" aria-label={copy('发送发言','Send','送信','보내기')} className="oz-guest-submit"
                 disabled={!connected || !guestInput.trim() || sendingGuest || phase === 'game_over'}
                 onClick={sendGuestLine}>
                 <Glyph name="send" size={19} />
               </button>
             </div>
             <div className="oz-guest-caption">
-              <span role="status">{sendingGuest ? '正在发送…' : guestStatus}</span>
+              <span role="status">{sendingGuest ? copy('正在发送…','Sending…','送信中…','전송 중…') : guestStatus}</span>
               <span>{guestInput.length} / 120</span>
             </div>
           </div>
-        ) : guestOpen ? (
-          <div style={{ padding: 10, borderRadius: 12, background: 'rgba(13,14,22,0.94)',
-            border: '1px solid rgba(127,212,255,0.35)', backdropFilter: 'blur(12px)',
-            display: 'flex', flexDirection: 'column', gap: 5, width: 'min(320px, 90vw)' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.75)', textTransform: 'uppercase' }}>
-              {publicTopics ? '公开提问 · 原文全桌可见，导演每分钟选题' : '嘉宾席 · 选择你的发言身份'}
-            </div>
-            {HUMAN_ROLES.map((r) => (
-              <button key={r.id} disabled={!!roleTaken[r.id]}
-                onClick={() => socket.emit('game:claim_role', { roleId: r.id })}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 8,
-                  cursor: roleTaken[r.id] ? 'not-allowed' : 'pointer', textAlign: 'left',
-                  opacity: roleTaken[r.id] ? 0.4 : 1, color: '#fff',
-                  background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,212,255,0.25)' }}>
-                <span style={{ fontSize: 16 }}>{r.emoji}</span>
-                <span style={{ flex: 1 }}>
-                  <span style={{ fontSize: 12, fontWeight: 800 }}>{r.label}</span>
-                  <span style={{ display: 'block', fontSize: 12, color: "#bdc6d9" }}>{roleTaken[r.id] ? '已被占' : publicTopics ? '可追问时间、路线、证据、矛盾和进度' : r.desc}</span>
-                </span>
-              </button>
-            ))}
-            <button onClick={() => setGuestOpen(false)}
-              style={{ padding: '4px 0', borderRadius: 8, cursor: 'pointer', fontSize: 11,
-                color: 'rgba(255,255,255,0.55)', background: 'none', border: '1px solid rgba(255,255,255,0.12)' }}>收起</button>
-          </div>
-        ) : (
-          <button className="oz-table-action" onClick={() => setGuestOpen(true)}
-            style={{ padding: '6px 14px', borderRadius: 999, cursor: 'pointer', fontSize: 12, fontWeight: 800,
-              color: '#7fd4ff', background: 'rgba(13,14,22,0.92)', border: '1px solid rgba(127,212,255,0.4)',
-              backdropFilter: 'blur(12px)', boxShadow: '0 6px 20px rgba(0,0,0,0.35)' }}>
-            <Glyph name="mic" size={17}/>上桌当嘉宾
+        ) : !mySeatPlayerId && phase!=='game_over' ? (
+          <button ref={guestTrigger} type="button" className="oz-table-action" aria-haspopup="dialog" disabled={!live}
+            onClick={()=>{setJoinResult(undefined);setGuestOpen(true)}}>
+            <Glyph name="mic" size={17}/>{copy('上桌当嘉宾','Guest','ゲスト','게스트')}
           </button>
-        )}
+        ) : null}
       </div>
 
       {/* ── v6.155 · 真人席位面板(底部居中,嘉宾席右侧,PhaseHint 上方)──── */}
@@ -1536,64 +1524,26 @@ export default function Classic() {
               setMySeatInfo(null);
               setNote(undefined);
               dispatchSeatPrompt({ type: 'clear' });
-            }}>退座并交给 AI</button>
+            }}>{copy('退座并交给 AI','Hand seat to AI','AI に交代','AI에게 맡기기')}</button>
           </div>
         )}
 
-        {!mySeatPlayerId && !myRole && seatOpen && (
-          <div style={{ padding: 10, borderRadius: 12, background: 'rgba(13,14,22,0.96)',
-            border: '1px solid rgba(127,212,255,0.35)', backdropFilter: 'blur(12px)',
-            display: 'flex', flexDirection: 'column', gap: 5, width: 'min(300px, 88vw)' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.75)', textTransform: 'uppercase' }}>
-              选择一个空座位
-            </div>
-            <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', marginBottom: 2 }}>
-              讨论时系统提示发言,投票时亲手投,超时 AI 代打
-            </div>
-            {/* 存活玩家列表(已占置灰) */}
-            {alivePlayers.map((p) => {
-              const taken = !!seatTaken[p.id];
-              const isMine = p.id === mySeatPlayerId;
-              return (
-                <button key={p.id}
-                  disabled={taken || isMine}
-                  onClick={() => !taken && socket.emit('game:claim_seat', { playerId: p.id })}
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 8,
-                    cursor: (taken || isMine) ? 'not-allowed' : 'pointer', textAlign: 'left',
-                    opacity: (taken || isMine) ? 0.4 : 1, color: '#fff',
-                    background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,212,255,0.22)' }}>
-                  <span style={{ fontSize: 12, fontWeight: 800 }}>
-                    {taken ? '🔒' : '🪑'} {p.name}
-                  </span>
-                  <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', marginLeft: 'auto' }}>
-                    {taken ? '已占' : ''}
-                  </span>
-                </button>
-              );
-            })}
-            {alivePlayers.length === 0 && (
-              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>游戏尚未开始或所有人均已离职</div>
-            )}
-            {/* 剩余可占数 */}
-            <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', textAlign: 'center' }}>
-              剩余可占:{Math.max(0, Math.min(3, Math.floor(players.length / 3)) - Object.keys(seatTaken).length)} 席
-            </div>
-            <button onClick={() => setSeatOpen(false)}
-              style={{ padding: '4px 0', borderRadius: 8, cursor: 'pointer', fontSize: 11,
-                color: 'rgba(255,255,255,0.55)', background: 'none', border: '1px solid rgba(255,255,255,0.12)' }}>收起</button>
-          </div>
-        )}
-
-        {/* ── 占座入口按钮(未占座且未当嘉宾时显示) ── */}
-        {!mySeatPlayerId && !myRole && !seatOpen && (
-          <button className="oz-table-action" onClick={() => setSeatOpen(true)}
-            style={{ padding: '6px 14px', borderRadius: 999, cursor: 'pointer', fontSize: 12, fontWeight: 800,
-              color: '#a78bfa', background: 'rgba(13,14,22,0.92)', border: '1px solid rgba(167,139,250,0.4)',
-              backdropFilter: 'blur(12px)', boxShadow: '0 6px 20px rgba(0,0,0,0.35)' }}>
-            <Glyph name="seat" size={17}/>占座当鼠人
+        {!mySeatPlayerId && !myRole && phase!=='game_over' && (
+          <button type="button" ref={seatTrigger} className="oz-table-action" aria-haspopup="dialog" disabled={!live}
+            onClick={()=>{setJoinResult(undefined);setSeatOpen(true)}}>
+            <Glyph name="seat" size={17}/>{copy('占座当鼠人','Take a seat','着席','자리 선택')}
           </button>
         )}
       </div>
+      {phase!=='game_over' && !mySeatPlayerId && !myRole && (guestOpen||seatOpen) &&
+        <JoinSheet kind={seatOpen?'seat':'guest'} live={live} players={alivePlayers} total={players.length}
+          taken={seatOpen?seatTaken:roleTaken} publicTopics={publicTopics} response={joinResult}
+          claim={id=>seatOpen ? socket.emit('game:claim_seat',{playerId:id}) : socket.emit('game:claim_role',{roleId:id as HumanRoleId})}
+          close={()=>{setGuestOpen(false);setSeatOpen(false);(seatOpen?seatTrigger:guestTrigger).current?.focus({preventScroll:true})}}/>}
+      {manualInvite&&<Sheet title={copy('复制房间链接','Copy room link','リンクをコピー','방 링크 복사')} closeLabel={copy('关闭','Close','閉じる','닫기')} onClose={()=>setManualInvite(false)}>
+        <div className="oz-join-body"><label>{copy('自动复制不可用，请手动复制下方链接。','Copy the link below manually.','下のリンクを手動でコピーしてください。','아래 링크를 직접 복사하세요.')}
+          <input className="oz-copy-room" value={window.location.href} readOnly onFocus={e=>e.currentTarget.select()} onClick={e=>e.currentTarget.select()}/></label></div>
+      </Sheet>}
 
       {/* Floating phase-hint banner — auto-dismisses, informational only */}
       <PhaseHint phase={phase} />

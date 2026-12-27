@@ -1,5 +1,7 @@
 /** 24px canvas · 2px optical inset · monochrome action icons */
 const glyphs = {
+  swap: 'M3 8h17l-4-4M21 16H4l4 4',
+  network: 'M13 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM23 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 15l4-7m3-1 6 7M7 18l10-2',
   stop:'M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
   ticket:'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4Zm13 0v2m0 4v2m0 4v2',
   copy:'M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 16a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1',

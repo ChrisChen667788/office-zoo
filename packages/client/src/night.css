@@ -594,7 +594,7 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
     left: 115px !important; transform: none !important; bottom: var(--dock) !important;
   }
   .oz-classic .oz-claim:has(>button:only-child) {
-    left: 231px; right: auto !important; bottom: var(--dock) !important;
+    left: 253px; right: auto !important; bottom: var(--dock) !important;
   }
   .oz-classic .game-layout-row { flex-direction: row; overflow: hidden; }
   .oz-classic .game-layout-row > .game-stage { flex: 1; min-height: 0; padding: 8px 8px 54px; }

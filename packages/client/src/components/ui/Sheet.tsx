@@ -9,11 +9,15 @@ export default function Sheet({
   children,
   onClose,
   actionKeys = false,
+  closeLabel = '关闭',
+  className = '',
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   actionKeys?: boolean;
+  closeLabel?: string;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
@@ -31,7 +35,7 @@ export default function Sheet({
   return (
     <dialog
       ref={ref}
-      className="oz-sheet"
+      className={("oz-sheet "+className).trim()}
       aria-label={title}
       onKeyDown={(e) => {
         if (!actionKeys || e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -63,7 +67,7 @@ export default function Sheet({
       <div>
         <header>
           <h2>{title}</h2>
-          <button className="oz-icon" aria-label="关闭" onClick={onClose}>
+          <button className="oz-icon" aria-label={closeLabel} onClick={onClose}>
             <Glyph name="close" />
           </button>
         </header>
