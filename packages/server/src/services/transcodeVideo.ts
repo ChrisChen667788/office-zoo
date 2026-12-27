@@ -53,6 +53,7 @@ const cancelled = () => error('cancelled', 'Conversion cancelled');
 export async function transcodeToMp4(
   inputBytes: Buffer,
   signal?: AbortSignal,
+  stageRecording = false,
 ): Promise<TranscodeResult | TranscodeError> {
   if (signal?.aborted) return cancelled();
   if (inputBytes.length > MAX_INPUT_BYTES) return error('too-large', 'Input exceeds 50 MiB');
@@ -111,6 +112,12 @@ export async function transcodeToMp4(
       '23',
       '-threads',
       '2',
+      // Stage audio already includes the intro. Some browsers timestamp the
+      // first packet late under load. Start at zero, preserve gaps within
+      // the stream and extend silence to the end of the picture, if needed.
+      ...(stageRecording && format === 'matroska'
+        ? ['-af', 'asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0:min_hard_comp=0.03,apad', '-shortest']
+        : []),
       '-c:a',
       'aac',
       '-ar',

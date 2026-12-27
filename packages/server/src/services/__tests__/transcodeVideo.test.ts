@@ -30,7 +30,7 @@ const local =
   toolchain.status === 0 &&
   ['libvpx', 'libopus', 'libx264', 'aac'].every((c) => toolchain.stdout.includes(c)) &&
   spawnSync('ffprobe', ['-version']).status === 0;
-const source = (withAudio: boolean) =>
+const source = (withAudio: boolean, delay = false) =>
   execFileSync('ffmpeg', [
     '-v',
     'error',
@@ -38,7 +38,17 @@ const source = (withAudio: boolean) =>
     'lavfi',
     '-i',
     'testsrc2=s=192x320:r=24',
-    ...(withAudio ? ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-c:a', 'libopus'] : []),
+    ...(withAudio
+      ? [
+          ...(delay ? ['-itsoffset', '0.4'] : []),
+          '-f',
+          'lavfi',
+          '-i',
+          'sine=frequency=440:sample_rate=48000',
+          '-c:a',
+          'libopus',
+        ]
+      : []),
     '-t',
     '1.2',
     '-threads',
@@ -89,4 +99,26 @@ it.skipIf(!local)(
     expect(readdirSync(root)).toEqual([]);
   },
   20000,
+);
+
+it.skipIf(!local)(
+  'aligns late browser audio to the stage intro without dropping the end card',
+  async () => {
+    const input = source(true, true);
+    const result = await transcodeToMp4(input, undefined, true);
+    if (!result.ok) throw new Error(result.reason);
+    const streams = JSON.parse(
+      execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-show_entries', 'stream=start_time,duration', '-of', 'json', 'pipe:0'],
+        { input: result.buffer, encoding: 'utf8' },
+      ),
+    ).streams;
+    expect(streams.length).toBe(2);
+    for (const stream of streams) {
+      expect(Number(stream.start_time)).toBeLessThan(0.1);
+      expect(Math.abs(Number(stream.duration) - 1.2)).toBeLessThan(0.25);
+    }
+  },
+  15000,
 );

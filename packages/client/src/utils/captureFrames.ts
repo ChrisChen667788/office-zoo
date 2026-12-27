@@ -53,12 +53,12 @@ export function captureFrames(
 }
 
 export async function convertClip(
-  clip: { blob: Blob; mimeType: string; fileName: string; durationMs: number },
+  clip: { hasAudio?: boolean; blob: Blob; mimeType: string; fileName: string; durationMs: number },
   signal: AbortSignal,
 ) {
   const r = await fetch('/api/share/transcode', {
     method: 'POST',
-    headers: { 'Content-Type': clip.mimeType },
+    headers: { 'Content-Type': clip.mimeType, ...(clip.hasAudio ? { 'X-Office-Zoo-Capture': 'stage' } : {}) },
     body: clip.blob,
     signal,
   });

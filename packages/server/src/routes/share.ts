@@ -47,7 +47,11 @@ shareRoutes.post('/transcode', async (c) => {
   const raw = await c.req.arrayBuffer();
   if (raw.byteLength === 0) return c.json({ error: 'empty body' }, 400);
 
-  const result = await transcodeToMp4(Buffer.from(raw), c.req.raw.signal);
+  const result = await transcodeToMp4(
+    Buffer.from(raw),
+    c.req.raw.signal,
+    c.req.header('x-office-zoo-capture') === 'stage',
+  );
   if (!result.ok) {
     const status =
       result.reason === 'no-ffmpeg'

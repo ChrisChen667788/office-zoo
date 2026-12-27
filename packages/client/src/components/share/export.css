@@ -95,6 +95,8 @@
 }
 .oz-film {
   width: min(100%, 490px);
+  box-sizing: border-box;
+  min-width: 0;
   margin: 8px auto 16px;
   display: grid;
   gap: 10px;
@@ -104,13 +106,13 @@
   border-radius: 18px;
 }
 .oz-film-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 113px), 1fr));
   gap: 8px;
 }
 .oz-film-row > button {
-  flex: 1;
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 .oz-film progress {
   width: 100%;
