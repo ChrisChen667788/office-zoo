@@ -1,0 +1,120 @@
+/* Midnight office · action surfaces and responsive control groups */
+:root { --rose: #ffb5cc; --mint: #85e0c2; --safe-bottom: max(12px, env(safe-area-inset-bottom)); }
+.oz-trial .oz-kicker { color:var(--mint) }
+.oz-trial .oz-kicker i { background:currentColor;box-shadow:0 0 12px #85e0c255 }
+.oz-trial .oz-main { background:linear-gradient(110deg,#a3f2d4,#72dbbe);color:#0b2921;box-shadow:inset 0 1px #fff6,0 4px 18px #061e1e55 }
+.oz-trial .oz-main small { color:#174539;border-color:#0b292135 }
+.oz-trial .oz-main:disabled { background:#39524d;color:#dceae7 }
+.oz-trial [role=alert] { font-size:14px;margin-top:8px;color:#ffd0ce }
+.oz-sheet { scroll-padding-block:76px var(--safe-bottom) }
+.oz-sheet>div>header { position:sticky;top:0;z-index:5;background:var(--panel) }
+.oz-sheet>div { padding-bottom:env(safe-area-inset-bottom) }
+.oz-choice[aria-label="员工人数"] {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.oz-choice[aria-label="员工人数"] button { padding:0;font-variant-numeric:tabular-nums }
+.oz-sheet .oz-choice button[aria-pressed=true],.oz-page .oz-tabs:not(.oz-tags) button[aria-pressed=true] { box-shadow:inset 0 -2px currentColor }
+.oz-setup .oz-main {justify-content:center}
+.oz-page .oz-signal { padding-right:6px }
+#root .oz-signal button:last-child { flex:0 0 var(--tap);padding:0 }
+.oz-prefs nav { display:flex;gap:6px;flex-wrap:wrap }
+.oz-prefs nav a { min-height:var(--tap);display:inline-flex;align-items:center }
+.oz-prefs nav a[aria-current] {color:var(--warm);border-color:currentColor;font-weight:650}
+.oz-prefs section[id] { scroll-margin-top:14px }
+#root .oz-provider-help {display:flex;flex-wrap:wrap;align-items:center;column-gap:18px;margin-top:7px;margin-bottom:-4px;color:var(--subtle);font-size:14px}
+.oz-provider-help p {flex-basis:100%}
+#root .oz-provider-help a {display:inline-flex;align-items:center;gap:5px;color:var(--ring);min-height:var(--tap);border-radius:6px}
+.oz-provider-help a:hover { text-decoration:underline;text-underline-offset:4px }
+.oz-voice-keys {display:grid;grid-template-columns:minmax(0,1fr) minmax(128px,35%);gap:8px;margin-top:8px}
+.oz-voice-keys input {width:100%}
+.oz-advanced,.oz-table-action,.oz-liked-filter,.oz-more-topics,.oz-like-hint {display:flex;align-items:center;gap:8px}
+.oz-advanced {justify-content:flex-start;width:100%;color:var(--copy);border-top:1px solid var(--line);font-size:14px;font-weight:600;padding-block:10px}
+.oz-advanced svg:last-child {margin-left:auto}
+.oz-advanced[aria-expanded=true] svg:last-child,.oz-more-topics[aria-expanded=true] svg {transform:rotate(180deg)}
+[data-testid=model-settings] label:has(input:is([type=radio],[type=checkbox])) {min-height:var(--tap);cursor:pointer}
+[data-testid=model-settings] fieldset {min-width:0}
+[data-testid=model-settings] label:has(input[type=radio]:checked) {color:var(--warm)}
+.oz-empty-symbol {width:64px;height:64px;display:grid;place-items:center;color:var(--copy);border:1px solid #ffffff26;border-radius:50%;background:#ffffff08;font-size:30px}
+.oz-library {display:flex;gap:10px;margin-bottom:16px}
+.oz-library .oz-search {flex:1;min-width:0;margin:0;gap:9px;background:#131825}
+.oz-library input[type=search]::-webkit-search-cancel-button {display:none}
+.oz-library .oz-search span {white-space:nowrap;font-variant-numeric:tabular-nums}
+#root .oz-library .oz-icon {min-width:var(--tap);padding:0}
+#root .oz-liked-filter {min-width:50px;justify-content:center;border-radius:var(--control);background:var(--panel);border:1px solid #495263;color:var(--copy);font-size:14px;padding-inline:14px}
+#root .oz-liked-filter[aria-pressed=true] {background:#402334;border-color:#de92aa;color:var(--rose)}
+.oz-like-hint {font-size:13px;color:var(--copy);margin:-6px 0 12px}
+.oz-tags .oz-more-topics {display:none}
+.oz-table-action {min-height:var(--tap);justify-content:center}
+.oz-unlock {position:fixed;z-index:72;bottom:calc(24px + var(--safe-bottom));right:16px;width:min(calc(100vw - 32px),350px);pointer-events:none}
+.oz-unlock>div {display:flex;align-items:center;gap:12px;background:#202433fa;box-shadow:0 8px 25px #0005;border:1px solid #63523f;border-radius:var(--surface);color:var(--warm);padding:12px 6px 12px 16px;font-size:14px}
+.oz-unlock p {color:var(--copy);font-size:13px;line-height:1.6;margin-top:2px}
+.oz-unlock button {pointer-events:auto;margin-left:auto}
+
+.oz-person:focus-visible,.oz-roster .oz-person:focus-within {border-color:var(--ring)!important}
+@media (hover:hover) {
+  .oz-trial .oz-main:not(:disabled):hover {background:#b2f8dc}
+  .oz-advanced:hover {color:var(--ink)}
+  #root .oz-liked-filter:hover,.oz-show .oz-bit:hover {border-color:var(--rose)}
+}
+@media (max-width:768px) {
+  .oz-show .oz-tags {flex-wrap:wrap;overflow:visible;padding:0;gap:6px}
+  .oz-tags .oz-more-topics {display:inline-flex;gap:3px;border-color:transparent;color:var(--rose);padding-inline:6px}
+  .oz-tags[data-expanded=false] button:nth-child(n+5)[aria-pressed=false] {display:none}
+  .oz-library .oz-search {padding-inline:10px;gap:6px}
+  .oz-liked-filter span {display:none}
+  .oz-library .oz-search input {background:transparent}
+  .oz-library .oz-search:has(button) input {text-overflow:ellipsis}
+  .oz-voice-keys {grid-template-columns:minmax(0,1fr)}
+  .oz-trial .oz-main small {display:none}
+  .oz-home .oz-top :is(button,.oz-lang) {min-width:var(--tap)}
+}
+@media(max-width:370px) {
+  .oz-choice[aria-label="员工人数"] {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .oz-trial .oz-actions button {padding-inline:10px;gap:6px}
+  .oz-prefs nav {gap:2px}
+  .oz-prefs nav a {font-size:13px;padding-inline:5px}
+  .oz-tabs.oz-tags button {padding-inline:9px}
+  .oz-show .oz-library {gap:6px}
+  .oz-library .oz-search input::placeholder {font-size:13px}
+}
+.oz-home .oz-top button.oz-mobile-prefs {display:none}
+.oz-quick-prefs {display:grid;padding:8px 20px 18px}
+.oz-quick-prefs> :is(label,button,div) {display:flex;align-items:center;gap:12px;min-height:60px;font-size:16px;color:var(--ink)}
+.oz-quick-prefs> :not(:last-child) {border-bottom:1px solid var(--line)}
+.oz-quick-prefs>*>:last-child {margin-left:auto}
+.oz-quick-prefs select {height:44px;padding:0 8px;background:var(--panel-hi);border-radius:var(--control)}
+.oz-form [data-testid=sample-replay-cta] {display:flex;align-items:center;gap:10px}
+.oz-form [data-testid=sample-replay-cta] svg:last-child {margin-left:auto}
+.oz-level[data-next=true] .oz-num {color:#291b10;background:var(--warm)}
+.oz-speaking-now {position:absolute;z-index:2;top:-6px;left:-3px;padding:2px 6px;display:inline-flex;align-items:center;gap:4px;border-radius:8px;background:#ffcd88;color:#302315;font-weight:700;font-size:12px;box-shadow:0 1px 4px #0004;white-space:nowrap}
+.oz-speaking-now span {width:3px;height:10px;border-radius:2px;background:currentColor;box-shadow:4px 2px currentColor;transform:scale(.7);margin-right:3px}
+@media(max-width:530px) {
+  .oz-home .oz-top {flex-wrap:nowrap;justify-content:space-between;padding:0;gap:4px}
+  .oz-top nav>:is(.oz-lang,.oz-icon,.oz-all-prefs),.oz-top nav>button.oz-icon,.oz-top nav>button.oz-all-prefs {display:none}
+  .oz-home .oz-top button.oz-mobile-prefs {display:inline-flex}
+  .oz-home .oz-top nav {width:auto;justify-content:flex-end;gap:0}
+  .oz-home .oz-brand {width:auto;font-size:16px;gap:8px}
+  .oz-home .oz-brand img {width:32px;height:32px;border-radius:10px}
+}
+@media(max-width:366px) {
+  .oz-home .oz-brand {font-size:13px;gap:5px}
+  .oz-home .oz-brand img {width:25px;height:25px}
+  .oz-tags[data-expanded=false] button:nth-child(n+4)[aria-pressed=false] {display:none}
+  .oz-tags:not(:has(.oz-more-topics)) button[aria-pressed=false] {display:inline-flex}
+}
+@media(max-width:310px){.oz-home .oz-brand {font-size:0}}
+#root .oz-extras button {min-height:var(--tap)}
+#root .oz-page button.oz-icon {min-width:var(--tap);position:relative}
+.oz-icon {position:relative}
+#root [data-testid=model-settings] [data-testid=byok-check]:first-child {
+  background:var(--warm)!important;color:#291b10;border-radius:var(--control);
+}
+#root [data-testid=model-settings] :is([data-testid=byok-save],[data-testid=byok-check]):disabled {
+  background:#2c3445!important;color:#adb8cb;opacity:1;cursor:not-allowed;
+}
+@media(prefers-reduced-motion:reduce) {
+  .oz-quick-prefs *, .oz-top *, .oz-library *, .ghost-chat-expanded * {transition:none!important;animation:none!important}
+}
+/* The board is 70% of the desktop stage. Leave its right-hand chat dock clear. */
+@media(min-width:769px) {
+  .oz-classic .oz-phase-tip {left:24px;translate:none;width:min(448px,calc(70vw - 216px))}
+}
+.oz-classic:has(.ghost-chat-expanded) .oz-phase-tip {display:none}

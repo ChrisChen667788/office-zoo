@@ -92,7 +92,7 @@ export default function ModelSetupHost() {
                 className="w-full mb-4 rounded-xl px-4 py-2.5 text-[12px] text-amber-100 text-left"
                 style={{ background: 'rgba(255,215,0,0.08)', border: '1px solid rgba(255,215,0,0.35)' }}
                 data-testid="sample-replay-cta">
-                🎬 还没有 key?先看一局示例对局(真实模型跑出来的,不用 key)→
+                <Glyph name="play" size={16} solid/> 免密钥观看示例对局 <Glyph name="right" size={16}/>
               </button>
             )}
 

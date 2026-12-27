@@ -7,6 +7,7 @@ import { initAnalytics } from './utils/analytics';
 import { installByokFetch } from './utils/byok';
 import './index.css';
 import './night.css';
+import './controls.css';
 import { MotionConfig } from 'framer-motion';
 
 // v6.25 P8 — one-shot localStorage namespace migration (office-arena.* →

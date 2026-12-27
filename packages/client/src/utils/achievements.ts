@@ -95,8 +95,8 @@ export const ACHIEVEMENTS: Achievement[] = [
     check: () => getProgress('duel_participated') >= 1,
   },
   {
-    id: 'profile_visit', emoji: '👤', label: '看过自己的 Profile',
-    desc: '打开 /profile/me 看看自己的"班味卡".',
+    id: 'profile_visit', emoji: '👤', label: '初识自己的班味',
+    desc: '第一次打开个人档案。',
     check: () => getProgress('profile_visited') >= 1,
   },
 

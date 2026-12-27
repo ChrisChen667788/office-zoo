@@ -36,7 +36,7 @@ import { useFeatures, useRuntimeConfig } from '../utils/runtimeConfig';
 import { openModelSetup, requireModel } from '../utils/modelSetup';
 import { useByok } from '../utils/byok';
 import { findProvider } from '@furball/shared';
-import { useModelStatus } from '../utils/modelStatus';
+import { markModelBannerShowing, useModelStatus } from '../utils/modelStatus';
 import ModelStatusBanner from '../components/ModelStatusBanner';
 
 // v6.28 P4 — 9 added once ROLE_PRESETS[9] (v6.27 P1) landed. The
@@ -65,6 +65,9 @@ export default function Landing() {
   const needsKey = !byokCfg && (runtimeCfg?.llm.keyMode === 'byok' || runtimeCfg?.llm.serverKeyConfigured === false);
   // v6.169.5 — 模型状态(用于顶栏按钮样式与横幅)
   const presetOnly = runtimeCfg?.profile === 'local' && runtimeCfg.llm.keyMode === 'server' && runtimeCfg.llm.serverKeyConfigured === false && !byokCfg;
+  // This hero already discloses preset mode. Avoid a second identical toast.
+  useEffect(() => (presetOnly ? markModelBannerShowing() : undefined), [presetOnly]);
+  const [preferences, setPreferences] = useState(false);
   const modelStatus = useModelStatus();
   const modelLabel = {unconfigured:'未配置',unchecked:'待检测',pass:'检测通过',warn:'部分可用',fail:'检测失败',server:'服务器配置'}[modelStatus];
   const [sampleId, setSampleId] = useState<string | null>(null);
@@ -222,17 +225,17 @@ export default function Landing() {
   // without the legacy "select, then hit the big CTA" two-step. This also
   // primes the audio context via the user gesture so TTS can play later
   // without being blocked by Safari's autoplay policy.
-  const handleStart = useCallback((nextMode?: GameMode) => {
-    if (isCreating) return;
+  const handleStart = useCallback((nextMode?: GameMode, quickTable = false) => {
+    if (isCreating || pendingModeRef.current) return;
     const target = nextMode ?? mode;
     // v6.167 — 托管版没配自己的模型 key:先弹设置(班味单口播放预置段子不需要模型,放行)。
     if (target !== 'talkshow' && !((target === 'classic' || target === 'immersive') && presetOnly) && !requireModel(`landing:${target}`)) return;
     if (target !== mode) setMode(target);
-    pendingModeRef.current = target;
     primeAudio();            // unlock <audio> playback now, while we have a gesture
     if (target === 'fired')     { navigate('/fired'); return; }
     if (target === 'talkshow')  { navigate('/talkshow'); return; }
     if (target === 'immersive') { navigate('/immersive/new'); return; }
+    pendingModeRef.current = target;
     setIsCreating(true);
     // v5.8.2 — userId enables per-spectator chunky-style memory in
     // BaseAgent. Server treats it as optional (back-compat).
@@ -240,7 +243,7 @@ export default function Landing() {
     // pack has ≥ playerCount NPCs (server fail-opens but we may as well
     // not bother shipping invalid ids).
     const picked = companyPacks?.find((p) => p.packId === companyPackId);
-    const packId = target === 'classic' && picked && picked.npcs.length >= playerCount ? picked.packId : undefined;
+    const packId = !quickTable && target === 'classic' && picked && picked.npcs.length >= playerCount ? picked.packId : undefined;
     // v6.38 P4 — remember the pack so BanweiIndexCard can tag this week's
     // snapshot, feeding the "你公司内部 Top" leaderboard filter.
     if (packId) {
@@ -266,7 +269,7 @@ export default function Landing() {
     trackEvent('game_start', { mode: target, locale: gameLocaleFromUiLocale(getLocale()) });
     socket.emit('game:create', {
       // v6.86 — 双公司锁 4+4=8(server 也会强制),其余模式用用户选的人数。
-      playerCount: target === 'dual' ? 8 : playerCount,
+      playerCount: target === 'dual' ? 8 : quickTable ? 6 : playerCount,
       mode: target, userId: getUserId(),
       ...(packId ? { companyPackId: packId } : {}),
       // v6.156 — 透传 UI locale 到服务端,由 server 决定 AI 说话语言
@@ -309,6 +312,17 @@ export default function Landing() {
   }
   return (
     <div className="oz-home">
+      {preferences && <Sheet title={tr('偏好设置','Preferences','環境設定','환경 설정')} onClose={()=>setPreferences(false)}>
+        <div className="oz-quick-prefs">
+          <label><Glyph name="globe"/>Language
+            <select aria-label="语言 / Language" value={locale} onChange={e=>setLocale(e.target.value as Locale)}>
+              {LOCALE_OPTIONS.map(o=><option key={o.code} value={o.code}>{o.label}</option>)}
+            </select>
+          </label>
+          <div><Glyph name="sound"/>{tr('音效','Sound effects','効果音','효과음')}<SfxToggle className="oz-icon"/></div>
+          <button onClick={()=>navigate('/settings')}><Glyph name="sliders"/>{tr('所有设置','All settings','すべての設定','모든 설정')}<Glyph name="right"/></button>
+        </div>
+      </Sheet>}
       <header className="oz-top">
         <div className="oz-brand"><img src="/brand-logo.png" alt="" width="40" height="40"/>OFFICE ZOO</div>
         <nav aria-label="快捷入口">
@@ -319,13 +333,30 @@ export default function Landing() {
           </button>
           <label title="语言" className="oz-lang"><Glyph name="globe"/><select aria-label="语言 / Language" value={locale} onChange={e=>setLocale(e.target.value as Locale)}>{LOCALE_OPTIONS.map(o=><option key={o.code} value={o.code}>{o.label}</option>)}</select></label>
           <SfxToggle className="oz-icon"/>
-          <button aria-label="设置" title="设置" onClick={()=>navigate('/settings')}><Glyph name="sliders"/></button>
+          <button className="oz-all-prefs" aria-label="设置" title="设置" onClick={()=>navigate('/settings')}><Glyph name="sliders"/></button>
+          <button className="oz-mobile-prefs" aria-haspopup="dialog" aria-label={tr('偏好设置','Preferences','環境設定','환경 설정')} onClick={()=>setPreferences(true)}><Glyph name="sliders"/></button>
         </nav>
       </header>
-      <ModelStatusBanner source="landing" />
+      {!presetOnly && <ModelStatusBanner source="landing" />}
       <main>
         <section className="oz-hero">
-          <div className="oz-lead">
+          {presetOnly ? <div className="oz-lead oz-trial">
+            <div className="oz-kicker"><i/>{tr('经典局　/　预设台词','CLASSIC　/　SCRIPTED','クラシック　/　台本あり','클래식　/　대본 모드')}</div>
+            <h1>{tr('谁在说谎？','Who’s bluffing?','嘘をついているのは？','누가 거짓말을 할까?')}</h1>
+            <p>{tr('六位同事，六套说辞。\n听他们发言，找出藏在工位里的资本家。','Six coworkers. Six alibis.\nListen in and spot the capitalist.','同僚は六人。話を聞いて、資本家を見抜こう。','동료 여섯 명의 이야기를 듣고 자본가를 찾아보세요.')}</p>
+            <div className="oz-actions">
+              <button className="oz-main" data-testid="quickstart-classic" disabled={!connected || isCreating}
+                onClick={()=>{setError('');handleStart('classic', true)}}>
+                <Glyph name="play" solid size={16}/>
+                {!connected ? tr('连接中…','Connecting…','接続中…','연결 중…') : isCreating ? tr('开局中…','Starting…','準備中…','시작 중…') : tr('六人试玩','Play with six','6人で試す','6인 체험')}
+                <small>{tr('免密钥','No key','キー不要','키 불필요')}</small>
+              </button>
+              <button className="oz-secondary" onClick={()=>startMode('classic')}>
+                <Glyph name="sliders" size={16}/>{tr('设置对局','Customize','設定','설정')}
+              </button>
+            </div>
+            {error && !setup && <p role="alert">{error}</p>}
+          </div> : <div className="oz-lead">
             <div className="oz-kicker"><i/> {tr('午夜剧场　 /　 裁了么','AFTER HOURS　/　YOU’RE FIRED','深夜劇場　/　解雇通告','심야 극장　/　해고당함')}</div>
             <h1>{tr('今晚，谁先下班？','Who clocks out first?','今夜、誰が先に帰る？','오늘은 누가 먼저 퇴근할까?')}</h1>
             <p>{tr('入职第七天，HR 说你不合适。\n离职协议就在桌上。这一次，你怎么谈？','One week in, HR wants you out. What would you say?','入社して一週間。人事からの退職の話に、どう答える？','입사 일주일 만에 퇴사 권고를 받았다면 어떻게 대답할까?')}</p>
@@ -339,7 +370,7 @@ export default function Landing() {
                 onClick={()=>{trackEvent('sample_replay_view',{from:'landing'});navigate('/result/'+sampleId)}}>看示例对局</button> :
                 <button className="oz-secondary" onClick={()=>navigate('/fired')}>{tr('挑选关卡','Levels','ステージ','단계 선택')}<Glyph name="right" size={15}/></button>}
             </div>
-          </div>
+          </div>}
         </section>
 
         <section aria-labelledby="oz-modes">
@@ -360,7 +391,7 @@ export default function Landing() {
               </button>
             })}
           </div>
-          {error && !setup && <p role="alert">{error}</p>}
+          {!presetOnly && error && !setup && <p role="alert">{error}</p>}
         </section>
         <div className="oz-title"><h2>{tr('茶水间','Break room','休憩室','휴게실')}</h2>
           <button className="oz-help" aria-expanded={moreOpen} aria-controls="oz-extras" onClick={()=>setMoreOpen(v=>!v)}>{moreOpen?'收起':'更多玩法'}<Glyph name="right" size={16}/></button>
@@ -381,9 +412,9 @@ export default function Landing() {
         <div className="oz-setup">
           <p>选好参会人数。人少节奏快，人多线索更丰富。</p>
           <h3>员工人数</h3>
-          <div className="oz-choice">{PLAYER_COUNTS.map(c=><button key={c} disabled={isCreating} aria-pressed={playerCount===c} onClick={()=>setPlayerCount(c)}>{c}</button>)}</div>
+          <div className="oz-choice" role="group" aria-label="员工人数">{PLAYER_COUNTS.map(c=><button key={c} disabled={isCreating} aria-pressed={playerCount===c} onClick={()=>setPlayerCount(c)}>{c}</button>)}</div>
           <h3>公司主题包</h3>
-          <div className="oz-choice"><button disabled={isCreating} aria-pressed={!companyPackId} onClick={()=>setCompanyPackId(null)}>默认阵容</button>
+          <div className="oz-choice" role="group" aria-label="公司主题包"><button disabled={isCreating} aria-pressed={!companyPackId} onClick={()=>setCompanyPackId(null)}>默认阵容</button>
             {companyPacks?.map(p=><button disabled={isCreating||p.npcs.length<playerCount} key={p.packId} aria-pressed={companyPackId===p.packId} onClick={()=>setCompanyPackId(p.packId)}>{p.name} · {p.npcs.length} 人</button>)}
             <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}>＋ 创建主题包</button></div>
           {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}

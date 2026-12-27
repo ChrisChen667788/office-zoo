@@ -63,6 +63,18 @@ const DICT = {
   'landing.quickstartSub': { 'zh-CN': '和 AI HR 谈赔偿,边玩边学劳动法', 'en-US': 'Negotiate severance with an AI HR — learn labor law as you play', 'ja-JP': 'AI人事と退職金を交渉、遊びながら労働法を学ぶ', 'ko-KR': 'AI 인사담당자와 퇴직금 협상, 놀면서 노동법 배우기' },
 
   // v6.169.5 — 模型未配置横幅(ModelStatusBanner)
+  'modelBanner.listen': {
+    'zh-CN': '可以直接收听，AI 创作需配置模型。',
+    'en-US': 'Listen now. Configure a model to write with AI.',
+    'ja-JP': '視聴はそのまま。AI での創作にはモデルを設定してください。',
+    'ko-KR': '바로 들을 수 있어요. AI 창작에는 모델 설정이 필요해요.',
+  },
+  'modelBanner.fired': {
+    'zh-CN': '与 HR 实时谈判前，请先配置模型。',
+    'en-US': 'Configure a model to negotiate with HR.',
+    'ja-JP': '人事との交渉にはモデルを設定してください。',
+    'ko-KR': '인사팀과 협상하려면 모델을 설정하세요.',
+  },
   'modelBanner.unconfigured': {
     'zh-CN': '模型尚未配置，角色使用预设台词。',
     'en-US': 'No AI model configured — characters will only say fixed lines.',

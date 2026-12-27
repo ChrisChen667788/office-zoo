@@ -45,7 +45,7 @@ export default function SfxToggle({ className, title }: Props) {
       onClick={toggle}
       whileHover={{ scale: 1.06 }}
       whileTap={{ scale: 0.92 }}
-      aria-pressed={!muted}
+      aria-pressed={!muted} aria-label="音效"
       title={title ?? (muted ? '音效已关闭 · 点击开启' : '音效已开启 · 点击静音')}
       className={
         className ??

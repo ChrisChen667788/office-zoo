@@ -319,12 +319,12 @@ export default function FiredLanding() {
               const unlocked = unlockedLevels.includes(lvl.level);
               const earned = (stars[lvl.level] ?? 0) as 0 | 1 | 2 | 3;
               return (
-                <button className="oz-level" key={lvl.level} disabled={!unlocked} onClick={()=>handleStartLevel(lvl.level)}>
+                <button className="oz-level" data-next={unlocked && lvl.level===lastClearedLevel+1} key={lvl.level} disabled={!unlocked} onClick={()=>handleStartLevel(lvl.level)}>
                   <span className="oz-num">{String(lvl.level).padStart(2,'0')}</span>
                   <span><strong>{lvl.title}</strong><span>{lvl.subtitle}</span>
                     <small>{lvl.legalLesson}</small></span>
                   <span className="oz-lock">
-                    <span className="oz-line" aria-label={'获得 '+earned+' 星'}>{[1,2,3].map(i=><Glyph key={i} name="star" size={16} solid={i<=earned}/>)}</span>
+                    <span className="oz-line" role="img" aria-label={'获得 '+earned+' 星'}>{[1,2,3].map(i=><Glyph key={i} name="star" size={16} solid={i<=earned}/>)}</span>
                     {unlocked ? <span className="oz-line">{earned?'再挑战':'开始挑战'}<Glyph name="next" size={16}/></span> :
                     <span className="oz-line"><Glyph name="lock" size={15}/>通过第 {lvl.level-1} 关解锁</span>}
                   </span>

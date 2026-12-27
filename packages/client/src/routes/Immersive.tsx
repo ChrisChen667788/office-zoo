@@ -570,8 +570,9 @@ export default function Immersive() {
                   )}
                 </AnimatePresence>
 
-                {/* Player card - glassmorphism */}
+                {/* Keep the active speaker identifiable without colour or animation. */}
                 <motion.div className="oz-person relative flex flex-col items-center p-2 rounded-2xl"
+                  aria-current={isSpeaking ? 'true' : undefined}
                   style={{
                     background: isSpeaking ? `rgba(${visual.glow}, 0.06)` : 'rgba(15,14,46,0.3)',
                     backdropFilter: 'blur(12px)',
@@ -615,6 +616,7 @@ export default function Immersive() {
                     )}
                   </div>
 
+                  {isSpeaking && <span className="oz-speaking-now"><span/>发言中</span>}
                   {/* Team badge */}
                   <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center overflow-hidden"
                     style={{

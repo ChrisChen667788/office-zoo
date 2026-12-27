@@ -1,3 +1,4 @@
+import Glyph from '../ui/Glyph';
 /**
  * PhaseHint — ambient bottom banner that explains the current game phase.
  *
@@ -119,7 +120,7 @@ export default function PhaseHint({ phase, dismissAfter = 6000 }: PhaseHintProps
               aria-label="关闭提示"
               className="shrink-0 w-6 h-6 rounded-md flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/10 transition"
             >
-              ✕
+              <Glyph name="close" size={17}/>
             </button>
           </div>
         </motion.div>

@@ -48,7 +48,7 @@ export default function ModelStatusBanner({ source }: ModelStatusBannerProps) {
 
   return (
     <aside className="oz-signal" role="status" data-testid="model-status-banner">
-      <span>{t('modelBanner.unconfigured')}</span>
+      <span>{t(source === 'talkshow' ? 'modelBanner.listen' : source === 'fired-landing' ? 'modelBanner.fired' : 'modelBanner.unconfigured')}</span>
       <button type="button" onClick={handleCta} data-testid="model-banner-cta">{t('modelBanner.cta')}</button>
       <button type="button" onClick={handleDismiss} aria-label={t('modelBanner.close')} data-testid="model-banner-close"><Glyph name="close" /></button>
     </aside>

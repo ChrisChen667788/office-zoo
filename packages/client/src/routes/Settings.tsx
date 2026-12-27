@@ -26,7 +26,7 @@ import Glyph from '../components/ui/Glyph';
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { getUserId } from '../utils/userId';
 import EventPill from '../components/EventPill';
 import ModelSettingsPanel from '../components/byok/ModelSettingsPanel';
@@ -68,6 +68,7 @@ function archetypeLabel(id: string): string {
 }
 
 export default function Settings() {
+  const section = useLocation().hash || '#model';
   const navigate = useNavigate();
   const myId = useMemo(() => getUserId(), []);
   const [stats, setStats] = useState<MemoryStats | null>(null);
@@ -119,7 +120,8 @@ export default function Settings() {
       <main>
         <h1>设置</h1>
         <nav className="oz-tabs" aria-label="设置分区">
-          <a href="#model">模型与声音</a><a href="#memory">同事记忆</a><a href="#weekly">周报偏好</a>
+          {Object.entries({'#model':'模型与声音', '#memory':'同事记忆', '#weekly':'周报偏好'}).map(([href,label]) =>
+            <a key={href} href={href} aria-current={section===href?'location':undefined}>{label}</a>)}
         </nav>
         {/* v6.167 — BYOK:配置你自己的模型 key */}
         <section className="mt-4 mb-8" id="model">

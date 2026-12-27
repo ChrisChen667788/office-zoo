@@ -1,5 +1,12 @@
 /** 24px canvas · 2px optical inset · monochrome action icons */
 const glyphs = {
+  down: 'm5 9 7 7 7-7',
+  external: 'M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5',
+  medal: 'M19 9a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-11 6-1 7 5-3 5 3-1-7M9 9l2 2 4-4',
+  retry: 'M4 4v6h6m-6 0a8.3 8.3 0 1 1 1 7',
+  seat: 'M6 12V6a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v6M3 10v5a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-5M6 13h12M7 18v3m10-3v3',
+  chat: 'M8 4h8a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5h-6l-5 3v-4a5 5 0 0 1-2-4V9a5 5 0 0 1 5-5zm0 6h8m-8 4h5',
+  sound: 'M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
   jumpUp: 'M5 4h14M12 20V8m-6 6 6-6 6 6',
   jumpDown: 'M5 20h14M12 4v12m-6-6 6 6 6-6',
   quote: 'M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v1',

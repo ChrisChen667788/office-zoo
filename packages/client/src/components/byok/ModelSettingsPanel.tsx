@@ -9,7 +9,8 @@
  *   - server 模式 + serverKeyConfigured = true 时显示服务器模型检测入口。
  *   - 检测完成后写入缓存并触发 useModelStatus 刷新。
  */
-import { useEffect, useMemo, useState } from 'react';
+import Glyph from '../ui/Glyph';
+import { useId, useEffect, useMemo, useState } from 'react';
 import {
   BYOK_HEADER, BYOK_PROVIDERS, CAPABILITY_LEVELS, CAPABILITY_REASON_ZH,
   encodeByok, findProvider, maskKey, normalizeBaseURL, validateByok,
@@ -174,6 +175,8 @@ function CapabilityResultSection({ report, cachedAt }: { report: CapabilityRepor
 }
 
 export default function ModelSettingsPanel({ onSaved, compact = false }: { onSaved?: () => void; compact?: boolean }) {
+  const keyId = useId();
+  const voiceGroup = useId();
   const saved = useByok();
   const runtime = useRuntimeConfig();
   const allowCustom = runtime?.llm.customBaseUrl ?? true;
@@ -206,7 +209,10 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
 
   // 换模型商:模型换成该家的推荐;语音若该家不支持就退回浏览器朗读。
   useEffect(() => {
-    if (saved?.provider === provider) return;
+    if (saved?.provider === provider) {
+      if (ttsMode === 'provider' && !preset.tts) setTtsMode('browser');
+      return;
+    }
     setModel(preset.suggestedModels[0] ?? '');
     setCheck(null);
     if (ttsMode === 'provider' && !preset.tts) setTtsMode('browser');
@@ -368,7 +374,12 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
     ? (report?.items ?? []).filter((i) => i.status === 'fail' && i.reason)
       .map((i) => `${CAP_NAME[i.id] ?? i.id}:${CAPABILITY_REASON_ZH[i.reason!] ?? i.reason!}`)
     : [];
-  const isSaved = !!saved && JSON.stringify([saved.provider, saved.provider === 'custom' ? saved.baseURL ?? '' : '', saved.model, saved.fastModel ?? '', saved.apiKey]) === draftKey;
+  // The capability report belongs to the LLM; saving also covers voice and storage.
+  const sameVoice = (saved?.tts?.mode ?? 'browser') === ttsMode && (ttsMode !== 'minimax' ||
+    (minimaxKey.trim() === (saved?.tts?.minimaxKey ?? '') &&
+      minimaxGroupId.trim() === (saved?.tts?.minimaxGroupId ?? '')));
+  const isSaved = !!saved && sameVoice && remember === isRemembered() &&
+    JSON.stringify([saved.provider, saved.provider === 'custom' ? saved.baseURL ?? '' : '', saved.model, saved.fastModel ?? '', saved.apiKey]) === draftKey;
 
   return (
     <div className={`text-left ${compact ? 'space-y-3' : 'space-y-4'}`} data-testid="model-settings">
@@ -409,21 +420,31 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
       )}
 
       <label className="block">
-        <span className="text-[12px] text-white/70">模型商</span>
+        <span className="text-[12px] text-white/70">模型服务商</span>
         <select
           value={provider}
-          onChange={(e) => setProvider(e.target.value as ByokProviderId)}
+          onChange={e=>{
+            setShowKey(false);
+            const next = e.target.value as ByokProviderId;
+            // Never carry a draft secret to another provider by accident.
+            setApiKey(next===saved?.provider ? saved.apiKey : '');
+            setModel(next===saved?.provider ? saved.model : findProvider(next)?.suggestedModels[0] ?? '');
+            setFastModel(next===saved?.provider ? saved.fastModel ?? '' : '');
+            setCheck(null);
+            setMsg(null);
+            setProvider(next);
+          }}
           className="mt-1 w-full rounded-lg bg-white/[0.06] border border-white/15 px-3 py-2 text-sm text-white"
           data-testid="byok-provider"
         >
           {providers.map((p) => <option key={p.id} value={p.id} className="bg-[#14122a]">{p.name}</option>)}
         </select>
-        <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-white/45">
-          {preset.note && <span>{preset.note}</span>}
-          {preset.keyUrl && <a href={preset.keyUrl} target="_blank" rel="noopener noreferrer" className="underline text-sky-300/80">申请 / 管理 key ↗</a>}
-          {preset.pricingUrl && <a href={preset.pricingUrl} target="_blank" rel="noopener noreferrer" className="underline text-sky-300/80">官方价格 ↗</a>}
-        </span>
       </label>
+      <div className="oz-provider-help">
+        {preset.note && <p>{preset.note}</p>}
+        {preset.keyUrl && <a href={preset.keyUrl} target="_blank" rel="noopener noreferrer">申请或管理密钥<Glyph name="external" size={15}/></a>}
+        {preset.pricingUrl && <a href={preset.pricingUrl} target="_blank" rel="noopener noreferrer">查看价格<Glyph name="external" size={15}/></a>}
+      </div>
 
       {provider === 'custom' && (
         <label className="block">
@@ -433,10 +454,11 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
         </label>
       )}
 
-      <label className="block">
-        <span className="text-[12px] text-white/70">API key</span>
+      <div>
+        <label htmlFor={keyId} className="text-sm">API 密钥</label>
         <div className="mt-1 flex gap-2">
           <input
+            id={keyId} autoCapitalize="none" autoCorrect="off"
             type={showKey ? 'text' : 'password'}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
@@ -450,7 +472,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
             {showKey ? '隐藏' : '显示'}
           </button>
         </div>
-      </label>
+      </div>
 
       <label className="block">
         <span className="text-[12px] text-white/70">模型</span>
@@ -470,13 +492,13 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
         </span>
       </label>
 
-      <button type="button" onClick={() => setAdvanced((v) => !v)} className="text-[11px] text-white/50 underline underline-offset-2">
-        {advanced ? '收起高级设置' : '高级设置:快速模型 / 语音'}
+      <button type="button" onClick={() => setAdvanced((v) => !v)} aria-expanded={advanced} className="oz-advanced">
+        <Glyph name="sliders" size={17}/>快速模型与语音<Glyph name="down" size={17}/>
       </button>
       {advanced && (
         <div className="space-y-3 rounded-xl border border-white/10 p-3">
           <label className="block">
-            <span className="text-[12px] text-white/70">快速模型(可选,用于投票等短输出;不填用上面的模型)</span>
+            <span className="text-[12px] text-white/70">快速模型（可选，用于投票等简短发言）</span>
             <input value={fastModel} onChange={(e) => setFastModel(e.target.value)} list="byok-models"
               className="mt-1 w-full rounded-lg bg-white/[0.06] border border-white/15 px-3 py-2 text-sm text-white font-mono" />
           </label>
@@ -484,19 +506,19 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
             <legend className="text-[12px] text-white/70">角色语音</legend>
             <div className="mt-1 space-y-1 text-[12px] text-white/75">
               <label className="flex items-center gap-2">
-                <input type="radio" checked={ttsMode === 'browser'} onChange={() => setTtsMode('browser')} /> 浏览器自带朗读(免费,音色取决于系统)
+                <input type="radio" name={voiceGroup} checked={ttsMode === 'browser'} onChange={() => setTtsMode('browser')} /> 浏览器朗读 · 使用系统音色
               </label>
               {preset.tts && (
                 <label className="flex items-center gap-2">
-                  <input type="radio" checked={ttsMode === 'provider'} onChange={() => setTtsMode('provider')} /> 用同一个 key 的语音合成({preset.tts.model})
+                  <input type="radio" name={voiceGroup} checked={ttsMode === 'provider'} onChange={() => setTtsMode('provider')} /> 用同一个 key 的语音合成({preset.tts.model})
                 </label>
               )}
               <label className="flex items-center gap-2">
-                <input type="radio" checked={ttsMode === 'minimax'} onChange={() => setTtsMode('minimax')} /> MiniMax 语音(另填 key,按服务商计费)
+                <input type="radio" name={voiceGroup} checked={ttsMode === 'minimax'} onChange={() => setTtsMode('minimax')} /> MiniMax 语音 · 单独填写密钥，按用量计费
               </label>
             </div>
             {ttsMode === 'minimax' && (
-              <div className="mt-2 flex gap-2">
+              <div className="oz-voice-keys">
                 <input type="password" aria-label="MiniMax 语音密钥" value={minimaxKey} onChange={(e) => setMinimaxKey(e.target.value)} placeholder="MiniMax key" autoComplete="off"
                   className="flex-1 min-w-0 rounded-lg bg-white/[0.06] border border-white/15 px-3 py-2 text-sm text-white font-mono" />
                 <input aria-label="MiniMax GroupId" value={minimaxGroupId} onChange={(e) => setMinimaxGroupId(e.target.value)} placeholder="GroupId(可选)"
@@ -509,7 +531,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
 
       <label className="flex items-center gap-2 text-[12px] text-white/70">
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} data-testid="byok-remember" />
-        在本机记住。关闭此选项时，关掉标签页就会清除。公用电脑请勿勾选。
+        在本机记住密钥。未勾选时仅在本标签页保存，公用电脑请勿勾选。
       </label>
 
       <div className="flex flex-wrap gap-2">
@@ -546,7 +568,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
           </button>
         )}
         {saved && (
-          <button type="button" onClick={() => { clearByok(); setApiKey(''); setCheck(null); setMsg('已清除'); }}
+          <button type="button" onClick={() => { clearByok(); setShowKey(false); setApiKey(''); setMinimaxKey(''); setMinimaxGroupId(''); setTtsMode('browser'); setRemember(false); setCheck(null); setMsg('已清除'); }}
             className="px-3 py-2 rounded-xl text-xs text-white/55 border border-white/10">
             清除
           </button>

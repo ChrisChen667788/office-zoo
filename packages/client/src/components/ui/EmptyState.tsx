@@ -1,20 +1,8 @@
-/**
- * EmptyState — illustrated empty grid placeholder.
- *
- * v0.9.2.1. Replaces bland text strings like "还没有闯关包,做第一个开拓者?"
- * with a soft glowing emoji + heading + body + optional CTA. Looks more
- * intentional than a single line of muted text and gives the user
- * something to do (the CTA).
- *
- * The emoji floats subtly via `.floaty` from index.css. The whole block is
- * wrapped in a soft radial-glow background so it reads as a designed
- * centerpiece, not a fallback error.
- */
-
+import Glyph from './Glyph';
 import type { CSSProperties, ReactNode } from 'react';
 
 interface EmptyStateProps {
-  /** Hero glyph — emoji or any character. Big (4xl). */
+  /** Keep specific illustrations for themed states. */
   emoji: string;
   /** Headline — bold, white. */
   title: string;
@@ -48,22 +36,19 @@ export function EmptyState({
           background: `radial-gradient(circle at 50% 50%, ${glow} 0%, transparent 65%)`,
         }}
       >
-        <span className="text-5xl floaty select-none" aria-hidden>
-          {emoji}
+        <span className="oz-empty-symbol" aria-hidden>
+          {cta?.label.includes('重试') ? <Glyph name="retry" size={32}/> :
+            emoji==='🔍' ? <Glyph name="search" size={32}/> : emoji}
         </span>
       </div>
       <h3 className="text-base font-bold text-white/90 mb-1.5">{title}</h3>
       {body && (
-        <p className="text-[12px] text-white/55 max-w-xs leading-relaxed">{body}</p>
+        <p className="text-sm text-white/75 max-w-xs leading-relaxed">{body}</p>
       )}
       {cta && (
         <button
           onClick={cta.onClick}
-          className="mt-4 px-5 py-2 rounded-xl text-xs font-bold tracking-wide text-white transition"
-          style={{
-            background: 'linear-gradient(135deg, #ff5588, #7c3aed)',
-            boxShadow: '0 6px 18px rgba(255,85,136,0.35)',
-          }}
+          className="oz-secondary mt-4"
         >
           {cta.label}
         </button>

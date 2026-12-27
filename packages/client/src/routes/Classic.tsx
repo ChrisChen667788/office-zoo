@@ -1260,7 +1260,7 @@ export default function Classic() {
             border: '1px solid rgba(127,212,255,0.35)', backdropFilter: 'blur(12px)',
             display: 'flex', flexDirection: 'column', gap: 5, width: 'min(320px, 90vw)' }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.75)', textTransform: 'uppercase' }}>
-              🎤 上桌当嘉宾 · 发言真进 AI 耳朵
+              嘉宾席 · 选择你的发言身份
             </div>
             {HUMAN_ROLES.map((r) => (
               <button key={r.id} disabled={!!roleTaken[r.id]}
@@ -1281,11 +1281,11 @@ export default function Classic() {
                 color: 'rgba(255,255,255,0.55)', background: 'none', border: '1px solid rgba(255,255,255,0.12)' }}>收起</button>
           </div>
         ) : (
-          <button onClick={() => setGuestOpen(true)}
+          <button className="oz-table-action" onClick={() => setGuestOpen(true)}
             style={{ padding: '6px 14px', borderRadius: 999, cursor: 'pointer', fontSize: 12, fontWeight: 800,
               color: '#7fd4ff', background: 'rgba(13,14,22,0.92)', border: '1px solid rgba(127,212,255,0.4)',
               backdropFilter: 'blur(12px)', boxShadow: '0 6px 20px rgba(0,0,0,0.35)' }}>
-            🎤 上桌当嘉宾
+            <Glyph name="mic" size={17}/>上桌当嘉宾
           </button>
         )}
       </div>
@@ -1428,7 +1428,7 @@ export default function Classic() {
             border: '1px solid rgba(127,212,255,0.35)', backdropFilter: 'blur(12px)',
             display: 'flex', flexDirection: 'column', gap: 5, width: 'min(300px, 88vw)' }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.75)', textTransform: 'uppercase' }}>
-              🪑 占座当鼠人
+              选择一个空座位
             </div>
             <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', marginBottom: 2 }}>
               讨论时系统提示发言,投票时亲手投,超时 AI 代打
@@ -1469,11 +1469,11 @@ export default function Classic() {
 
         {/* ── 占座入口按钮(未占座且未当嘉宾时显示) ── */}
         {!mySeatPlayerId && !myRole && !seatOpen && (
-          <button onClick={() => setSeatOpen(true)}
+          <button className="oz-table-action" onClick={() => setSeatOpen(true)}
             style={{ padding: '6px 14px', borderRadius: 999, cursor: 'pointer', fontSize: 12, fontWeight: 800,
               color: '#a78bfa', background: 'rgba(13,14,22,0.92)', border: '1px solid rgba(167,139,250,0.4)',
               backdropFilter: 'blur(12px)', boxShadow: '0 6px 20px rgba(0,0,0,0.35)' }}>
-            🪑 占座当鼠人
+            <Glyph name="seat" size={17}/>占座当鼠人
           </button>
         )}
       </div>

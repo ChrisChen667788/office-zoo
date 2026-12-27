@@ -23,6 +23,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Glyph from '../ui/Glyph';
 import type { GhostCommentItem } from '../../stores/gameStore';
 
 interface GhostChatPanelProps {
@@ -147,6 +148,9 @@ export default function GhostChatPanel({
     : 0;
   const rateLimited = sessionLocked || lockedRemainingSec > 0;
   const [open, setOpen] = useState(false);
+  const restoreTrigger = useRef(false);
+  const closeChat = () => { restoreTrigger.current = true; setOpen(false); };
+
   const [seenCount, setSeenCount] = useState(0);
   const [autoScroll, setAutoScroll] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -208,6 +212,7 @@ export default function GhostChatPanel({
         {!open && (
           <motion.button
             key="pill"
+            ref={node=>{if(node && restoreTrigger.current){restoreTrigger.current=false;node.focus({preventScroll:true})}}}
             type="button"
             initial={{ opacity: 0, scale: 0.85, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -218,7 +223,7 @@ export default function GhostChatPanel({
             onClick={() => setOpen(true)}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8,
-              padding: '8px 14px', borderRadius: 999,
+              minHeight: 44, padding: '8px 14px', borderRadius: 999,
               background: 'rgba(15,14,46,0.82)',
               backdropFilter: 'blur(12px)',
               border: '1px solid rgba(255,215,0,0.45)',
@@ -228,9 +233,9 @@ export default function GhostChatPanel({
                 ? '0 0 20px rgba(255,215,0,0.35), 0 4px 12px rgba(0,0,0,0.4)'
                 : '0 4px 12px rgba(0,0,0,0.3)',
             }}
-            aria-label={`open ghost chat (${unread} unread)`}
+            aria-label={`前同事吐槽群，${unread} 条未读`}
           >
-            <span style={{ fontSize: 16 }}>👻</span>
+            <Glyph name="chat" size={17}/>
             <span>前同事吐槽群</span>
             {unread > 0 && (
               <span style={{
@@ -246,7 +251,13 @@ export default function GhostChatPanel({
         {open && (
           <motion.div
             key="panel"
-            className="ghost-chat-expanded"
+            className="ghost-chat-expanded" role="region" aria-label="前同事吐槽群"
+            onKeyDown={event=>{
+              if (event.key==='Escape' && !event.nativeEvent.isComposing) {
+                event.stopPropagation();
+                closeChat();
+              }
+            }}
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
@@ -270,7 +281,7 @@ export default function GhostChatPanel({
               gap: 12,
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                <span style={{ fontSize: 18 }}>👻</span>
+                <Glyph name="chat"/>
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <span style={{ fontSize: 13, fontWeight: 800, color: '#FFD58A', letterSpacing: '0.02em' }}>
                     前同事吐槽群
@@ -282,17 +293,17 @@ export default function GhostChatPanel({
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
-                aria-label="close"
+                autoFocus onClick={closeChat}
+                aria-label="收起前同事吐槽群"
                 style={{
-                  width: 24, height: 24, borderRadius: 6,
+                  width: 44, height: 44, display: 'grid', placeItems: 'center', borderRadius: 12,
                   background: 'rgba(255,255,255,0.06)',
                   color: 'rgba(255,255,255,0.7)',
                   border: 'none', cursor: 'pointer',
                   fontSize: 14, fontWeight: 700,
                   fontFamily: 'inherit',
                 }}
-              >×</button>
+              ><Glyph name="close"/></button>
             </div>
 
             {/* Scrollable message list */}

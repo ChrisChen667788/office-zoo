@@ -182,6 +182,12 @@ export default function Talkshow() {
     return () => clearTimeout(id);
   }, [evolutionToast]);
   /** v0.7.4 — when true, the create-bit modal is open. */
+  const [likedOnly, setLikedOnly] = useState(false);
+  const [likesState, setLikesState] = useState<'pending'|'ready'|'error'>('pending');
+  const [allTopics, setAllTopics] = useState(false);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const resetSearch = () => { setQuery(''); searchBox.current?.focus(); };
+  const changedLikes = useRef(new Set<string>());
   const [creatorOpen, setCreatorOpen] = useState(false);
   /** v0.7.5 — set of script ids the current IP has already liked (per the
    *  server's per-IP dedup). Used to paint hearts filled-vs-outline. */
@@ -209,14 +215,26 @@ export default function Talkshow() {
         // so the hearts paint correctly on first frame.
         const ids = next.map((s) => s.id).join(',');
         if (ids) {
-          fetch(`/api/talkshow/like-state?ids=${encodeURIComponent(ids)}`)
-            .then((r2) => r2.json())
-            .then((d2: { liked?: string[] }) => {
-              if (!cancelled && Array.isArray(d2.liked)) {
-                setLikedIds(new Set(d2.liked));
+          setLikesState('pending');
+          try {
+            const res = await fetch(`/api/talkshow/like-state?ids=${encodeURIComponent(ids)}`);
+            if (!res.ok) throw new Error();
+            const { liked } = await res.json();
+            if (!Array.isArray(liked)) throw new Error();
+            if (cancelled) return;
+            setLikedIds(current => {
+              // A response started before the listener's last tap must not undo it.
+              const result = new Set<string>(liked);
+              for (const id of changedLikes.current) {
+                if (current.has(id)) result.add(id);
+                else result.delete(id);
               }
-            })
-            .catch(() => { /* non-fatal — hearts just stay outlined */ });
+              return result;
+            });
+            setLikesState('ready');
+          } catch {
+            if (!cancelled) setLikesState('error');
+          }
         }
       } catch (e) {
         if (!cancelled) setLoadErr('请检查网络，重试会保留当前搜索和筛选。');
@@ -279,6 +297,7 @@ export default function Talkshow() {
   const visible = useMemo(() => {
     const term=query.trim().toLowerCase()
     let out = term ? scripts.filter(s=>[s.title,TAG_LABELS[s.tag]?.label,PERSONA_LABELS[s.persona]?.label].join(' ').toLowerCase().includes(term)) : scripts;
+    if (likedOnly) out = out.filter(s => likedIds.has(s.id));
     if (tagFilter) out = out.filter((s) => s.tag === tagFilter);
     if (mineOnly)  out = out.filter((s) => s.createdBy === myId);
     // v3.2.0 — tribe filter, region-only (talkshow scripts don't carry
@@ -302,7 +321,7 @@ export default function Talkshow() {
         .map((e) => e.s);
     }
     return out;
-  }, [scripts, query, tagFilter, mineOnly, tribeOnly, myId, sortMode, myArchetype]);
+  }, [scripts, query, likedOnly, likedIds, tagFilter, mineOnly, tribeOnly, myId, sortMode, myArchetype]);
 
   /** v3.2.0 — count of region-matching scripts. Used to decide whether
    *  the tribe chip should render at all (avoid "0 results" filter). */
@@ -327,6 +346,7 @@ export default function Talkshow() {
   const toggleLike = async (id: string) => {
     if (pendingLikes.current.has(id)) return;
     pendingLikes.current.add(id);
+    changedLikes.current.add(id);
     const wasLiked = likedIds.has(id);
     // Optimistic local mutation
     setLikedIds((prev) => {
@@ -435,7 +455,25 @@ export default function Talkshow() {
               <span className="oz-collectible" aria-hidden/>
             </section>
             <details className="oz-roast"><summary><Glyph name="mic"/>想吐槽？给 AI 递个话题<Glyph name="right"/></summary><RoastBooth/></details>
-            <label className="oz-search"><Glyph name="search"/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="搜索段子" placeholder="搜标题、话题或声线"/><span role="status">{visible.length} 段</span></label>
+            <div className="oz-library">
+              <div className="oz-search" role="search">
+                <Glyph name="search"/>
+                <input ref={searchBox} type="search" value={query} onChange={e=>setQuery(e.target.value)}
+                  onKeyDown={e=>{if(e.key==='Escape' && !e.nativeEvent.isComposing && query){e.preventDefault();resetSearch()}}}
+                  aria-label="搜索段子" placeholder="搜标题、话题或声线"/>
+                {query && <button className="oz-icon" aria-label="清空搜索" onClick={resetSearch}><Glyph name="close" size={17}/></button>}
+                <span role="status">{loadErr || !loaded || (likedOnly && likesState!=='ready') ? '—' : visible.length} 段</span>
+              </div>
+              <button className="oz-liked-filter" aria-label="只看喜欢" aria-pressed={likedOnly}
+                onClick={()=>setLikedOnly(v=>!v)}>
+                <Glyph name="heart" size={18} solid={likedOnly}/><span>喜欢</span>
+              </button>
+            </div>
+            {likedOnly && <p className="oz-like-hint" role="status">
+              {likesState==='pending' ? '正在读取喜欢记录…' : likesState==='error'
+                ? <>喜欢记录暂时不全。<button className="oz-help" onClick={()=>void reloadList.current?.()}>重新读取</button></>
+                : '喜欢记录按网络地址统计，共用网络的听众可能看到相同记录。'}
+            </p>}
             {/* v0.7.5 sort chips + v0.8.1 "我的创作" filter — first row, the
                 primary slice (hot/new/curated/mine) is the top-level decision. */}
             <div className="oz-tabs oz-sorts">
@@ -505,7 +543,7 @@ export default function Talkshow() {
 
             {/* Tag filter */}
             {tags.length > 0 && (
-              <div className="oz-tabs oz-tags">
+              <div className="oz-tabs oz-tags" role="group" aria-label="话题" data-expanded={allTopics}>
                 <Chip
                   active={tagFilter === null}
                   onClick={() => setTagFilter(null)}
@@ -523,6 +561,8 @@ export default function Talkshow() {
                     {TAG_LABELS[t]?.label ?? t}
                   </Chip>
                 ))}
+                {tags.length > 3 && <button className="oz-more-topics" aria-expanded={allTopics}
+                  onClick={()=>setAllTopics(v=>!v)}>{allTopics?'收起':'更多话题'}<Glyph name="down" size={15}/></button>}
               </div>
             )}
 
@@ -548,10 +588,10 @@ export default function Talkshow() {
                     filter with zero authored bits. Default sort always has
                     seeds, so this only fires for the mine-filter dead-end. */}
                 {loaded && !scripts.length && <div className="oz-noresults col-span-full" role="status">暂时还没有节目。<button className="oz-help" onClick={()=>void reloadList.current?.()}>刷新列表</button></div>}
-                {scripts.length>0 && !visible.length &&
+                {scripts.length>0 && !visible.length && (!likedOnly || likesState!=='pending') &&
                   <div className="oz-noresults col-span-full" role="status">
-                    <p>{mineOnly?'没有符合条件的个人创作':'没找到匹配的段子'}</p>
-                    <button className="oz-secondary" onClick={()=>{setTagFilter(null);setQuery('');setMineOnly(false);setTribeOnly(false);setSortMode('default')}}>清除筛选</button>
+                    <p>{likedOnly && likesState==='error'?'暂时无法匹配喜欢记录':likedOnly && !likedIds.size?'还没有喜欢的段子，点节目旁的心形就能收藏。':mineOnly?'没有符合条件的个人创作':'没找到匹配的段子'}</p>
+                    <button className="oz-secondary" onClick={()=>{setTagFilter(null);setLikedOnly(false);resetSearch();setMineOnly(false);setTribeOnly(false);setSortMode('default')}}>清除筛选</button>
                   </div>}
                 {/* v6.15 P3 — interleave approved UGC every 5 AI cards.
                      Builds a flat virtual list of {kind, payload}.
@@ -566,7 +606,7 @@ export default function Talkshow() {
                   for (let i = 0; i < visible.length; i++) {
                     items.push({ kind: 'ai', script: visible[i], aiIdx: i });
                     // Inject UGC card AFTER every 5th AI card (positions 4, 9, 14, …).
-                    if (!query.trim() && !tagFilter && !mineOnly && !tribeOnly && (i + 1) % 5 === 0 && ugcCur < ugcEntries.length) {
+                    if (!likedOnly && !query.trim() && !tagFilter && !mineOnly && !tribeOnly && (i + 1) % 5 === 0 && ugcCur < ugcEntries.length) {
                       items.push({ kind: 'ugc', entry: ugcEntries[ugcCur++] });
                     }
                   }
