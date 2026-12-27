@@ -104,6 +104,8 @@ export const LLM_TIMEOUTS = {
 export type LLMTimeoutKind = keyof typeof LLM_TIMEOUTS;
 
 export interface LLMCallResult {
+  /** Caller left the turn. No fallback, provider failure or scoring. */
+  cancelled?: true;
   ok: boolean;
   text: string;
   /** Present when ok=false.
@@ -180,6 +182,9 @@ export async function callLLMWithTimeout(
   kind: LLMTimeoutKind,
   options: Parameters<typeof generateText>[0],
 ): Promise<LLMCallResult> {
+  const cancel: LLMCallResult = { ok: false, text: '', cancelled: true };
+  const caller = options.abortSignal;
+  if (caller?.aborted) return cancel;
   const timeoutMs = LLM_TIMEOUTS[kind];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -192,9 +197,10 @@ export async function callLLMWithTimeout(
       maxRetries: 0,
       ...options,
       ...(temperature !== undefined ? { temperature } : {}),
-      abortSignal: controller.signal,
+      abortSignal: caller ? AbortSignal.any([caller, controller.signal]) : controller.signal,
     });
     clearTimeout(timer);
+    if (caller?.aborted) return cancel;
 
     // v6.169.5 — 提取能力检测所需的元数据字段。
     const { finishReason, usage } = result;
@@ -211,6 +217,7 @@ export async function callLLMWithTimeout(
       // v6.167:.env 的 MiniMax 兜底只给本机自部署用,访客自带 key 时绝不动运营方的 key。
       // v6.169.5:kind 为 CHECK 时不走 MiniMax 兜底 — 检测要测配置的那个模型本身,兜底会让结果失真。
       const fb = (envFallbackAllowed() && kind !== 'CHECK') ? await tryMinimaxFallback(kind, options) : null;
+      if (caller?.aborted) return cancel;
       if (fb) { recordLlmCall(kind, { ok: true, viaFallback: true }); return fb; }
       return reportFailure(kind, options, startedAt, {
         ok: false, text: '', reason: 'empty',
@@ -229,6 +236,7 @@ export async function callLLMWithTimeout(
     };
   } catch (err) {
     clearTimeout(timer);
+    if (caller?.aborted) return cancel;
     // AbortError (timeout) vs other error
     const isTimeout =
       (err as Error)?.name === 'AbortError' || controller.signal.aborted;
@@ -238,6 +246,7 @@ export async function callLLMWithTimeout(
     // v6.169.5 — 本机模式没配主路 key(只配了 MiniMax 备路):主路直接报 need_key、不发请求,但备路照旧可用。
     if (classified === 'need_key' && envFallbackAllowed() && kind !== 'CHECK') {
       const fb = await tryMinimaxFallback(kind, options);
+      if (caller?.aborted) return cancel;
       if (fb) { recordLlmCall(kind, { ok: true, viaFallback: true }); return fb; }
     }
     if (classified && USER_FIXABLE.has(classified)) {
@@ -256,6 +265,7 @@ export async function callLLMWithTimeout(
     // fallback every LLM call falls through to the canned `fallbackSpeech`.
     // v6.169.5:kind 为 CHECK 时不走 MiniMax 兜底 — 检测要测配置的那个模型本身,兜底会让结果失真。
     const minimaxResult = (envFallbackAllowed() && kind !== 'CHECK') ? await tryMinimaxFallback(kind, options) : null;
+    if (caller?.aborted) return cancel;
     if (minimaxResult) { recordLlmCall(kind, { ok: true, viaFallback: true }); return minimaxResult; }
 
     if (isTimeout) {
@@ -293,7 +303,7 @@ async function tryMinimaxFallback(
   kind: LLMTimeoutKind,
   options: Parameters<typeof generateText>[0],
 ): Promise<LLMCallResult | null> {
-  if (minimaxLlmDead) return null;
+  if (minimaxLlmDead || options.abortSignal?.aborted) return null;
   const key = process.env.MINIMAX_API_KEY ?? '';
   if (!key) return null;
 
@@ -315,7 +325,7 @@ async function tryMinimaxFallback(
     const resp = await fetch('https://api.minimaxi.com/v1/text/chatcompletion_v2', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
-      signal: ctl.signal,
+      signal: options.abortSignal ? AbortSignal.any([options.abortSignal, ctl.signal]) : ctl.signal,
       body: JSON.stringify({
         model: process.env.MINIMAX_LLM_MODEL || 'MiniMax-M2',
         messages,
@@ -331,7 +341,7 @@ async function tryMinimaxFallback(
         temperature: (options as any).temperature ?? 0.8,
       }),
     });
-    clearTimeout(t);
+    if (options.abortSignal?.aborted) return null;
 
     if (!resp.ok) {
       console.warn(`[LLM/Minimax-M2 ${kind}] HTTP ${resp.status}`);
@@ -342,9 +352,10 @@ async function tryMinimaxFallback(
       choices?: Array<{ message?: { content?: string } }>;
       base_resp?: { status_code?: number; status_msg?: string };
     };
+    if (options.abortSignal?.aborted) return null;
     if (data.base_resp && data.base_resp.status_code !== 0) {
       const code = data.base_resp.status_code ?? 0;
-      console.warn(`[LLM/Minimax-M2 ${kind}] ${code}: ${data.base_resp.status_msg}`);
+      console.warn(`[LLM/Minimax-M2 ${kind}] ${code}`);
       if ([1008, 2061].includes(code)) minimaxLlmDead = true;
       return null;
     }
@@ -352,9 +363,10 @@ async function tryMinimaxFallback(
     const text = stripThinkTags(data.choices?.[0]?.message?.content ?? '').text.trim();
     if (!text) return null;
     return { ok: true, text };
-  } catch (err) {
-    clearTimeout(t);
-    console.warn(`[LLM/Minimax-M2 ${kind}] threw`, (err as Error)?.message);
+  } catch {
+    if (!options.abortSignal?.aborted) console.warn('[LLM/Minimax] request failed', kind);
     return null;
+  } finally {
+    clearTimeout(t);
   }
 }
