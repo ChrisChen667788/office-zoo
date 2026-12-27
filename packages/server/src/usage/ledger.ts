@@ -29,6 +29,7 @@ const models = z.enum([
   'deepseek-flash',
   'MiniMax-M2',
   'MiniMax-M3',
+  'gpt-4o-mini-tts',
   'speech-2.8-hd',
   'speech-2.8-turbo',
 ]);
@@ -64,7 +65,8 @@ export const policy = z
     for (const p of value.prices) {
       if (
         seen.has(p.model) ||
-        (p.source !== 'subscription' && (p.source === 'speech') !== p.model.startsWith('speech-'))
+        (p.source !== 'subscription' &&
+          (p.source === 'speech') !== (p.model.startsWith('speech-') || p.model.endsWith('-tts')))
       )
         ctx.addIssue({ code: 'custom', message: 'Check model and units' });
       seen.add(p.model);

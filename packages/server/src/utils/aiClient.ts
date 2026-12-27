@@ -55,6 +55,7 @@ const als = new AsyncLocalStorage<AiContext>();
 
 /** LLM_KEY_MODE 显式设置优先;否则 hosted → byok,local → server。 */
 export function keyMode(): KeyMode {
+  if (guarded() && currentAi()?.byokError) return 'byok';
   const raw = process.env.LLM_KEY_MODE?.trim().toLowerCase();
   if (raw === 'byok' || raw === 'server') return raw;
   return isHosted() ? 'byok' : 'server';
@@ -144,7 +145,7 @@ export function serverKeyConfigured(): boolean {
 
 /** 服务器能不能提供文本模型:主路 key,或只配了 MiniMax 备路(主路报 need_key 后走备路)。只给布尔值。 */
 export function serverChatAvailable(): boolean {
-  return serverKeyConfigured() || !!process.env.MINIMAX_API_KEY;
+  return serverKeyConfigured() || (!guarded() && !!process.env.MINIMAX_API_KEY);
 }
 
 function envChatProvider() {
@@ -246,7 +247,7 @@ export function ttsTarget(): TtsTarget {
 
 /** 记忆向量:只在本机 .env 模式用运营方 key;访客的 key 不拿来做向量(多数模型商不支持同 key 向量)。 */
 export function embeddingsAllowed(): boolean {
-  return keyMode() === 'server' && currentByok() === null;
+  return !guarded() && keyMode() === 'server' && currentByok() === null;
 }
 
 // ---------------------------------------------------------------------------

@@ -213,7 +213,8 @@ import type { PlayMemory } from '../services/memoryStore';
 import { ARCHETYPE_WEAK_SPOTS, findArchetype } from '@furball/shared';
 import { clientIp } from '../utils/clientIp';
 import { HR_ROLEPLAY_GUARDRAIL, LEGAL_ADVISOR_GUARDRAIL } from '../services/legalGuardrail';
-import { chatModel, ttsTarget } from '../utils/aiClient';
+import { beginVoice, guarded, rejection } from '../usage/meter';
+import { chatModel, currentAi, ttsTarget } from '../utils/aiClient';
 import { generateTTSAudio } from '../services/tts';
 
 /** v1.3.2 — archetype context the HR prompt builder consumes when the
@@ -578,6 +579,7 @@ HR最新回复: ${hrResponse}
 const HR_TTS_ROLE: Record<string, string> = { rookie: 'spy_dog', veteran: 'ninja_dog', demon: 'hypnotist_dog' };
 
 firedRouter.post('/tts', async (c) => {
+  let meter: ReturnType<typeof beginVoice> | undefined;
   try {
     const v = await validateBody(c, TTSRequestSchema);
     if (!v.ok) return v.response;
@@ -601,8 +603,13 @@ firedRouter.post('/tts', async (c) => {
     const voice = HR_VOICE_NAMES[personalityId] || 'onyx';
     const instructions = HR_VOICE_INSTRUCTIONS[personalityId];
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20000);
+    if (guarded()) {
+      try {
+        meter = beginVoice(currentAi(), 'gpt-4o-mini-tts', text);
+      } catch {
+        return c.json({ error: 'tts_unavailable' }, 404);
+      }
+    }
 
     const response = await fetch(`${baseUrl}/audio/speech`, {
       method: 'POST',
@@ -618,31 +625,32 @@ firedRouter.post('/tts', async (c) => {
         response_format: 'mp3',
         instructions,
       }),
-      signal: controller.signal,
+      signal: AbortSignal.timeout(20000),
+      redirect: 'error',
     });
-    clearTimeout(timeout);
 
-    if (!response.ok) {
-      const errText = await response.text();
-      routeLog.error(
-        { route: 'tts', status: response.status, body: errText.slice(0, 200) },
-        'TTS API error',
-      );
+    if (!response.ok || response.headers.get('content-type')?.includes('json')) {
+      void response.body?.cancel().catch(() => {});
+      meter?.end(rejection(response.status));
+      routeLog.error({ route: 'tts', status: response.status }, 'TTS API error');
       return c.json({ error: 'TTS generation failed' }, 500);
     }
 
     const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length < 100) {
+      meter?.end('empty');
       return c.json({ error: 'TTS generation returned empty audio' }, 500);
     }
 
+    meter?.end('ok');
     // Return as base64 data URL
     const base64 = buffer.toString('base64');
     const dataUrl = `data:audio/mpeg;base64,${base64}`;
 
     return c.json({ audio: dataUrl });
   } catch (err) {
-    routeLog.error({ route: 'tts', err }, 'unexpected error');
+    meter?.end(err instanceof Error && err.name === 'TimeoutError' ? 'timeout' : 'uncertain');
+    routeLog.error({ route: 'tts' }, 'unexpected error');
     return c.json({ error: 'Internal server error' }, 500);
   }
 });

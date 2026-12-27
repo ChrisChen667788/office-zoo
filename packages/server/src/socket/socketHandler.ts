@@ -190,7 +190,7 @@ export function setupSocketHandler(io: SocketServer) {
     const onGame = (event: string, handler: (...args: unknown[]) => unknown) => {
       socket.on(event, (...args: unknown[]) => {
         const eng = currentGameId ? games.get(currentGameId) : undefined;
-        return runWithAi(eng ? gameAiContext(eng) : { byok: socketByok(socket) }, () => handler(...args));
+        return runWithAi(eng ? gameAiContext(eng) : { byokError: socket.data.byokError, byok: socketByok(socket) }, () => handler(...args));
       });
     };
     // v6.29 P5 — PSYWAR per-socket abuse guard. Rolling 60s window cap +

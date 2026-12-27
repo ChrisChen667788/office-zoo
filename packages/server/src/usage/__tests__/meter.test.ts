@@ -356,3 +356,111 @@ it('first visible prefix timing is recorded on an actual SDK stream, never reaso
   expect(r?.first).toBeLessThanOrEqual(r!.elapsed);
   expect(readFileSync(join(dir, ledgerName)).includes(banner)).toBe(false);
 });
+
+it('captures the distinct HR voice route and never sends its request to a fallback even when exhausted', async () => {
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  const { Hono } = await import('hono');
+  const { byokMiddleware } = await import('../../utils/byokTransport');
+  const { firedRouter } = await import('../../routes/fired');
+  const app = new Hono();
+  app.use('/api/*', byokMiddleware);
+  app.route('/api/fired', firedRouter);
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ error: banner }, { status: 500 }));
+  const speech = () =>
+    app.request('/api/fired/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ personalityId: 'rookie', text: banner }),
+    });
+  expect((await speech()).status).toBe(500);
+  expect((await speech()).status).toBe(404);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(snapshot(dir).entries[0].request).toMatchObject({
+    model: 'gpt-4o-mini-tts',
+    mode: 'fired',
+    task: 'TTS',
+  });
+  expect(JSON.stringify(printed)).not.toContain(banner);
+});
+it('holds unmetered generation, keeps guest requests separate and caches only static public persona hints', async () => {
+  const { imageGenerationAllowed } = await import('../../utils/assetDirs');
+  const { embeddingsAllowed, runWithAi } = await import('../../utils/aiClient');
+  expect(imageGenerationAllowed()).toBe(false);
+  expect(embeddingsAllowed()).toBe(false);
+  vi.stubEnv('OFFICE_ZOO_PUBLIC_PREFIX', '1');
+  const { generateTalkshowScript } = await import('../../services/talkshowGenerator');
+  startWindow(dir, { limit: 6, until: expires() }, true);
+  const requests: string[][] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_i, init) => {
+    requests.push(JSON.parse(String(init?.body)).messages.map((m: { content: string }) => m.content));
+    return chat('值日这件事一向公平。'.repeat(7));
+  });
+  const make = (topic: string) => generateTalkshowScript({ topic, persona: 'yujie', tag: 'kpi' });
+  await make('A' + banner);
+  await make('B' + banner);
+  expect(requests[0][0]).toBe(requests[2][0]);
+  expect(requests[0][0]).toContain('话题分类');
+  expect(requests[0][0]).not.toContain(banner);
+  expect(requests[0][1]).not.toBe(requests[2][1]);
+  await runWithAi({ byok: { v: 1, provider: 'deepseek', apiKey: banner, model: 'deepseek-chat' } }, () =>
+    make(banner),
+  );
+  expect(requests[4][0]).not.toContain('话题分类');
+  expect(snapshot(dir).entries).toHaveLength(4);
+});
+it('handles 2056 in an HTTP error, missing usage and invalid audio without fabricating zero charges', async () => {
+  startWindow(dir, { limit: 5, until: expires() }, true);
+  const { generateTTSAudio } = await import('../../services/tts');
+  const send = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ data: { audio: 'x'.repeat(500) } }))
+    .mockResolvedValueOnce(
+      Response.json({ base_resp: { status_code: 2056, status_msg: banner } }, { status: 429 }),
+    );
+  await generateTTSAudio(banner);
+  await generateTTSAudio(banner);
+  await generateTTSAudio(banner);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(snapshot(dir).entries.map((e) => e.result?.outcome)).toEqual(['quota2056', 'empty']);
+});
+it('a failed final write never resends and leaves a recoverable reservation in the original file', async () => {
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  const { generateTTSAudio } = await import('../../services/tts');
+  const db = join(dir, ledgerName);
+  const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    renameSync(db, db + '.held');
+    return voice();
+  });
+  expect(await generateTTSAudio(banner)).toHaveLength(128);
+  expect(await generateTTSAudio(banner)).toBeNull();
+  renameSync(db + '.held', db);
+  expect(snapshot(dir).entries[0].result).toBeNull();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+it('invalid guest credentials are never silently billed to the host while guarded', async () => {
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  const { Hono } = await import('hono');
+  const { byokMiddleware } = await import('../../utils/byokTransport');
+  const { firedRouter } = await import('../../routes/fired');
+  const { chatModel, runWithAi } = await import('../../utils/aiClient');
+  const { callLLMWithTimeout } = await import('../../utils/llm');
+  const app = new Hono();
+  app.use('/api/*', byokMiddleware);
+  app.route('/api/fired', firedRouter);
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => voice());
+  const reply = await app.request('/api/fired/tts', {
+    method: 'POST',
+    headers: { 'X-Byok': 'broken!!', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ personalityId: 'rookie', text: banner }),
+  });
+  expect(reply.status).toBe(404);
+  expect(reply.headers.get('X-Byok-Error')).toBe('invalid_byok');
+  const result = await runWithAi({ byok: null, byokError: 'invalid_byok' }, () =>
+    callLLMWithTimeout('VOTE', { model: chatModel('fast', 'gpt-4o-mini'), prompt: banner }),
+  );
+  expect(result.reason).toBe('need_key');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(snapshot(dir).entries).toHaveLength(0);
+});
