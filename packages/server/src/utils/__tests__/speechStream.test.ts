@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { publicPrefix, streamOpening } from '../speechStream';
 import { callOpeningSpeech } from '../llm';
+import { BaseAgent } from '../../agents/BaseAgent';
+import { Role, Team } from '@furball/shared';
 import { GameEngine } from '../../engine/GameEngine';
 import { GamePhase, providerFromBaseURL, thinkingOffRule, type SpeechDelta } from '@furball/shared';
 
@@ -97,5 +99,39 @@ describe('opening preview', () => {
       await inside.runDiscussion();
       expect(snapshots.map(s=>[s.playerId,s.seq])).toEqual(classic && flag==='1'?[[first,1],[first,2]]:[]);
     } finally {e.destroy();}
+  });
+});
+
+describe('long first lines', () => {
+  it('caps the preview at a character boundary and delivers the entire corrected line once', async () => {
+    const lead = '会'.repeat(419);
+    const tail = '后续'.repeat(500);
+    const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      sse(['[[SA', 'Y]]', lead, '🙋', tail, '。']),
+    );
+    const publish = vi.fn();
+    const result = await callOpeningSpeech(options, { publish, signal: new AbortController().signal });
+    expect(publish.mock.calls).toEqual([[lead]]);
+    expect(result).toEqual({ ok: true, text: lead + '🙋' + tail + '。' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('retracts an over-budget stream once and never asks a second provider', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      sse(['[[SAY]]等一下', '字'.repeat(16384)]),
+    );
+    const publish = vi.fn();
+    const retract = vi.fn();
+    vi.stubEnv('OPENAI_API_KEY', 'local-only');
+    vi.stubEnv('OPENAI_BASE_URL', 'https://gateway.example/v1');
+    const agent = new BaseAgent('p0', '周屿', Role.VILLAGER_CAT, Team.CAT);
+    const result = await agent.generateSpeech('offline', [], {
+      preview: { publish, retract, signal: new AbortController().signal },
+    });
+    expect(result.length).toBeGreaterThan(0);
+    expect(result).not.toContain('等一下');
+    expect(publish.mock.calls).toEqual([['等一下']]);
+    expect(retract).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

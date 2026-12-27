@@ -1,6 +1,6 @@
 # 第一晚，先旁听一局
 
-[返回首页](../README.md) · [预览版源码](https://github.com/ChrisChen667788/office-zoo/tree/v6.170.0-alpha.3) · [稳定版](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [部署](DEPLOY.md)
+[返回首页](../README.md) · [本版源码](https://github.com/ChrisChen667788/office-zoo/tree/v6.170.0) · [稳定版](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [部署](DEPLOY.md)
 
 ## 选一个起点
 
@@ -18,6 +18,12 @@
 图为 v6.170.0-alpha.3 的本机预览。使用 v6.169.6 时从经典局卡片进入，选 6 人并用预设台词开局。托管环境由站点决定访客模型要求，不能据此推断有免费额度。
 
 ## 在地图上找人
+
+| 从名单定位同事 | 首句出现在现场发言 |
+| --- | --- |
+| <img src="../assets/screenshots/23-follow.jpg" width="260" alt="十二人桌，地图下方的定位卡显示所选同事和所在房间"> | <img src="../assets/screenshots/24-first-line.jpg" width="260" alt="六人桌，首位发言者的台词出现在对局动态上方"> |
+
+手机布局来自本机 Chrome，台词由测试服务提供。[查看桌面布局](../assets/screenshots/25-classic.jpg)
 
 ![六人桌的角色标记和在职入口](../assets/screenshots/22-six.jpg)
 

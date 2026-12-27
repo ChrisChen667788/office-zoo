@@ -8,11 +8,11 @@ Watch a cast of AI coworkers talk their way out of trouble. Compare alibis in Cl
 
 ![The five entrances to the midnight office](assets/screenshots/18-lobby.jpg)
 
-**Local preview · v6.170.0-alpha.3**　The lobby offers a six-seat scripted game on an unconfigured local server. With a model set up, it opens on the HR negotiation instead.
+**Play locally · v6.170.0**　The lobby offers a six-seat scripted game on an unconfigured local server. With a model set up, it opens on the HR negotiation instead.
 
 ## Try a round locally
 
-Use Node.js 22 and npm. For a pinned build, add `--branch v6.169.6` immediately after `git clone`.
+Use Node.js 22 and npm. For a pinned build, add `--branch v6.170.0` immediately after `git clone`.
 
 ```sh
 git clone https://github.com/ChrisChen667788/office-zoo.git
@@ -25,9 +25,11 @@ Open [localhost:5173](http://localhost:5173). Wait for the connection, then choo
 
 ![Classic game in progress](assets/screenshots/22-six.jpg)
 
-**v6.170.0-alpha.3 preview** · [Mobile walkthrough](docs/PLAY.md) · [Revisit testimony](docs/CLASSIC_READER.md) · [Cancel an HR reply](docs/HR_INTERRUPT.md) · [Live first line](docs/STREAM_COMPATIBILITY.md) (local experiment, off by default). Guides in Chinese.
+**v6.170.0** · [Mobile walkthrough](docs/PLAY.md) · [Revisit testimony](docs/CLASSIC_READER.md) · [Cancel an HR reply](docs/HR_INTERRUPT.md) · [Live first line](docs/STREAM_COMPATIBILITY.md) (local experiment, off by default). Guides in Chinese.
 
 In Standup, tap a title to listen. Tap the heart next to search to filter liked sets. Likes are grouped by network address, so people on shared networks may see the same results.
+
+Pick a coworker from the roster to follow them on the map. After a disconnect, the game rejoins the same room. A cut-off model reply cannot count as a vote, a script or a score. [See the desktop layout](assets/screenshots/25-classic.jpg).
 
 ## When you want improvisation
 

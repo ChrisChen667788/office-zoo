@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Role, Team } from '@furball/shared';
 import { BaseAgent } from '../../agents/BaseAgent';
 import { directSquadStory } from '../../services/squadDirector';
-import { squadPreset } from '../../services/squadPreset';
 import { firedRouter } from '../../routes/fired';
 import * as provider from '../llm';
 import { completeOutput } from '../modelOutput';
@@ -55,18 +54,30 @@ it('accepts an explicit single ghost target', async () => {
   expect(await agent().generateGhostVote('周会', cast)).toBe('player_2');
 });
 it('plays all five acts with the original seats after an interrupted director or overlong line', async () => {
-  const story = squadPreset(cast, 1);
+  const story = {
+    acts: Array.from({ length: 5 }, (_, i) => ({
+      index: i + 1,
+      title: '分组讨论',
+      beats: cast.map((m) => ({ speakerUserId: m.id, speakerLabel: m.name, line: '我来补纪要。' })),
+    })),
+    recap: {
+      headline: '五天的纪要',
+      closer: '周末见。',
+      awards: cast.map((m) => ({ userId: m.id, label: '记录员', line: m.name })),
+    },
+  };
   const fn = vi
     .spyOn(provider, 'callLLMWithTimeout')
     .mockResolvedValue({ ok: true, text: JSON.stringify(story), finishReason: 'length' });
   const first = await directSquadStory({ members: cast });
-  expect(first.source).toBe('fallback');
+  expect(first.recap.headline).not.toBe(story.recap.headline);
   expect(first.acts.length).toBe(5);
   fn.mockResolvedValue({ ok: true, text: JSON.stringify(story), finishReason: 'stop' });
-  expect((await directSquadStory({ members: cast })).source).toBe('model');
+  expect((await directSquadStory({ members: cast })).acts).toEqual(story.acts);
   story.acts[0].beats[0].line = 'a'.repeat(1201);
   fn.mockResolvedValue({ ok: true, text: JSON.stringify(story) });
-  expect((await directSquadStory({ members: cast })).source).toBe('fallback');
+  expect((await directSquadStory({ members: cast })).acts).toEqual(first.acts);
+  expect(fn).toHaveBeenCalledTimes(3);
 });
 const turn = () =>
   firedRouter.request('/chat', {
