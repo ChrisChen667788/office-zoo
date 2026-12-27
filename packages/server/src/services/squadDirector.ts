@@ -12,7 +12,7 @@
  */
 
 import { squadPreset } from './squadPreset';
-import { readPlay } from '../utils/modelOutput';
+import { completeOutput, readPlay } from '../utils/modelOutput';
 import { callLLMWithTimeout } from '../utils/llm';
 import {
   SQUAD_DIRECTOR_SYSTEM_PROMPT,
@@ -132,7 +132,7 @@ export async function directSquadStory(opts: {
     temperature: 0.95,
   });
 
-  if (res.ok) {
+  if (completeOutput(res)) {
     const parsed = readPlay(res.text, opts.members.map(m => m.userId));
     // Valid JSON can still leave a guest out of the show. Enforce the
     // director brief before replacing the playable rehearsal.

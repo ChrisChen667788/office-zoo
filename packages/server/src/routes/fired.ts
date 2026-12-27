@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { readScore } from '../utils/modelOutput';
+import { completeOutput, readScore } from '../utils/modelOutput';
 import { z } from 'zod';
 import {
   SCENARIOS as FIRED_SCENARIOS,
@@ -399,7 +399,7 @@ firedRouter.post('/chat', async (c) => {
       temperature: 0.9,
     });
     if (c.req.raw.signal.aborted || hrRes.cancelled) return new Response(null, { status: 499 });
-    if (!hrRes.ok) {
+    if (!completeOutput(hrRes) || !hrRes.text.trim() || hrRes.text.trim().length > 2000) {
       // v6.169 — 访客的 key 没配 / 被拒 / 欠费 / 限流是访客侧的事:warn 而不是 error,提示也说清原因
       const fixable = isUserFixable(hrRes.reason);
       routeLog[fixable ? 'warn' : 'error'](
@@ -461,7 +461,7 @@ HR最新回复: ${hrResponse}
         temperature: 0.3,
       });
       if (c.req.raw.signal.aborted || scoringRes.cancelled) return new Response(null, { status: 499 });
-      if (!scoringRes.ok) {
+      if (!completeOutput(scoringRes)) {
         routeLog.warn(
           { route: 'chat', reason: scoringRes.reason },
           'scoring LLM failed — falling back to default scores',
@@ -495,6 +495,7 @@ HR最新回复: ${hrResponse}
       if (parsed.outcome) {
         outcome = {
           ...parsed.outcome,
+          maxPossible: scenario.maxCompensation,
           compensationMonths: Math.min(parsed.outcome.compensationMonths, scenario.maxCompensation),
         };
       }
