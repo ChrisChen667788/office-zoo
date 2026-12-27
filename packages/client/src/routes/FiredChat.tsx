@@ -190,6 +190,7 @@ export default function FiredChat() {
 
   const suggestionsRef = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<FiredMessage | null>(null);
+  const [resumePrompt, setResumePrompt] = useState(false);
   const [notice, setNotice] = useState(() => {
     // Safari may report a failed fetch before pagehide on reload.
     const retry = messages.at(-1)?.retryAction;
@@ -384,12 +385,17 @@ export default function FiredChat() {
     setPending(null);
     setLoading(false);
     if (pending) {
+      setResumePrompt(true);
       setNotice('已停止。草稿已恢复，本轮不计分。');
     } else {
       addMessage({ id: genId(), role: 'system', content: '开场已停止，可以重新开场或直接发言。',
         retryAction: 'init', timestamp: Date.now() });
     }
-    requestAnimationFrame(() => inputRef.current?.focus());
+    requestAnimationFrame(() => {
+      // A fast Enter can start the next turn before this frame. A late
+      // focus would otherwise interrupt the new turn on WebKit.
+      if (!inflightRef.current && !document.querySelector('dialog[open]')) inputRef.current?.focus();
+    });
   };
 
   const handleSend = useCallback(
@@ -399,6 +405,7 @@ export default function FiredChat() {
       suggestionsRef.current?.abort();
       setNotice('');
 
+      setResumePrompt(false);
       const userMsg: FiredMessage = {
         id: genId(),
         role: 'user',
@@ -553,7 +560,11 @@ export default function FiredChat() {
     const next = inputText ? inputText.trimEnd() + ' ' + text : text;
     if (next.length > 2000) { setNotice('草稿超过 2000 字，删减后再插入。'); return; }
     saveDraft(next);
-    requestAnimationFrame(() => inputRef.current?.focus());
+    requestAnimationFrame(() => {
+      // A fast Enter can start the next turn before this frame. A late
+      // focus would otherwise interrupt the new turn on WebKit.
+      if (!inflightRef.current && !document.querySelector('dialog[open]')) inputRef.current?.focus();
+    });
   };
   const panelContent = (
     <>
@@ -895,6 +906,15 @@ export default function FiredChat() {
           <div aria-live="polite" className="text-xs text-emerald-200">
             {notice && <p className="mb-2">{notice}</p>}
           </div>
+          {resumePrompt && notice && !isLoading && !isOver && (
+            <button className="oz-hr-resume" type="button" onClick={() => {
+              insertSuggestion('先核对时间和安排。');
+              setResumePrompt(false);
+            }}>
+              <Glyph name="pen" size={16} />
+              <span>补一句「先核对时间和安排」</span>
+            </button>
+          )}
           {/* Text input */}
           <div className="flex gap-3">
             <input

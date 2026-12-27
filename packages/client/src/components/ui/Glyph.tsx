@@ -1,5 +1,7 @@
 /** 24px canvas · 2px optical inset · monochrome action icons */
 const glyphs = {
+  stop:'M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
+  send:'M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13',
   locate: 'M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3m8 0h3a1 1 0 0 0 1-1v-3M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   down: 'm5 9 7 7 7-7',
   external: 'M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5',

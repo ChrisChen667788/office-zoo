@@ -10,7 +10,7 @@ import { callOpeningSpeech, callLLMWithTimeout } from '../utils/llm';
 import { logger } from '../utils/logger';
 import { recallMemories } from '../services/memoryRecall';
 import { getEdgesFor } from '../services/relationStore';
-import { chatModel } from '../utils/aiClient';
+import { chatModel, hasChatAccess } from '../utils/aiClient';
 
 const agentLog = logger.child({ component: 'agent' });
 
@@ -794,11 +794,37 @@ export class BaseAgent {
       humanSpeeches?: string[];
       /** Prewritten director cue for one speaker, never audience text. */
       audienceQuestion?: string;
+      audienceFacts?: string;
       /** v6.83 — 观众筹码买的「聚光灯」:true = 这轮该鼠加戏(多讲 + 上情绪)。
        *  Engine 取走即消费,一次性。 */
       spotlight?: boolean;
     },
   ): Promise<string> {
+    if (opts?.audienceQuestion && opts.audienceFacts) {
+      // Facts are authoritative. Let the model pick how to pursue them,
+      // not invent another room, timestamp, witness, or accusation. Never
+      // forward role intel, prior conversations, or raw audience messages.
+      const account = opts.audienceFacts;
+      opts.preview?.publish(account);
+      if (!hasChatAccess()) return account;
+      const question = opts.audienceQuestion;
+      const checks = /先到场/.test(question) ? ['谁记得自己比我早还是晚？', '有人记了离开的时间吗？']
+        : /路线/.test(question) ? ['有人走过同一段路吗？', '谁能说说自己刚从哪儿来？']
+        : /亲眼/.test(question) ? ['还有谁能说说亲眼看到的事？', '哪一段有第二个人能作证？']
+        : /解释/.test(question) ? ['能把前后两句再说一遍吗？', '这两句说的是同一段时间吗？']
+        : ['交接的两位能对一下时间吗？', '谁能说说上一项做到了哪一步？'];
+      const reply = await callLLMWithTimeout('SPEECH', {
+        abortSignal: opts.preview?.signal,
+        model: chatModel('main', model()),
+        system: '你在玩办公室推理游戏。给发言挑选最有助于核实证词的追问。只回答一个大写字母 A 或 B，不要解释。',
+        prompt: '【本场导演提问】' + question + '\n我的回答：' + account +
+          '\nA. ' + checks[0] + '\nB. ' + checks[1] + '\n选哪个追问？只写 A 或 B。',
+        temperature: 0.3,
+        maxOutputTokens: 24,
+      });
+      const choice = completeOutput(reply) ? reply.text.trim().toUpperCase() : '';
+      return account + (choice === 'A' ? checks[0] : choice === 'B' ? checks[1] : '');
+    }
     // v5.8.1 — memory recall. Best-effort, fully fail-safe: if pgvector
     // is down / OPENAI embedding fails / table empty, we silently fall
     // back to memory-less prompt. Speech generation must NEVER block on
@@ -939,9 +965,7 @@ export class BaseAgent {
       relationBlock,
       snippetBlock,
       leakedBlock,
-      humanBlock: opts?.audienceQuestion
-        ? '\n\n【本场导演提问】' + opts.audienceQuestion + ' 请用角色已知的事实回应一句，不知道就坦白说不清。'
-        : humanBlock,
+      humanBlock,
       spotlightBlock,
       roleIntelBlock: this.roleIntelBlock(),
       priorSpeeches: priorSpeeches ?? [],

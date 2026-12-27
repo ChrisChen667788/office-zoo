@@ -1348,7 +1348,7 @@ export default function Classic() {
             border: '1px solid rgba(127,212,255,0.35)', backdropFilter: 'blur(12px)',
             display: 'flex', flexDirection: 'column', gap: 5, width: 'min(320px, 90vw)' }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', color: 'rgba(127,212,255,0.75)', textTransform: 'uppercase' }}>
-              {publicTopics ? '公开提问 · 原文全桌可见，导演每分钟选题' : '嘉宾席 · 选择你的发言身份'}
+              {publicTopics ? '公开提问 · 原文全桌可见，导演每分钟最多选两题' : '嘉宾席 · 选择你的发言身份'}
             </div>
             {HUMAN_ROLES.map((r) => (
               <button key={r.id} disabled={!!roleTaken[r.id]}

@@ -135,3 +135,22 @@ describe('long first lines', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([
+  ['HR：', '请核对交接时间。', '请核对交接时间。'],
+  ['<think>隐私</think>HR:', '时间可以再谈。', '时间可以再谈。'],
+  ['是这样', '的……今天我先听您说。', '是这样的……今天我先听您说。'],
+  ['那您', '再看下日期？', '那您再看下日期？'],
+  ['你好', '，我们谈谈交接。', '你好，我们谈谈交接。'],
+  ['好的', '我先去查。', '好的我先去查。'],
+  ['是这样', '的，我们先核对。', '是这样的，我们先核对。'],
+])('accepts an explicit HR lead only in negotiation mode %#', async (lead, text, expected) => {
+  vi.spyOn(globalThis,'fetch').mockImplementation(async () => sse([lead, text]));
+  const publish = vi.fn();
+  const preview = { publish, signal: new AbortController().signal };
+  expect(await streamOpening(options, { ...preview, dialogue:'hr' }, 1000)).toBe(expected);
+  expect(publish.mock.calls).toEqual([[expected]]);
+  publish.mockClear();
+  await streamOpening(options, preview, 1000);
+  expect(publish).not.toHaveBeenCalled();
+});

@@ -7,6 +7,7 @@ export type SpeechPreview = {
   signal: AbortSignal;
   publish: (text: string) => void;
   retract?: () => void;
+  dialogue?: 'hr';
 };
 
 // Only show speech following an explicit marker. Unmarked replies still
@@ -41,9 +42,21 @@ async function readOpening(
   options: Parameters<typeof streamOpening>[0], preview: SpeechPreview, signal: AbortSignal,
 ) {
   signal.throwIfAborted();
+  const hr = preview.dialogue === 'hr';
+  const transcript = (value: string, end = false) => {
+    // The HR role may lead with its in-character catchphrase rather than
+    // the speaker label. Hold everything else until final validation.
+    if (!hr) return publicPrefix(value, end);
+    const marked = stripThinkTags(value).text.trimStart().replace(/^HR[：:]\s*/i, '[[SAY]]');
+    if (/^(?:是这样的|公司这边|我们先核对|这份材料|我先确认|这次面谈|我们今天|关于你提到的|那您再|您刚才说|我们可以先|您好|你好|好的我|辛苦你|咱们先)[，。！？、：…\p{Script=Han}]/u.test(marked)) {
+      return publicPrefix('[[SAY]]' + marked, end);
+    }
+    return publicPrefix(marked, end);
+  };
   const result = streamText({
     ...options,
-    prompt: options.prompt + '\nBegin the spoken line with [[SAY]]. Give only dialogue, without analysis or stage directions.',
+    prompt: hr ? options.prompt + '\n以“HR：”开头，接着直接说台词。只写你自己的两句话。'
+      : options.prompt + '\nBegin the spoken line with [[SAY]]. Give only dialogue, without analysis or stage directions.',
     temperature: clampTemperature(options.temperature),
     maxRetries: 0, abortSignal: signal,
     onError: () => {}, // fullStream handles errors below without logging payloads.
@@ -60,7 +73,7 @@ async function readOpening(
     if (part.type !== 'text-delta') continue;
     raw += part.text;
     if (raw.length > 16384) throw new Error('speech too large');
-    const prefix = publicPrefix(raw).slice(0, 420).replace(/[\uD800-\uDBFF]$/, '');
+    const prefix = transcript(raw).slice(0, 420).replace(/[\uD800-\uDBFF]$/, '');
     if (prefix && prefix !== previous) {
       preview.publish(prefix);
       previous = prefix;
@@ -68,5 +81,5 @@ async function readOpening(
   }
   signal.throwIfAborted();
   if (!finish) throw new Error('incomplete speech');
-  return publicPrefix(raw, true);
+  return transcript(raw, true);
 }

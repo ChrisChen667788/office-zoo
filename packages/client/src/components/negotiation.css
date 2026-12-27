@@ -209,3 +209,29 @@
   outline: 3px solid #ffd195;
   outline-offset: 2px;
 }
+
+.oz-hr-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid #f9c9a549;
+  border-radius: 12px;
+  background: #2b2023;
+  color: #ffdabd;
+  font-size: 14px;
+  text-align: left;
+}
+.oz-hr-resume:focus-visible {
+  outline: 2px solid #ffca80;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .oz-hr-resume:hover { background: #3c2b2f; }
+}
+.oz-hr-resume:active { background: #49343a; }
+@media (prefers-reduced-motion: reduce) {
+  .oz-guest button { animation: none !important; }
+}

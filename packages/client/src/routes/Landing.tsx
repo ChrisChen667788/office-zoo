@@ -428,7 +428,7 @@ export default function Landing() {
           {zh && !companyPackId && <button type="button" className="oz-public-toggle" role="switch"
             aria-checked={audienceTopics} disabled={isCreating} aria-label="本局公开提问"
             aria-describedby="oz-audience-info" onClick={() => setAudienceTopics(v => !v)}>
-            <span>本局公开提问<small id="oz-audience-info">嘉宾发言全桌可见。导演每分钟选一至两个话题，原文不交给 AI。预设角色不会即兴回应。</small></span>
+            <span>本局公开提问<small id="oz-audience-info">嘉宾发言全桌可见。轮到角色时，导演每分钟最多选两题。角色按本局记录回答，模型只接收固定问题和该角色的回答。</small></span>
             <i aria-hidden="true" />
           </button>}
           {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}

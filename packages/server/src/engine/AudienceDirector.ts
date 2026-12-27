@@ -19,48 +19,93 @@ function classify(raw: string) {
     )
   )
     return;
+  // “之前在哪” asks for a location, not a timeline.
+  if (topics.discrepancy[0].test(text)) return 'discrepancy';
+  if (topics.location[0].test(text)) return 'location';
+  if (topics.task[0].test(text)) return 'task';
   return names.find((key) => topics[key][0].test(text));
 }
 export class AudienceDirector {
-  private counts = new Map<Topic, number>();
-  private next: Direction | null = null;
-  private interval?: ReturnType<typeof setInterval>;
+  // Only the actor's own route is eligible. No usernames, votes, hidden
+  // roles or sightings of other actors ever enter this channel.
+  private route = new Map<string, { at: number; room: string }[]>();
+  private started = 0;
+
+  beginWalk() {
+    this.started = this.now();
+    this.route.clear();
+  }
+
+  arrive(seat: string, room: string) {
+    if (this.closed) return;
+    const steps = this.route.get(seat) ?? [];
+    if (steps.at(-1)?.room !== room) {
+      steps.push({ room, at: Math.max(0, Math.floor((this.now() - this.started) / 1000)) });
+      this.route.set(seat, steps.slice(-12));
+    }
+  }
+
+  // Use a seat-local account of the walk. This is a public answer, not
+  // an invitation for the model to infer a role, a vote or another route.
+  account(seat: string, progress: number, question: string) {
+    const steps = this.route.get(seat);
+    if (!question || !steps?.length || this.closed) return '';
+    const first = steps[0], last = steps[steps.length - 1];
+    const route = steps.map(s => s.room).join('、');
+    const replies: Record<Topic, string> = {
+      timing: '这轮开始后第' + last.at + '秒，我到了' + last.room + '，别人的先后顺序我没看全。',
+      location: steps.length === 1
+        ? '这轮我一直在' + first.room + '。'
+        : '我这轮走过的地方，按顺序是' + route + '。',
+      proof: '我能作证的是自己最后在' + last.room + '，其他房间的事我不能作证。',
+      discrepancy: '我最后在' + last.room + '，没听全两次原话，不能断定是谁改了口。',
+      task: '进度板显示全组完成了' + progress + '%，谁把任务交给谁，我没看到记录。',
+    };
+    return names.filter(key => question.includes(topics[key][1])).map(key => replies[key]).join('');
+  }
+
+  private counts = new Map<Topic, number[]>();
+  private availableAt = 0;
   private closed = false;
-  constructor(private report: (d: Direction) => void) {}
+  constructor(private report: (d: Direction) => void, private now = () => performance.now()) {}
+
   add(text: string) {
     if (this.closed) return false;
     const key = classify(text);
     if (!key) return false;
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-    if (!this.interval) {
-      this.interval = setInterval(() => this.flush(), 60_000);
-      this.interval.unref?.();
-    }
+    const now = this.now();
+    this.expire(now);
+    const times = this.counts.get(key) ?? [];
+    // Keep memory bounded even across very short rounds.
+    this.counts.set(key, [...times.slice(-59), now]);
     return true;
   }
-  private flush() {
-    // Expire even when no new topic was submitted.
-    this.next = null;
-    if (this.closed || !this.counts.size) {
-      clearInterval(this.interval);
-      this.interval = undefined;
-      return;
+
+  private expire(now: number) {
+    for (const [key, times] of this.counts) {
+      const live = times.filter(time => now - time < 60_000);
+      if (!live.length) this.counts.delete(key);
+      else this.counts.set(key, live);
     }
-    const top = [...this.counts].sort((a, b) => b[1] - a[1]).slice(0, 2);
-    this.counts.clear();
-    this.next = { questions: top.map(([key]) => topics[key][1]), count: top.reduce((n, [, c]) => n + c, 0) };
-    this.report({ ...this.next, questions: [...this.next.questions] });
   }
+
+  // Share a rolling one-minute limit even across rounds.
   take() {
-    const current = this.next;
-    this.next = null;
-    return current?.questions.join('') ?? '';
+    const now = this.now();
+    if (this.closed || now < this.availableAt) return '';
+    this.expire(now);
+    if (!this.counts.size) return '';
+    const top = [...this.counts].sort((a, b) => b[1].length - a[1].length).slice(0, 2);
+    const questions = top.map(([key]) => topics[key][1]);
+    this.counts.clear();
+    this.availableAt = now + 60_000;
+    this.report({ questions: [...questions], count: top.reduce((n, [, times]) => n + times.length, 0) });
+    return questions.join('');
   }
+
   close() {
     this.closed = true;
+    this.route.clear();
     this.counts.clear();
-    this.next = null;
-    clearInterval(this.interval);
-    this.interval = undefined;
   }
 }

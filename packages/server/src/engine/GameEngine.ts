@@ -882,10 +882,12 @@ export class GameEngine extends EventEmitter {
     const ARRIVE_RADIUS = 24;
     const dt = TICK_INTERVAL_MS / 1000;
 
+    this.audience?.beginWalk();
     // Initial settle: bootstrap rooms + activities + drop player on the room
     // centre. Wipes any stale commute state from a prior round.
     for (const p of this.alivePlayers()) {
       if (!p.position.room) p.position.room = randomRoom();
+      this.audience?.arrive(p.id, p.position.room);
       const c = roomCenter(p.position.room) ?? { x: MAP_W / 2, y: MAP_H / 2 };
       p.position.x = c.x;
       p.position.y = c.y;
@@ -924,6 +926,7 @@ export class GameEngine extends EventEmitter {
               // matches the activity. Player visibly drifts to a desk /
               // sofa / coffee machine instead of clustering at the centre.
               p.position.room = p.position.destination!;
+              this.audience?.arrive(p.id, p.position.room);
               p.position.destination = undefined;
               p.position.pathProgress = undefined;
               const roommates = this.playersInRoom(p.position.room);
@@ -1074,6 +1077,7 @@ export class GameEngine extends EventEmitter {
       if (p.position.destination) {
         const dest = roomCenter(p.position.destination);
         p.position.room = p.position.destination;
+        this.audience?.arrive(p.id, p.position.room);
         if (dest) {
           p.position.x = dest.x;
           p.position.y = dest.y;
@@ -1184,6 +1188,15 @@ export class GameEngine extends EventEmitter {
     return this.alivePlayers().filter(
       (p) => p.position.room === room && typeof p.position.pathProgress !== 'number',
     );
+  }
+
+  private directorCue(id: string) {
+    const audienceQuestion = this.audience?.take();
+    if (!audienceQuestion) return {};
+    return {
+      audienceQuestion,
+      audienceFacts: this.audience?.account(id, this.state.taskProgress, audienceQuestion),
+    };
   }
 
   private async runDiscussion(): Promise<void> {
@@ -1314,7 +1327,7 @@ export class GameEngine extends EventEmitter {
               // v6.125 — 真人场边发言(带角色署名),AI 需正面接招不能装没听见
               humanSpeeches: this.humanSpeeches,
               // One speaker gets a question. No director input in vote prompts.
-              audienceQuestion: this.audience?.take(),
+              ...this.directorCue(player.id),
               // v6.83 — 观众聚光灯:取走即消费(delete 返回 true = 本次加戏)。
               spotlight: this.spotlightIds.delete(player.id),
             });
@@ -1377,7 +1390,7 @@ export class GameEngine extends EventEmitter {
               round: this.state.round,
               leakedHints: this.leakedHints,
               humanSpeeches: this.humanSpeeches,
-              audienceQuestion: this.audience?.take(),
+              ...this.directorCue(player.id),
               spotlight: false,
             }).catch(() => this.fallbackSpeech(player))
           : this.fallbackSpeech(player);
