@@ -1,5 +1,13 @@
 /** 24px canvas · 2px optical inset · monochrome action icons */
 const glyphs = {
+  warning:'M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.2',
+  plus:'M5 12h14M12 5v14',
+  bin:'M3 6h18m-13 0V3h8v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
+  send:'M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13',
+  chart:'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
+  layers:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+  undo:'M8 5l-5 5 5 5m-5-5h11a6 6 0 0 1 0 12h-2',
+  shield:'M12 2l8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5zM8 11l3 3 5-6',
   locate: 'M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3m8 0h3a1 1 0 0 0 1-1v-3M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   down: 'm5 9 7 7 7-7',
   external: 'M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5',

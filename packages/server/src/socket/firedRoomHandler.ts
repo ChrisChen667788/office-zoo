@@ -163,14 +163,35 @@ export function setupFiredRoomHandler(io: SocketServer) {
      *  disconnect handler clean up the right seat without scanning all rooms. */
     let mySeat: { roomId: string; role: 'worker' | 'hr' } | null = null;
 
+    function isSeated(room:Room){
+      return mySeat?.roomId===room.id && (mySeat.role==='worker'?room.workerSid:room.hrSid)===socket.id;
+    }
+    function leaveSeat(){
+      if(!mySeat)return;
+      const room=rooms.get(mySeat.roomId);
+      const {role,roomId}=mySeat;
+      socket.leave(roomId);
+      if(room&&isSeated(room)){
+        if(role==='worker')room.workerSid=null;
+        else room.hrSid=null;
+        const peer=role==='worker'?room.hrSid:room.workerSid;
+        if(peer)io.to(peer).emit('room:peer',{event:'left',role});
+      }
+      mySeat=null;
+    }
+    let generation=0;
+    socket.on('room:leave',()=>{generation++;leaveSeat()});
     // ---------- room:create ------------------------------------------------
     socket.on('room:create', async (raw: unknown) => {
       const v = validateEvent(RoomCreateSchema, raw);
       if (!v.ok) return socket.emit('room:error', { message: v.message });
 
+      const ticket=++generation;
       const scenario = await lookupScenario(v.data.scenarioId);
+      if(!socket.connected||ticket!==generation)return;
       if (!scenario) return socket.emit('room:error', { message: '剧本不存在' });
 
+      leaveSeat();
       const roomId = mintRoomId();
       const room: Room = {
         id:           roomId,
@@ -199,12 +220,22 @@ export function setupFiredRoomHandler(io: SocketServer) {
       const room = rooms.get(v.data.roomId);
       if (!room) return socket.emit('room:error', { message: '房间不存在或已过期' });
 
+      if(isSeated(room)&&mySeat?.role===v.data.role){
+        socket.emit('room:state',{...snapshotRoom(room),me:mySeat.role});
+        return;
+      }
+      if(v.data.role==='hr'&&room.hrSid&&room.hrSid!==socket.id){
+        return socket.emit('room:error',{message:'HR 席位已被占用'});
+      }
+      generation++;
+      leaveSeat();
       if (v.data.role === 'worker') {
         // Worker re-join (refresh / second tab). If seat is already
         // occupied by a different socket, replace it (last-writer-wins;
         // the old socket gets a peer_left notice).
         if (room.workerSid && room.workerSid !== socket.id) {
           io.to(room.workerSid).emit('room:peer', { event: 'replaced' });
+          io.sockets.sockets.get(room.workerSid)?.leave(room.id);
         }
         room.workerSid = socket.id;
       } else {
@@ -238,7 +269,7 @@ export function setupFiredRoomHandler(io: SocketServer) {
       const room = rooms.get(v.data.roomId);
       if (!room)               return socket.emit('room:error', { message: '房间不存在' });
       if (room.endedOutcome)   return socket.emit('room:error', { message: '本轮已结束' });
-      if (!mySeat || mySeat.roomId !== room.id) {
+      if (!mySeat || !isSeated(room)) {
         return socket.emit('room:error', { message: '你不在这个房间' });
       }
 
@@ -259,7 +290,7 @@ export function setupFiredRoomHandler(io: SocketServer) {
       const v = validateEvent(RoomTypingSchema, raw);
       if (!v.ok) return; // typing pings are noisy; silent reject is fine
       const room = rooms.get(v.data.roomId);
-      if (!room || !mySeat || mySeat.roomId !== room.id) return;
+      if (!room || !mySeat || !isSeated(room)) return;
       // Forward only to the OTHER seat (not echo back).
       const peerSid = mySeat.role === 'worker' ? room.hrSid : room.workerSid;
       if (peerSid) {
@@ -273,6 +304,7 @@ export function setupFiredRoomHandler(io: SocketServer) {
       if (!v.ok) return socket.emit('room:error', { message: v.message });
       const room = rooms.get(v.data.roomId);
       if (!room) return socket.emit('room:error', { message: '房间不存在' });
+      if(!isSeated(room))return socket.emit('room:error',{message:'请先重新进入房间'});
       if (room.endedOutcome) return; // idempotent
 
       room.endedOutcome = v.data.outcome ?? 'draw';
@@ -287,25 +319,6 @@ export function setupFiredRoomHandler(io: SocketServer) {
     });
 
     // ---------- disconnect -------------------------------------------------
-    socket.on('disconnect', () => {
-      if (!mySeat) return;
-      const room = rooms.get(mySeat.roomId);
-      if (!room) return;
-      // Free the seat so a reconnect can take it back.
-      if (mySeat.role === 'worker' && room.workerSid === socket.id) {
-        room.workerSid = null;
-      }
-      if (mySeat.role === 'hr' && room.hrSid === socket.id) {
-        room.hrSid = null;
-      }
-      // Tell the peer we're gone.
-      const peerSid = mySeat.role === 'worker' ? room.hrSid : room.workerSid;
-      if (peerSid) {
-        io.to(peerSid).emit('room:peer', {
-          event: 'left',
-          role: mySeat.role,
-        });
-      }
-    });
+    socket.on('disconnect',leaveSeat);
   });
 }

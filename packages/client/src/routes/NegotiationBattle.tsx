@@ -45,7 +45,6 @@ import {
   buyRelic,
   buyCopy,
   buyUpgrade,
-  baseCardId,
   RELIC_PRICE,
   COPY_PRICE,
   UPGRADE_PRICE,
@@ -55,18 +54,27 @@ import {
   type NegRun,
   type NegRunSubmit,
 } from '@furball/shared';
-import { battleStatIcons, negotiationCardIcons, Icon } from '../constants/icons';
+import { Cover, Desk, Heading, LoadState, Notice, useDeskData } from '../components/ui/Desk';
+import Sheet from '../components/ui/Sheet';
+import Glyph, { type GlyphName } from '../components/ui/Glyph';
+import './negotiation.css';
 import { downloadNegotiationShareCard, shareNegotiationCard } from '../utils/negotiationShareCard';
 import { getUserId } from '../utils/userId';
 
 const TAG_CN: Record<CardTag, string> = {
-  legal: '劳动法', tenure: '工龄', emotion: '情绪', insider: '爆料', market: '市场',
+  legal: '劳动法',
+  tenure: '工龄',
+  emotion: '情绪',
+  insider: '爆料',
+  market: '市场',
 };
 
 const STORE_KEY = 'oz_neg_progress_v1';
 // v6.64 — Progress 同时是商店 Loadout(severance 既是奖励货币也是商店货币)。
 interface Progress {
-  xp: number; severance: number; wins: number;
+  xp: number;
+  severance: number;
+  wins: number;
   ownedRelics: string[];
   extraCopies: Record<string, number>;
   upgrades: Record<string, boolean>;
@@ -77,37 +85,50 @@ function loadProgress(): Progress {
     if (raw) {
       const p = JSON.parse(raw);
       return {
-        xp: p.xp || 0, severance: p.severance || 0, wins: p.wins || 0,
+        xp: p.xp || 0,
+        severance: p.severance || 0,
+        wins: p.wins || 0,
         ownedRelics: Array.isArray(p.ownedRelics) ? p.ownedRelics : [],
         extraCopies: p.extraCopies && typeof p.extraCopies === 'object' ? p.extraCopies : {},
         upgrades: p.upgrades && typeof p.upgrades === 'object' ? p.upgrades : {},
       };
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return { xp: 0, severance: 0, wins: 0, ownedRelics: [], extraCopies: {}, upgrades: {} };
 }
-function saveProgress(p: Progress) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch { /* ignore */ }
-}
-
-function Bar({ icon, emoji, label, value, max, color }: { icon?: string; emoji?: string; label: string; value: number; max: number; color: string }) {
-  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+function Bar({ label, value, max, tone }: { label: string; value: number; max: number; tone: string }) {
   return (
-    <div style={{ marginBottom: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, opacity: 0.8, marginBottom: 3 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          {icon && <Icon src={icon} emoji={emoji} size={14} alt="" />}{label}
-        </span><span>{Math.max(0, Math.round(value))}/{max}</span>
+    <div className="deal-meter">
+      <div>
+        {label}
+        <b>
+          {Math.max(0, value)} <small>/ {max}</small>
+        </b>
       </div>
-      <div style={{ height: 10, borderRadius: 6, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
-        <div style={{ width: `${pct}%`, height: '100%', background: color, transition: 'width .35s ease' }} />
+      <div>
+        <i style={{ width: Math.max(0, Math.min(1, value / max)) * 100 + '%', background: tone }} />
       </div>
     </div>
   );
 }
-
 const TIERS = [0, 1, 2, 3] as const;
-const VIBE_DOT: Record<'win' | 'meh' | 'lose', string> = { win: '#22c55e', meh: '#fbbf24', lose: '#ef4444' };
+const icons: Record<CardTag, GlyphName> = {
+  legal: 'shield',
+  tenure: 'clock',
+  emotion: 'heart',
+  market: 'office',
+  insider: 'chat',
+};
+function ranks(d: { top: NegRun[] }) {
+  if (
+    !Array.isArray(d.top) ||
+    d.top.some((x) => !x || typeof x.bossName !== 'string' || !Number.isFinite(x.severance))
+  )
+    throw Error();
+  return d.top;
+}
 
 export default function NegotiationBattle() {
   const navigate = useNavigate();
@@ -130,7 +151,34 @@ export default function NegotiationBattle() {
   // v6.66 — 战绩榜 + 主对局桥接。
   const [params] = useSearchParams();
   const bridgeFor = (params.get('for') || '').slice(0, 24); // 替哪只被裁的鼠谈(主对局桥接)
-  const [wall, setWall] = useState<NegRun[] | null>(null);
+  const [confirm, setConfirm] = useState<'leave' | 'settle' | null>(null);
+  const [localOnly, setLocalOnly] = useState(false);
+  const [shareError, setShareError] = useState(false);
+  const [fallback, setFallback] = useState(false);
+  const [purchase, setPurchase] = useState('');
+  const controller = useRef<AbortController | null>(null);
+  const returnToHand = useRef(false);
+  useEffect(() => {
+    if (!returnToHand.current) return;
+    if (phase !== 'battle' || battle?.outcome.kind !== 'ongoing') {
+      returnToHand.current = false;
+      return;
+    }
+    // Never steal focus from a dialog or someone who tabbed away while waiting.
+    if (document.activeElement !== document.body && !document.activeElement?.matches('.deal-skip')) {
+      returnToHand.current = false;
+      return;
+    }
+    const selector = busy ? '.deal-skip' : '.deal-cards button:enabled,.deal-actions button:enabled';
+    document.querySelector<HTMLButtonElement>(selector)?.focus();
+    if (!busy) returnToHand.current = false;
+  }, [busy, battle, phase]);
+  const focus = useRef<HTMLHeadingElement>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    if (phase === 'battle') focus.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [phase]);
   const [wallOpen, setWallOpen] = useState(false);
 
   const career = levelFromXp(progress.xp);
@@ -143,18 +191,42 @@ export default function NegotiationBattle() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridgeFor]);
 
-  const loadWall = useCallback(() => {
-    fetch('/api/negotiation/leaderboard?limit=10')
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: { top: NegRun[] }) => setWall(Array.isArray(d.top) ? d.top : []))
-      .catch(() => setWall([]));
-  }, []);
-
+  const wall = useDeskData(
+    wallOpen && phase === 'prep' ? '/api/negotiation/leaderboard?limit=10' : null,
+    ranks,
+  );
+  function stopLine() {
+    controller.current?.abort();
+    controller.current = null;
+    setBusy(false);
+    setFallback(false);
+  }
+  function prepare() {
+    stopLine();
+    setConfirm(null);
+    setShareError(false);
+    setPhase('prep');
+    setBattle(null);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLButtonElement>('.deal-start')?.focus({ preventScroll: true }),
+    );
+  }
+  function persist(next: Progress) {
+    setProgress(next);
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(next));
+      setLocalOnly(false);
+    } catch {
+      setLocalOnly(true);
+    }
+  }
   const startBattle = useCallback(() => {
     const { config, excludeStances } = applyRelics(relicId ? [relicId] : [], { ...boss.config });
     const loadout: Loadout = {
-      severance: progress.severance, ownedRelics: progress.ownedRelics,
-      extraCopies: progress.extraCopies, upgrades: progress.upgrades,
+      severance: progress.severance,
+      ownedRelics: progress.ownedRelics,
+      extraCopies: progress.extraCopies,
+      upgrades: progress.upgrades,
     };
     const deckIds = buildDeckIds(unlockedCardIds(level), loadout); // 含复制份数 + 升级标记
     const s = initBattle(config);
@@ -163,21 +235,22 @@ export default function NegotiationBattle() {
     setMaxes({ morale: s.morale, patience: s.patience, budget: Math.max(BUDGET_MAX, s.budget) });
     setExclude(excludeStances);
     setHrLine(stanceById(s.stance).blurb);
-    setFlash(''); setReward(null); setLeveledTo(null);
+    setFlash('');
+    setReward(null);
+    setLeveledTo(null);
     rewardedRef.current = false;
+    setPurchase('');
+    setWallOpen(false);
     setPhase('battle');
   }, [boss, relicId, level, progress]);
 
   // 商店:用 shop 纯函数买东西,买成功就持久化(severance 既是奖励也是货币)。
-  const buy = useCallback((fn: (lo: Loadout) => Loadout | null) => {
-    setProgress((prev) => {
-      const next = fn({ severance: prev.severance, ownedRelics: prev.ownedRelics, extraCopies: prev.extraCopies, upgrades: prev.upgrades });
-      if (!next) return prev; // 买不起 / 非法 / 到顶
-      const np = { ...prev, ...next };
-      saveProgress(np);
-      return np;
-    });
-  }, []);
+  function buy(label: string, fn: (lo: Loadout) => Loadout | null) {
+    const next = fn(progress);
+    if (!next) return;
+    persist({ ...progress, ...next });
+    setPurchase(label + '，余额 ' + next.severance + ' 个月');
+  }
 
   // 结算:对局一进入终局就发奖励 + 持久化(只发一次)。
   useEffect(() => {
@@ -185,15 +258,15 @@ export default function NegotiationBattle() {
     rewardedRef.current = true;
     const r = awardFromOutcome(battle.outcome, boss.rewardMult);
     setReward(r);
-    setProgress((prev) => {
-      const before = levelFromXp(prev.xp).level;
-      const xp = prev.xp + r.xp;
-      const after = levelFromXp(xp);
-      if (after.level > before) setLeveledTo(after.title);
-      const won = battle.outcome.kind === 'settled' && 'tier' in battle.outcome && battle.outcome.tier >= 1;
-      const np = { ...prev, xp, severance: prev.severance + r.severance, wins: prev.wins + (won ? 1 : 0) };
-      saveProgress(np);
-      return np;
+    const xp = progress.xp + r.xp;
+    const after = levelFromXp(xp);
+    if (after.level > level) setLeveledTo(after.title);
+    const won = battle.outcome.kind === 'settled' && battle.outcome.tier >= 1;
+    persist({
+      ...progress,
+      xp,
+      severance: progress.severance + r.severance,
+      wins: progress.wins + Number(won),
     });
 
     // v6.66 — 上报全网战绩榜(取本局结果;userId + ts 服务端注入)。锦上添花,失败不打扰。
@@ -201,9 +274,14 @@ export default function NegotiationBattle() {
     const oc = o.kind as 'settled' | 'caved' | 'flipped';
     const tierNow = 'tier' in o ? o.tier : 0;
     const run: NegRunSubmit = {
-      severance: r.severance, xp: r.xp, outcomeKind: oc,
-      tier: tierNow, multiple: 'multiple' in o ? o.multiple : '未谈成',
-      bossId: boss.id, bossName: boss.name, bossEmoji: boss.emoji,
+      severance: r.severance,
+      xp: r.xp,
+      outcomeKind: oc,
+      tier: tierNow,
+      multiple: 'multiple' in o ? o.multiple : '未谈成',
+      bossId: boss.id,
+      bossName: boss.name,
+      bossEmoji: boss.emoji,
       careerTitle: levelFromXp(progress.xp + r.xp).title,
       vibe: settlementVibe({ outcomeKind: oc, tier: tierNow }),
       rounds: battle.round,
@@ -213,19 +291,48 @@ export default function NegotiationBattle() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-User-Id': getUserId() },
       body: JSON.stringify(run),
-    }).catch(() => { /* 榜单失败不影响本局 */ });
+    }).catch(() => {
+      /* 榜单失败不影响本局 */
+    });
   }, [battle, boss]);
 
-  const fetchHRLine = useCallback(async (cardId: string, stanceId: HRStanceId, outcomeKind: string) => {
+  // Numbers settle immediately. Only the optional reaction waits for the network.
+  const requestLine = useCallback(async (cardId: string, stanceId: HRStanceId, kind: string) => {
+    controller.current?.abort();
+    const request = new AbortController();
+    controller.current = request;
+    setBusy(true);
+    setFallback(false);
+    setHrLine(
+      kind === 'settled'
+        ? '好，就按这个数签。'
+        : kind === 'flipped'
+          ? '今天就谈到这里吧。'
+          : kind === 'caved'
+            ? '那就照现在的方案办。'
+            : stanceById(stanceId).blurb,
+    );
+    const timeout = setTimeout(() => request.abort(), 6500);
     try {
-      const r = await fetch('/api/negotiation/hr-line', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cardId, stanceId, outcomeKind }),
+      const res = await fetch('/api/negotiation/hr-line', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cardId, stanceId, outcomeKind: kind }),
+        signal: request.signal,
       });
-      if (!r.ok) return null;
-      const d = await r.json();
-      return typeof d?.line === 'string' ? d.line : null;
-    } catch { return null; }
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (typeof data?.line !== 'string' || !data.line.trim()) throw Error();
+      if (controller.current === request) setHrLine(data.line);
+    } catch {
+      if (controller.current === request) setFallback(true);
+    } finally {
+      clearTimeout(timeout);
+      if (controller.current === request) {
+        controller.current = null;
+        setBusy(false);
+      }
+    }
   }, []);
 
   const stance = battle ? stanceById(battle.stance) : stanceById('pie');
@@ -233,25 +340,26 @@ export default function NegotiationBattle() {
   const over = !battle || battle.outcome.kind !== 'ongoing';
   const handIds = useMemo(() => unlockedCardIds(level), [level]);
 
-  const onPlay = useCallback(async (cardId: string) => {
-    if (!battle || busy || battle.outcome.kind !== 'ongoing') return;
-    const card = cardById(cardId);
-    if (!card || battle.chips < card.cost) return;
-    const stanceId = battle.stance;
-    const next = playCard(battle, cardId);
-    const mult = effectMultiplier(card.tag, stanceById(stanceId));
-    const dealt = battle.budget - next.budget;
-    setBattle(next);
-    setDeck((d) => (d ? discardCard(d, cardId) : d)); // 打出的牌进弃牌堆
-    setFlash(`「${card.name}」×${mult} → HR 预算 −${dealt}`);
-    setBusy(true); setHrLine('……');
-    const line = await fetchHRLine(cardId, stanceId, next.outcome.kind);
-    setHrLine(line ?? stanceById(stanceId).blurb);
-    setBusy(false);
-  }, [battle, busy, fetchHRLine]);
+  const onPlay = useCallback(
+    (cardId: string) => {
+      if (!battle || busy || battle.outcome.kind !== 'ongoing') return;
+      const card = cardById(cardId);
+      if (!card || battle.chips < card.cost) return;
+      const stanceId = battle.stance;
+      const next = playCard(battle, cardId);
+      const mult = effectMultiplier(card.tag, stanceById(stanceId));
+      const dealt = battle.budget - next.budget;
+      setBattle(next);
+      setDeck((d) => (d ? discardCard(d, cardId) : d)); // 打出的牌进弃牌堆
+      setFlash(card.name + ' ×' + mult + '　预算 −' + dealt + ' · 耐心 −' + card.patienceHit);
+      void requestLine(cardId, stanceId, next.outcome.kind);
+    },
+    [battle, busy, requestLine],
+  );
 
   const onEndTurn = useCallback(() => {
     if (!battle || busy || battle.outcome.kind !== 'ongoing') return;
+    setFallback(false);
     setDeck((d) => (d ? refillHand(discardHand(d), DEFAULT_HAND_SIZE) : d)); // 弃剩余手牌 + 重抽
     let next = endRound(battle);
     if (next.outcome.kind === 'ongoing') {
@@ -259,324 +367,439 @@ export default function NegotiationBattle() {
       setHrLine(stanceById(next.stance).blurb);
       setFlash(`回合 ${next.round} · HR 摆出「${stanceById(next.stance).name}」`);
     }
+    if (next.outcome.kind === 'flipped') setHrLine('就谈到这里吧。');
+    if (next.outcome.kind === 'caved') setHrLine('就按现在的方案办吧。');
     setBattle(next);
   }, [battle, busy, exclude]);
 
-  const onSettle = useCallback(async () => {
-    if (!battle || busy || battle.outcome.kind !== 'ongoing') return;
+  function onSettle() {
+    if (!battle || busy || over || tier === 0) return;
     const next = settle(battle);
+    setConfirm(null);
     setBattle(next);
-    setBusy(true);
-    const line = await fetchHRLine(handIds[0], battle.stance, 'settled');
-    setHrLine(line ?? '……行吧,就这个数。');
-    setBusy(false);
-  }, [battle, busy, handIds, fetchHRLine]);
+    void requestLine(handIds[0], battle.stance, 'settled');
+  }
 
-  // ---------- 准备界面 ----------
-  if (phase === 'prep') {
-    const xpp = xpProgress(progress.xp);
+  const relic = RELIC_POOL.find((r) => r.id === relicId);
+  const storageHint = localOnly && <Notice error>浏览器未允许保存，本次进度仅在当前页面有效。</Notice>;
+  if (!battle || phase === 'prep') {
+    const xp = xpProgress(progress.xp);
     const nxt = nextLevel(progress.xp);
     return (
-      <div style={page}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-          <button onClick={() => navigate('/fired')} style={btnGhost}>← 返回</button>
-          <h2 style={{ fontSize: 18, margin: 0 }}>⚔️ 赔偿谈判·闯关牌局 <span style={{ fontSize: 12, opacity: 0.5 }}>Beta</span></h2>
-        </div>
-
-        {/* v6.66 — 主对局桥接横幅:替被裁的鼠去谈赔偿 */}
-        {bridgeFor && (
-          <div style={{
-            ...card, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 10,
-            border: '1px solid rgba(110,231,183,0.45)', background: 'rgba(110,231,183,0.10)',
-          }}>
-            <span style={{ fontSize: 26 }}>🎯</span>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 15 }}>{buildBridge(bridgeFor, level).banner}</div>
-              <div style={{ fontSize: 12, opacity: 0.75, marginTop: 2 }}>
-                TA 在局里被裁了 —— 你替 TA 跟 HR 把赔偿谈回来。已按职级配好对手,也可手动改。
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 职级 / 经验 / 遣散费 */}
-        <div style={{ ...card, marginBottom: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-            <strong style={{ fontSize: 17 }}>🧑‍🏭 {career.title} <span style={{ opacity: 0.5, fontSize: 13 }}>Lv.{level}</span></strong>
-            <span style={{ fontSize: 13, opacity: 0.85 }}>💸 累计遣散费 <b>{progress.severance}</b> 个月 · 🏆 {progress.wins} 胜</span>
-          </div>
-          {xpp.span != null ? (
-            <Bar label={`经验(距「${nxt?.title}」)`} value={xpp.into} max={xpp.span} color="#a78bfa" />
-          ) : (
-            <div style={{ fontSize: 12, opacity: 0.7 }}>已满级 · 劳动法之神 🎓</div>
-          )}
-        </div>
-
-        {/* BOSS 选择 */}
-        <div style={{ fontSize: 13, opacity: 0.7, marginBottom: 6 }}>选对手 HR(职级越高解锁越狠的 BOSS,赔得也越多)</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
-          {BOSS_TIERS.map((b) => {
-            const locked = b.minLevel > level;
-            const sel = bossId === b.id;
-            return (
-              <button key={b.id} disabled={locked} onClick={() => setBossId(b.id)}
-                style={{
-                  ...rowBtn, textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.4 : 1,
-                  border: sel ? '1px solid rgba(120,180,255,0.8)' : '1px solid rgba(255,255,255,0.12)',
-                  background: sel ? 'rgba(80,150,255,0.16)' : 'rgba(255,255,255,0.05)',
-                }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                  <span>{b.emoji} {b.name} <span style={{ fontSize: 11, opacity: 0.6 }}>赔率 ×{b.rewardMult}</span></span>
-                  {locked && <span style={{ fontSize: 11 }}>🔒 Lv.{b.minLevel}</span>}
-                </div>
-                <div style={{ fontSize: 12, opacity: 0.7, marginTop: 2 }}>{b.blurb}</div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 遗物:已买的可装备一件;没买的去商店买(花遣散费,永久拥有) */}
-        <div style={{ fontSize: 13, opacity: 0.7, marginBottom: 6 }}>
-          职场遗物(装备一件;商店买后永久拥有)· 可用 💸 <b>{progress.severance}</b>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 14 }}>
-          {RELIC_POOL.map((r) => {
-            const owned = progress.ownedRelics.includes(r.id);
-            const sel = relicId === r.id;
-            return (
-              <div key={r.id} style={{
-                ...rowBtn,
-                border: sel ? '1px solid rgba(220,180,90,0.85)' : '1px solid rgba(255,255,255,0.12)',
-                background: sel ? 'rgba(220,170,70,0.16)' : 'rgba(255,255,255,0.05)',
-              }}>
-                <div style={{ fontWeight: 700 }}>{r.emoji} {r.name}</div>
-                <div style={{ fontSize: 11, opacity: 0.72, margin: '2px 0 6px' }}>{r.blurb}</div>
-                {owned ? (
-                  <button onClick={() => setRelicId(sel ? null : r.id)}
-                    style={{ ...chipBtn, background: sel ? '#2f9e44' : 'rgba(255,255,255,0.14)' }}>
-                    {sel ? '✓ 已装备' : '装备'}
-                  </button>
-                ) : (
-                  <button onClick={() => buy((lo) => buyRelic(lo, r.id))} disabled={progress.severance < RELIC_PRICE}
-                    style={{ ...chipBtn, opacity: progress.severance < RELIC_PRICE ? 0.4 : 1 }}>
-                    买 · 💸{RELIC_PRICE}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* 卡牌商店:复制(同名多张)/ 升级(力度 +) —— deck-building */}
-        <div style={{ fontSize: 13, opacity: 0.7, marginBottom: 6 }}>卡牌商店(复制 💸{COPY_PRICE} · 升级 💸{UPGRADE_PRICE})</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 14 }}>
-          {unlockedCardIds(level).map((id) => {
-            const c = cardById(id); if (!c) return null;
-            const copies = 1 + (progress.extraCopies[id] ?? 0);
-            const upgraded = !!progress.upgrades[id];
-            const capped = copies >= 1 + MAX_EXTRA_COPIES;
-            return (
-              <div key={id} style={{ ...rowBtn, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)' }}>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>
-                  {c.name}{upgraded ? '+' : ''} <span style={{ opacity: 0.5, fontSize: 11 }}>×{copies}</span>
-                </div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                  <button onClick={() => buy((lo) => buyCopy(lo, id))} disabled={progress.severance < COPY_PRICE || capped}
-                    style={{ ...chipBtn, flex: 1, opacity: progress.severance < COPY_PRICE || capped ? 0.4 : 1 }}>
-                    {capped ? '满' : '复制'}
-                  </button>
-                  <button onClick={() => buy((lo) => buyUpgrade(lo, id))} disabled={progress.severance < UPGRADE_PRICE || upgraded}
-                    style={{ ...chipBtn, flex: 1, opacity: progress.severance < UPGRADE_PRICE || upgraded ? 0.4 : 1 }}>
-                    {upgraded ? '已升' : '升级'}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* v6.66 — 全网战绩榜(晒图入口:每行可重画那局的战绩卡) */}
-        <div style={{ marginBottom: 14 }}>
-          <button
-            onClick={() => { setWallOpen((o) => !o); if (!wallOpen && wall === null) loadWall(); }}
-            style={{ ...rowBtn, width: '100%', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
-            <span style={{ fontWeight: 700 }}>🏆 全网战绩榜 <span style={{ fontSize: 11, opacity: 0.55 }}>遣散费排名</span></span>
-            <span style={{ fontSize: 12, opacity: 0.6 }}>{wallOpen ? '收起 ▲' : '展开 ▼'}</span>
-          </button>
-          {wallOpen && (
-            <div style={{ ...card, marginTop: 8 }}>
-              {wall === null && <div style={{ fontSize: 12, opacity: 0.6, textAlign: 'center', padding: '10px 0' }}>⏳ 加载中…</div>}
-              {wall && wall.length === 0 && <div style={{ fontSize: 12, opacity: 0.6, textAlign: 'center', padding: '10px 0' }}>还没人上榜 —— 打一局,你就是榜一。</div>}
-              {wall && wall.map((row, i) => (
-                <div key={i} style={{
-                  display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 13,
-                  borderTop: i ? '1px solid rgba(255,255,255,0.07)' : 'none',
-                }}>
-                  <span style={{ width: 22, textAlign: 'center', fontWeight: 800, opacity: 0.7 }}>{i + 1}</span>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: VIBE_DOT[row.vibe], flexShrink: 0 }} />
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {row.bossEmoji} <b>{row.severance}</b> 个月 · {row.multiple}
-                    <span style={{ opacity: 0.55 }}> · {row.careerTitle}</span>
-                  </span>
+      <Desk tone="deal" back="裁了么" to="/fired">
+        <Cover label="赔偿谈判　/　卡牌挑战 · Beta" title="闯关牌局">
+          <p>压低预算，在对方翻脸前签约。</p>
+        </Cover>
+        {storageHint}
+        {bridgeFor && <Notice>{buildBridge(bridgeFor, level).banner}</Notice>}
+        <div className="desk-grid">
+          <section className="desk-panel">
+            <Heading icon="people" aside={<span>奖励 ×{boss.rewardMult}</span>}>
+              选择对手
+            </Heading>
+            <div className="deal-rivals">
+              {BOSS_TIERS.map((b, i) => {
+                const locked = b.minLevel > level;
+                return (
                   <button
-                    title="生成这局的战绩卡"
-                    onClick={() => downloadNegotiationShareCard({
-                      outcomeKind: row.outcomeKind, tier: row.tier, multiple: row.multiple,
-                      bossName: row.bossName, bossEmoji: row.bossEmoji, relicName: row.relicName,
-                      rounds: row.rounds, severance: row.severance, xp: row.xp, careerTitle: row.careerTitle,
-                    })}
-                    style={{ ...chipBtn, padding: '2px 8px', width: 'auto', flexShrink: 0 }}>📸</button>
-                </div>
-              ))}
+                    key={b.id}
+                    aria-pressed={b.id === bossId}
+                    disabled={locked}
+                    onClick={() => setBossId(b.id)}
+                  >
+                    <span className="deal-serial">0{i + 1}</span>
+                    <span>
+                      <strong>{b.name}</strong>
+                      <small>
+                        预算 {b.config.budget}　耐心 {b.config.patience}
+                      </small>
+                    </span>
+                    {locked ? (
+                      <span>
+                        <Glyph name="lock" size={15} />
+                        Lv.{b.minLevel}
+                      </span>
+                    ) : bossId === b.id ? (
+                      <span>
+                        <Glyph name="check" size={16} />
+                        已选
+                      </span>
+                    ) : (
+                      <span>×{b.rewardMult}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          )}
+            <button className="desk-btn deal-start" data-primary onClick={startBattle}>
+              开始谈判 · {boss.name}
+              <Glyph name="next" />
+            </button>
+            {relic && <p className="desk-detail">已携带 {relic.name}</p>}
+          </section>
+          <aside className="desk-stack">
+            <section className="desk-panel">
+              <Heading
+                icon="medal"
+                aside={
+                  <span>
+                    Lv.{level} · {progress.wins} 胜
+                  </span>
+                }
+              >
+                {career.title}
+              </Heading>
+              {xp.span !== null ? (
+                <Bar label={'升至' + nxt?.title} value={xp.into} max={xp.span} tone="var(--warm)" />
+              ) : (
+                <p>已达最高职级</p>
+              )}
+              <p className="desk-detail">
+                可用遣散费　<b>{progress.severance} 个月</b>
+              </p>
+            </section>
+            <section className="desk-panel deal-options">
+              <details className="desk-details">
+                <summary>
+                  <Glyph name="book" />
+                  怎么玩
+                  <Glyph name="down" />
+                </summary>
+                <p>
+                  每回合花筹码出牌。打中弱点，力度变为 1.5 倍。遇到抵抗，只剩一半。换牌会扣 1
+                  点耐心，恢复筹码。
+                </p>
+                <p>
+                  预算降到 66、33、0 分别能谈到
+                  N+1、2N、3N。底气归零只能接受当前档。对方耐心先归零，赔偿就没了。
+                </p>
+              </details>
+              <details className="desk-details">
+                <summary>
+                  <Glyph name="layers" />
+                  职场遗物{relic && ' · ' + relic.name}
+                  <Glyph name="down" />
+                </summary>
+                <p>每件花费 {RELIC_PRICE} 个月，买后可重复使用，每局带一件。</p>
+                {RELIC_POOL.map((r) => {
+                  const owned = progress.ownedRelics.includes(r.id),
+                    selected = relicId === r.id;
+                  return (
+                    <div className="deal-item" key={r.id}>
+                      <span>
+                        <strong>{r.name}</strong>
+                        <small>{r.blurb}</small>
+                      </span>
+                      {owned ? (
+                        <button
+                          className="desk-btn"
+                          aria-pressed={selected}
+                          onClick={() => {
+                            setRelicId(selected ? null : r.id);
+                            setPurchase('');
+                          }}
+                        >
+                          {selected ? '卸下' : '装备'}
+                        </button>
+                      ) : (
+                        <button
+                          className="desk-btn"
+                          disabled={progress.severance < RELIC_PRICE}
+                          aria-label={'购买' + r.name}
+                          onClick={() => buy('已购买' + r.name, (lo) => buyRelic(lo, r.id))}
+                        >
+                          购买
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </details>
+              <details className="desk-details">
+                <summary>
+                  <Glyph name="card" />
+                  卡牌商店
+                  <Glyph name="down" />
+                </summary>
+                <p>
+                  复制花费 {COPY_PRICE} 个月，升级花费 {UPGRADE_PRICE} 个月。余额不足时无法购买。
+                </p>
+                {handIds.map((id) => {
+                  const c = cardById(id);
+                  if (!c) return null;
+                  const n = 1 + (progress.extraCopies[id] ?? 0),
+                    up = !!progress.upgrades[id],
+                    full = n >= 1 + MAX_EXTRA_COPIES;
+                  return (
+                    <div key={id} className="deal-item">
+                      <span>
+                        {c.name}
+                        {up && '+'} ×{n}
+                      </span>
+                      <button
+                        className="desk-btn"
+                        aria-label={'复制' + c.name}
+                        disabled={full || progress.severance < COPY_PRICE}
+                        onClick={() => buy('已复制' + c.name, (lo) => buyCopy(lo, id))}
+                      >
+                        {full ? '已满' : '复制'}
+                      </button>
+                      <button
+                        className="desk-btn"
+                        aria-label={'升级' + c.name}
+                        disabled={up || progress.severance < UPGRADE_PRICE}
+                        onClick={() => buy('已升级' + c.name, (lo) => buyUpgrade(lo, id))}
+                      >
+                        {up ? '已升级' : '升级'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </details>
+              {purchase && (
+                <div role="status" className="desk-detail">
+                  {purchase}
+                </div>
+              )}
+              <details className="desk-details" onToggle={(e) => setWallOpen(e.currentTarget.open)}>
+                <summary>
+                  <Glyph name="chart" />
+                  全网战绩榜
+                  <Glyph name="down" />
+                </summary>
+                {!wall.value ? (
+                  <LoadState {...wall} label="战绩榜" />
+                ) : wall.value.length === 0 ? (
+                  <p>暂时没有上榜记录。</p>
+                ) : (
+                  wall.value.map((row, i) => (
+                    <div className="deal-item" key={i}>
+                      <span>
+                        {i + 1}. {row.bossName} · {row.severance} 个月
+                        <small>
+                          {row.careerTitle} · {row.multiple}
+                        </small>
+                      </span>
+                      <button
+                        className="desk-btn"
+                        aria-label={'下载第' + (i + 1) + '名战绩卡'}
+                        onClick={() => downloadNegotiationShareCard(row).catch(() => setShareError(true))}
+                      >
+                        <Glyph name="share" />
+                      </button>
+                    </div>
+                  ))
+                )}
+                {shareError && <Notice error>战绩卡未生成，请重试。</Notice>}
+              </details>
+            </section>
+          </aside>
         </div>
-
-        <button onClick={startBattle} style={{ ...btnPrimary, width: '100%', padding: 14, fontSize: 15 }}>
-          开始谈判 ⚔️ vs {boss.emoji} {boss.name}
-        </button>
-      </div>
+      </Desk>
     );
   }
 
-  // ---------- 对战界面 ----------
-  if (!battle) return null;
-  const outcomeView = (() => {
-    const o = battle.outcome;
-    if (o.kind === 'ongoing') return null;
-    const title = o.kind === 'flipped' ? '💥 HR 掀桌了!' : o.kind === 'caved' ? '😮‍💨 你认怂了' : '🤝 谈成了';
-    const sub = o.kind === 'flipped'
-      ? '一拍两散,走劳动仲裁,赔偿归零。贪过头了。'
-      : o.kind === 'caved' ? `底气耗尽,只拿到 ${'multiple' in o ? o.multiple : ''}。`
-      : `锁定赔偿:${'multiple' in o ? o.multiple : ''}`;
-    return { title, sub };
-  })();
-
+  const outcome = battle.outcome;
+  const nextTier = TIERS.find((t) => t > tier);
+  const goal =
+    nextTier === undefined
+      ? ''
+      : tierLabel(nextTier) + ' 还差 ' + (battle.budget - [0, 66, 33, 0][nextTier]) + ' 点预算';
+  function share() {
+    if (!battle || outcome.kind === 'ongoing' || !reward) return;
+    const data = {
+      outcomeKind: outcome.kind,
+      tier: outcome.tier,
+      multiple: outcome.multiple,
+      bossName: boss.name,
+      bossEmoji: boss.emoji,
+      relicName: relic?.name,
+      rounds: battle.round,
+      severance: reward.severance,
+      xp: reward.xp,
+      careerTitle: career.title,
+    };
+    setShareError(false);
+    shareNegotiationCard(data)
+      .then(async (ok) => {
+        if (!ok) await downloadNegotiationShareCard(data);
+      })
+      .catch(() => setShareError(true));
+  }
   return (
-    <div style={page}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <button onClick={() => setPhase('prep')} style={btnGhost}>← 准备</button>
-        <h2 style={{ fontSize: 16, margin: 0 }}>vs {boss.emoji} {boss.name}{relicId ? ` · ${RELIC_POOL.find((r) => r.id === relicId)?.emoji}` : ''}</h2>
-      </div>
-
-      <div style={{ ...card, background: 'rgba(255,80,80,0.08)', borderColor: 'rgba(255,80,80,0.25)', marginBottom: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <strong>🧑‍💼 HR · 姿态「{stance.name}」</strong>
-          <span style={{ fontSize: 12, opacity: 0.7 }}>第 {battle.round} 回合</span>
-        </div>
-        <div style={{ minHeight: 44, fontSize: 15, lineHeight: 1.5, fontStyle: 'italic', marginBottom: 10 }}>“{hrLine}”</div>
-        <Bar icon={battleStatIcons.budget} emoji="💰" label="预算(打越低赔越多)" value={battle.budget} max={maxes.budget} color="#ff6b6b" />
-        <Bar icon={battleStatIcons.patience} emoji="😤" label="耐心(归零就掀桌)" value={battle.patience} max={maxes.patience} color="#ffa94d" />
-      </div>
-
-      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-        {TIERS.map((t) => (
-          <div key={t} style={{
-            flex: 1, textAlign: 'center', padding: '6px 0', borderRadius: 8, fontSize: 13,
-            background: t === tier ? 'rgba(120,200,120,0.25)' : 'rgba(255,255,255,0.05)',
-            border: t === tier ? '1px solid rgba(120,220,120,0.6)' : '1px solid transparent',
-            fontWeight: t === tier ? 700 : 400,
-          }}>{tierLabel(t)}</div>
-        ))}
-      </div>
-
-      <div style={{ ...card, background: 'rgba(80,150,255,0.08)', borderColor: 'rgba(80,150,255,0.25)', marginBottom: 12 }}>
-        <Bar icon={battleStatIcons.morale} emoji="🔥" label="底气(归零就认怂)" value={battle.morale} max={maxes.morale} color="#4dabf7" />
-        <Bar icon={battleStatIcons.chips} emoji="🎟️" label="筹码(出牌资源)" value={battle.chips} max={battle.chipMax} color="#a78bfa" />
-        {flash && <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>{flash}</div>}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, opacity: 0.6, marginBottom: 6 }}>
-        <span>🂠 手牌(回合结束重抽)</span>
-        <span>牌库 {deck?.draw.length ?? 0} · 弃 {deck?.discard.length ?? 0}</span>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 14, minHeight: 64 }}>
-        {(deck?.hand ?? []).map((id, i) => {
-          const c = cardById(id); if (!c) return null;
-          const mult = effectMultiplier(c.tag, stance);
-          const afford = battle.chips >= c.cost && !over && !busy;
-          const badge = mult === 1.5 ? '🔥克制 HR' : mult === 0.5 ? '🛡被挡' : '';
-          return (
-            <button key={`${id}-${i}`} onClick={() => onPlay(id)} disabled={!afford}
-              style={{
-                textAlign: 'left', padding: 10, borderRadius: 10, cursor: afford ? 'pointer' : 'not-allowed',
-                background: afford ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.02)',
-                border: mult === 1.5 ? '1px solid rgba(120,220,120,0.6)' : mult === 0.5 ? '1px solid rgba(255,120,120,0.4)' : '1px solid rgba(255,255,255,0.12)',
-                color: '#fff', opacity: afford ? 1 : 0.45,
-              }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Icon src={negotiationCardIcons[baseCardId(id)]} emoji="🃏" size={18} alt="" />{c.name}
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <Icon src={battleStatIcons.chips} emoji="🎟️" size={12} alt="" />{c.cost}
-                </span>
-              </div>
-              <div style={{ fontSize: 11, opacity: 0.7, margin: '2px 0' }}>
-                {TAG_CN[c.tag]} · 力度 {c.pressure}{c.patienceHit ? ` · 激怒 ${c.patienceHit}` : ''}
-              </div>
-              {badge && <div style={{ fontSize: 11, color: mult === 1.5 ? '#8ce99a' : '#ffa8a8' }}>{badge}</div>}
-            </button>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button onClick={onEndTurn} disabled={busy || over} style={{ ...btnPrimary, flex: 1, opacity: busy || over ? 0.5 : 1 }}>结束本回合 →</button>
-        <button onClick={onSettle} disabled={busy || over || tier === 0} style={{ ...btnGood, flex: 1, opacity: busy || over || tier === 0 ? 0.5 : 1 }}>✅ 见好就收({tierLabel(tier)})</button>
-      </div>
-      <p style={{ fontSize: 11, opacity: 0.45, marginTop: 10, lineHeight: 1.6 }}>
-        踩 HR 弱点(🔥)×1.5,撞克制(🛡)×0.5。够本就「见好就收」锁定,贪到耐心见底 HR 会掀桌、赔偿归零。
-      </p>
-
-      {outcomeView && (
-        <div style={overlay}>
-          <div style={{ background: '#171a22', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 16, padding: 24, maxWidth: 360, textAlign: 'center' }}>
-            <div style={{ fontSize: 26, fontWeight: 800, marginBottom: 8 }}>{outcomeView.title}</div>
-            <div style={{ fontSize: 14, opacity: 0.85, marginBottom: 6 }}>{outcomeView.sub}</div>
-            <div style={{ fontSize: 13, opacity: 0.7, fontStyle: 'italic', marginBottom: 14 }}>HR:“{hrLine}”</div>
-            {reward && (
-              <div style={{ background: 'rgba(167,139,250,0.12)', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 10, padding: 10, marginBottom: 14, fontSize: 14 }}>
-                结算奖励:经验 <b>+{reward.xp}</b> · 遣散费 <b>+{reward.severance}</b> 个月
-                {leveledTo && <div style={{ color: '#ffd43b', fontWeight: 800, marginTop: 6 }}>🎉 升职!现在是「{leveledTo}」,解锁新对手 / 新卡!</div>}
-              </div>
+    <Desk tone="deal" back="回到准备" to={() => (over ? prepare() : setConfirm('leave'))}>
+      <div className="desk-grid deal-grid">
+        <section className="desk-panel deal-board">
+          <div className="desk-caption">
+            <b>第 {battle.round} 回合</b>
+            {relic?.name || '赔偿谈判'}
+          </div>
+          <h1 tabIndex={-1} ref={focus}>
+            {boss.name} · {stance.name}
+          </h1>
+          <div className="deal-speech" aria-live="polite">
+            {busy ? (
+              <>
+                对方正在回应…
+                <button
+                  className="desk-btn deal-skip"
+                  onClick={(e) => {
+                    returnToHand.current = e.detail === 0;
+                    stopLine();
+                    setFallback(true);
+                  }}
+                >
+                  跳过台词
+                </button>
+              </>
+            ) : (
+              <>“{hrLine}”</>
             )}
-            <button
-              onClick={() => {
-                const o = battle.outcome;
-                if (o.kind === 'ongoing') return;
-                const input = {
-                  outcomeKind: o.kind,
-                  tier: 'tier' in o ? o.tier : 0,
-                  multiple: 'multiple' in o ? o.multiple : '未谈成',
-                  bossName: boss.name, bossEmoji: boss.emoji,
-                  relicName: relicId ? RELIC_POOL.find((r) => r.id === relicId)?.name : undefined,
-                  rounds: battle.round,
-                  severance: reward?.severance ?? 0,
-                  xp: reward?.xp ?? 0,
-                  careerTitle: levelFromXp(progress.xp).title,
-                };
-                shareNegotiationCard(input).then((ok) => { if (!ok) downloadNegotiationShareCard(input); });
-              }}
-              style={{ ...btnGood, width: '100%', marginBottom: 8, background: '#7048e8' }}>
-              📸 生成战绩卡
+          </div>
+          {fallback && <p className="desk-detail">沿用预设台词，出牌结果已生效。</p>}
+          <div className="desk-pair">
+            <Bar label="对方预算" value={battle.budget} max={maxes.budget} tone="var(--rose)" />
+            <Bar label="对方耐心" value={battle.patience} max={maxes.patience} tone="var(--warm)" />
+            <Bar label="我的底气" value={battle.morale} max={maxes.morale} tone="var(--mint)" />
+            <Bar label="我的筹码" value={battle.chips} max={battle.chipMax} tone="var(--ring)" />
+          </div>
+          <div className="deal-tiers">
+            {TIERS.map((t) => (
+              <span key={t} aria-current={tier === t ? 'step' : undefined}>
+                {tierLabel(t)}
+              </span>
+            ))}
+          </div>
+          <p className="desk-detail">{goal}</p>
+        </section>
+        <section className="desk-panel">
+          <Heading
+            icon="card"
+            aside={
+              <span>
+                牌库 {deck?.draw.length} · 已弃 {deck?.discard.length}
+              </span>
+            }
+          >
+            手牌
+          </Heading>
+          <p className="deal-flash" role="status">
+            {flash || '打中弱点，力度增加一半。'}
+          </p>
+          <div className="deal-cards">
+            {deck?.hand.map((id, i) => {
+              const c = cardById(id);
+              if (!c) return null;
+              const mult = effectMultiplier(c.tag, stance);
+              const after = playCard(battle, id);
+              const short = c.cost > battle.chips;
+              const risky = after.outcome.kind === 'flipped';
+              return (
+                <button
+                  key={id + '-' + i}
+                  disabled={short || busy || over}
+                  onClick={(e) => {
+                    returnToHand.current = e.detail === 0;
+                    onPlay(id);
+                  }}
+                  data-danger={risky}
+                >
+                  <span>
+                    <Glyph name={icons[c.tag]} size={17} />
+                    {c.name}
+                  </span>
+                  <small>
+                    {c.cost} 筹码 · {TAG_CN[c.tag]}
+                    {mult === 1 ? '' : mult > 1 ? ' ×1.5' : ' ×0.5'}
+                  </small>
+                  <strong>
+                    {short
+                      ? '筹码不足'
+                      : risky
+                        ? '耐心将耗尽 · 赔偿归零'
+                        : '预算 −' +
+                          (battle.budget - after.budget) +
+                          (c.patienceHit ? ' · 耐心 −' + c.patienceHit : ' · 不扣耐心')}
+                  </strong>
+                </button>
+              );
+            })}
+          </div>
+          <div className="desk-pair deal-actions">
+            <button className="desk-btn" onClick={onEndTurn} disabled={busy || over}>
+              结束回合
             </button>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => setPhase('prep')} style={{ ...btnPrimary, flex: 1 }}>再来一局</button>
-              <button onClick={() => navigate('/fired')} style={{ ...btnGhost, flex: 1 }}>回裁了么</button>
+            <button
+              className="desk-btn"
+              data-primary
+              disabled={busy || over || !tier}
+              onClick={() => setConfirm('settle')}
+            >
+              {tier ? '锁定 ' + tierLabel(tier) : '尚未谈成'}
+            </button>
+          </div>
+          <p className={battle.patience <= 1 ? 'desk-danger' : 'desk-detail'}>
+            {battle.patience <= 1
+              ? '再结束一轮就会耗尽耐心，赔偿归零。'
+              : '结束回合会换牌、补充筹码，并消耗 1 点耐心。'}
+          </p>
+        </section>
+      </div>
+      {confirm && (
+        <Sheet
+          title={confirm === 'settle' ? '接受 ' + tierLabel(tier) + '？' : '退出这局谈判？'}
+          onClose={() => setConfirm(null)}
+        >
+          <div className="desk-confirm">
+            <p>
+              {confirm === 'settle'
+                ? '确认后按当前档结算，不再继续出牌。'
+                : '本局进度将丢失，之前的战绩和道具会保留。'}
+            </p>
+            <div className="desk-pair">
+              <button className="desk-btn" onClick={() => setConfirm(null)}>
+                继续谈判
+              </button>
+              <button className="desk-btn" data-primary onClick={confirm === 'settle' ? onSettle : prepare}>
+                {confirm === 'settle' ? '确认结算' : '退出本局'}
+              </button>
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
-    </div>
+      {outcome.kind !== 'ongoing' && (
+        <Sheet
+          title={outcome.kind === 'flipped' ? '谈判破裂' : outcome.kind === 'caved' ? '底气耗尽' : '谈成了'}
+          onClose={prepare}
+        >
+          <div className="desk-confirm">
+            <strong className="deal-result">{outcome.tier ? outcome.multiple : '未获得赔偿'}</strong>
+            <p aria-live="polite">{busy ? '对方正在回应…' : '“' + hrLine + '”'}</p>
+            {reward && (
+              <div>
+                <p>
+                  经验 +{reward.xp}　遣散费 +{reward.severance} 个月
+                </p>
+                {leveledTo && <p>升职了！现在是{leveledTo}。</p>}
+              </div>
+            )}
+            {storageHint}
+            {shareError && <Notice error>战绩卡未生成，请重试。</Notice>}
+            <button className="desk-btn" onClick={share} disabled={!reward}>
+              <Glyph name="share" />
+              生成战绩卡
+            </button>
+            <div className="desk-pair">
+              <button className="desk-btn" onClick={() => navigate('/fired')}>
+                回裁了么
+              </button>
+              <button className="desk-btn" data-primary onClick={prepare}>
+                再来一局
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+    </Desk>
   );
 }
-
-const page: React.CSSProperties = { minHeight: '100vh', background: '#0e1016', color: '#fff', padding: 16, maxWidth: 720, margin: '0 auto' };
-const card: React.CSSProperties = { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 14, padding: 14 };
-const rowBtn: React.CSSProperties = { padding: 10, borderRadius: 10, color: '#fff' };
-const overlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 };
-const btnGhost: React.CSSProperties = { minHeight:44, background: 'rgba(255,255,255,0.08)', color: '#fff', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 8, padding: '8px 12px', cursor: 'pointer', fontSize: 13 };
-const btnPrimary: React.CSSProperties = { background: '#4263eb', color: '#fff', border: 'none', borderRadius: 8, padding: 12, cursor: 'pointer', fontSize: 14, fontWeight: 700 };
-const btnGood: React.CSSProperties = { background: '#2f9e44', color: '#fff', border: 'none', borderRadius: 8, padding: 12, cursor: 'pointer', fontSize: 14, fontWeight: 700 };
-const chipBtn: React.CSSProperties = { background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 700, width: '100%' };

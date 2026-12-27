@@ -43,6 +43,8 @@ export interface TalkshowUgcEntry {
   likes: number;            // 点赞数, 月度精选排序用
   /** Optional rationale for auto-moderation flag. */
   modNotes?: string;
+  /** Client retry identifier, scoped to this author and never exposed in feeds. */
+  requestId?: string;
 }
 
 interface StoreShape {
@@ -110,15 +112,45 @@ function genId(): string {
   return `ugc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export async function submitTalkshow(input: {
+export interface SubmissionInput {
+  requestId?: string;
   userId: string;
   title: string;
   text: string;
   tag: UgcTag;
   region?: string;
-}): Promise<{ ok: true; entry: TalkshowUgcEntry } | { ok: false; reason: string }> {
+}
+
+function matchingRetry(entry: TalkshowUgcEntry, input: SubmissionInput) {
+  return entry.title === input.title.trim() && entry.text === input.text.trim()
+    && entry.tag === input.tag && entry.region === input.region;
+}
+
+// Repeat requests can race the first disk write. Resolve them with the same receipt only after persistence.
+type Receipt = { ok: true; entry: TalkshowUgcEntry } | { ok: false; reason: string; limited?:boolean };
+const pending = new Map<string, Promise<Receipt>>();
+export async function submitTalkshow(input: SubmissionInput, countNew?:()=>boolean): Promise<Receipt> {
+  if (!input.requestId) return storeSubmission(input,countNew);
+  const key = JSON.stringify([input.userId,input.requestId]);
+  const inFlight = pending.get(key);
+  if (inFlight) {
+    const result = await inFlight;
+    return result.ok && !matchingRetry(result.entry,input) ? {ok:false,reason:'稿件内容已变化，请重新确认'} : result;
+  }
+  const task = storeSubmission(input,countNew);
+  pending.set(key,task);
+  try { return await task; } finally { pending.delete(key); }
+}
+
+async function storeSubmission(input:SubmissionInput,countNew?:()=>boolean):Promise<Receipt> {
   const s = await ensureLoaded();
 
+  if (input.requestId) {
+    const prior = Object.values(s.byId).find(e=>e.userId===input.userId && e.requestId===input.requestId);
+    if (prior) return matchingRetry(prior,input) ? {ok:true,entry:prior} : {ok:false,reason:'稿件内容已变化，请重新确认'};
+  }
+  // Only the first writer consumes a slot, including when several identical requests race.
+  if(countNew&&!countNew())return {ok:false,limited:true,reason:'投稿太快, 1 小时最多 3 条'};
   // Total cap (anti-DOS)
   if (Object.keys(s.byId).length >= MAX_TOTAL) {
     return { ok: false, reason: '段子库已满, 请等月底清理' };
@@ -131,7 +163,7 @@ export async function submitTalkshow(input: {
 
   const mod = autoModerate(input.text, input.title);
   const entry: TalkshowUgcEntry = {
-    id: genId(),
+    id: genId(), requestId: input.requestId,
     userId: input.userId.slice(0, 64),
     title: input.title.trim(),
     text: input.text.trim(),
@@ -144,7 +176,7 @@ export async function submitTalkshow(input: {
     modNotes: mod.ok ? 'auto-moderation passed' : `auto-rejected: ${mod.reason}`,
   };
   s.byId[entry.id] = entry;
-  await persist(s);
+  try { await persist(s); } catch (err) { delete s.byId[entry.id]; throw err; }
   return { ok: true, entry };
 }
 

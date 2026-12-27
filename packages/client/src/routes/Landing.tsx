@@ -165,7 +165,7 @@ export default function Landing() {
     fetch('/api/company-pack/mine', { headers: { 'X-User-Id': getUserId() } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d) => setCompanyPacks(prev => [...(d.packs ?? []), ...(prev ?? []).filter(p=>!d.packs?.some((x:{packId:string})=>x.packId===p.packId))]))
-      .catch(() => setCompanyPacks([]));
+      .catch(() => setCompanyPacks(prev=>prev??[]));
   }, []);
 
   // v6.38 P4 — accept ?pack=<id> from a shared CompanyPackView "直接开局"
@@ -185,10 +185,11 @@ export default function Landing() {
           return list.some((x) => x.packId === p.packId) ? list : [...list, p];
         });
         setCompanyPackId(p.packId);
+        setPlayerCount([...PLAYER_COUNTS].reverse().find(c=>c<=p.npcs.length)??6);
         setMode('classic');
         setSetup(true);
       })
-      .catch(() => { /* bad link — just ignore, default roster */ });
+      .catch(() => { setError('这份名单暂时打不开，请检查链接或重新选择阵容。');setSetup(true) });
   }, []);
   const { socket, connected } = useSocket();
   // Track the mode the user most recently requested. Captured at click-time
@@ -421,7 +422,8 @@ export default function Landing() {
           <h3>公司主题包</h3>
           <div className="oz-choice" role="group" aria-label="公司主题包"><button disabled={isCreating} aria-pressed={!companyPackId} onClick={()=>setCompanyPackId(null)}>默认阵容</button>
             {companyPacks?.map(p=><button disabled={isCreating||p.npcs.length<playerCount} key={p.packId} aria-pressed={companyPackId===p.packId} onClick={()=>setCompanyPackId(p.packId)}>{p.name} · {p.npcs.length} 人</button>)}
-            <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}>＋ 创建主题包</button></div>
+            <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}><Glyph name="plus" size={16}/>创建主题包</button></div>
+          {roster&&<button className="oz-help" disabled={isCreating} onClick={()=>navigate('/company-pack/view/'+roster.packId)}><Glyph name="people"/>查看与管理名单<Glyph name="right"/></button>}
           {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}
           <button className="oz-main" disabled={!connected||invalid||isCreating} onClick={()=>{if(needsKey&&!presetOnly)setSetup(false);setError('');handleStart('classic')}}>{!connected?'等待连接…':isCreating?'创建中…':presetOnly?'用预设台词开局':needsKey?'配置模型':'开始对局'}<Glyph name="next"/></button>
         </div>

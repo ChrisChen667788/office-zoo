@@ -1,0 +1,127 @@
+.oz-workspace:has(.duet) {
+  max-width: 860px;
+  padding-bottom: 0;
+}
+.duet {
+  height: calc(100dvh - 82px - var(--safe-bottom));
+  min-height: 390px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: var(--surface);
+  padding: 0 clamp(12px, 3vw, 24px);
+}
+.duet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.duet-head h1 {
+  font-size: 18px;
+  font-weight: 680;
+}
+.duet-head p,
+.duet-empty p,
+.duet-bubble small {
+  font-size: 14px;
+  color: var(--subtle);
+}
+.duet-head span {
+  color: var(--warm);
+}
+.duet-head [data-live='true'] {
+  color: var(--mint);
+}
+.duet-head button {
+  flex-shrink: 0;
+}
+.duet-log {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px 6px 15px;
+  scrollbar-width: thin;
+}
+.duet-empty {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+  gap: 14px;
+  padding: 20px 6px;
+}
+.duet-empty > svg {
+  color: var(--warm);
+}
+.duet-empty p {
+  max-width: 26em;
+}
+.duet-foot {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.duet-foot .desk-caption {
+  margin: 0;
+}
+.duet-foot .desk-line {
+  flex-wrap: nowrap;
+}
+.duet-foot textarea.desk-field {
+  min-height: 48px;
+  max-height: 125px;
+  width: 0;
+  flex: 1;
+  padding: 8px 10px;
+}
+.duet-tactic {
+  color: var(--copy);
+  text-align: left;
+  padding: 10px 14px;
+  line-height: 1.6;
+  background: #101520;
+  border-radius: var(--control);
+}
+.duet-tactic strong {
+  display: block;
+  color: var(--warm);
+}
+.duet-bubble {
+  margin-top: 12px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.duet-bubble p {
+  white-space: pre-wrap;
+  background: #2a3347;
+  padding: 10px 14px;
+  max-width: 85%;
+  border-radius: 4px 16px 16px;
+  line-height: 1.65;
+}
+.duet-bubble[data-mine='true'] {
+  justify-items: end;
+}
+.duet-bubble[data-mine='true'] p {
+  color: #fff3df;
+  background: #59402f;
+  border-radius: 16px 4px 16px 16px;
+}
+@media (max-height: 550px) {
+  .duet {
+    height: auto;
+    min-height: 0;
+    grid-template-rows: auto minmax(160px, 40dvh) auto;
+  }
+  .duet-head,
+  .duet-foot {
+    padding-block: 7px;
+  }
+}

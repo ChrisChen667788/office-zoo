@@ -1,3 +1,4 @@
+import {topic as topicLabel} from '../utils/manuscript';
 import Glyph from '../components/ui/Glyph';
 /**
  * Talkshow — v0.7.0 班味单口 (Workplace Standup) MVP.
@@ -451,7 +452,7 @@ export default function Talkshow() {
               <div className="oz-kicker">下班以后　/　{loaded ? scripts.length : '…'} 段</div>
               <h1>班味单口</h1>
               <p>会没开完，先听个笑话。</p>
-              <button className="oz-main" onClick={()=>{primeAudio();setCreatorOpen(true)}}><Glyph name="pen" size={17}/>自己写一段</button>
+              <button className="oz-main" onClick={()=>{primeAudio();setCreatorOpen(true)}}><Glyph name="pen" size={17}/>让 AI 写一段</button>
               <span className="oz-collectible" aria-hidden/>
             </section>
             <details className="oz-roast"><summary><Glyph name="mic"/>想吐槽？给 AI 递个话题<Glyph name="right"/></summary><RoastBooth/></details>
@@ -638,7 +639,7 @@ export default function Talkshow() {
                     }
                     return (
                       <UgcInlineCard key={`ugc-${item.entry.id}`} entry={item.entry}
-                        onSelect={() => navigate('/talkshow/ugc')} />
+                        onSelect={() => navigate('/talkshow/ugc?entry='+encodeURIComponent(item.entry.id))} />
                     );
                   });
                 })()}
@@ -1610,43 +1611,9 @@ function UgcInlineCard({
   };
   onSelect: () => void;
 }) {
-  return (
-    <motion.button
-      onClick={onSelect}
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.98 }}
-      className="text-left rounded-2xl p-4 transition flex flex-col gap-3 min-h-[140px] relative overflow-hidden"
-      style={{
-        background: 'linear-gradient(135deg, rgba(255,79,163,0.10), rgba(176,134,255,0.06))',
-        border: '1px solid rgba(255,79,163,0.35)',
-        boxShadow: '0 0 16px rgba(255,79,163,0.12)',
-      }}
-    >
-      {/* 用户投稿 badge top-right */}
-      <span style={{
-        position: 'absolute', top: 10, right: 10,
-        fontSize: 9, padding: '2px 6px', borderRadius: 999,
-        background: 'rgba(255,79,163,0.22)', color: '#FF4FA3',
-        border: '1px solid rgba(255,79,163,0.55)', fontWeight: 800,
-        letterSpacing: '0.06em',
-      }}>👥 用户投稿</span>
-
-      <div className="text-sm font-black text-white truncate pr-20">
-        {entry.title}
-      </div>
-      <div className="text-xs leading-relaxed text-white/75"
-        style={{
-          overflow: 'hidden', textOverflow: 'ellipsis',
-          display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical',
-        }}>
-        {entry.text}
-      </div>
-
-      <div className="mt-auto flex items-center gap-3 text-[11px] font-bold">
-        <span style={{ color: '#FF4FA3' }}>❤ {entry.likes}</span>
-        <span style={{ color: 'rgba(248,244,227,0.55)' }}>{entry.tag}{entry.region ? ` · ${entry.region}` : ''}</span>
-        <span style={{ marginLeft: 'auto', color: '#FFD700' }}>→ 看全部精选</span>
-      </div>
-    </motion.button>
-  );
+  return <button className="oz-featured" onClick={onSelect}>
+    <span><Glyph name="pen" size={16}/>听众投稿 · {topicLabel(entry.tag)}</span>
+    <strong>{entry.title}</strong>
+    <span><Glyph name="heart" size={16}/>{entry.likes}<span>读全文</span><Glyph name="right" size={15}/></span>
+  </button>;
 }

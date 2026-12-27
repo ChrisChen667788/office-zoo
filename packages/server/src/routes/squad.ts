@@ -14,6 +14,7 @@ import { listUserSquadHistory, getSquadStatsFor } from '../services/squadHistory
 export const squadRoutes = new Hono();
 
 squadRoutes.get('/history/me', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
   const userId = (c.req.header('x-user-id') ?? '').slice(0, 64);
   if (!userId) return c.json({ history: [] });
   const history = await listUserSquadHistory(userId);
