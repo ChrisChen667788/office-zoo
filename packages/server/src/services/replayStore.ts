@@ -14,14 +14,11 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { ReplayRecord } from '@furball/shared';
-import { DATA_DIR } from '../utils/dataDir';
+import { gameJsonDir, gameArchive } from './publicArchive';
 import { writeJsonAtomic } from '../utils/atomicJson';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_FILE = path.join(DATA_DIR, 'replays.json');
+const DATA_FILE = path.join(gameJsonDir, 'replays.json');
 
 /** Keep the most recent N games; oldest evicted on overflow. */
 const MAX_REPLAYS = 50;
@@ -64,6 +61,7 @@ async function persist(state: StoreShape): Promise<void> {
  *  place without duplicating the eviction-queue entry). Evicts the oldest
  *  once over MAX_REPLAYS. */
 export async function saveReplay(rec: ReplayRecord): Promise<void> {
+  if (gameArchive) return gameArchive.save(rec, MAX_REPLAYS);
   const s = await ensureLoaded();
   if (!s.byId[rec.gameId]) s.order.push(rec.gameId);
   s.byId[rec.gameId] = rec;
@@ -76,12 +74,14 @@ export async function saveReplay(rec: ReplayRecord): Promise<void> {
 
 /** One replay by gameId, or null. */
 export async function getReplay(gameId: string): Promise<ReplayRecord | null> {
+  if (gameArchive) return gameArchive.replay(gameId);
   const s = await ensureLoaded();
   return s.byId[gameId] ?? null;
 }
 
 /** Most-recent replays, newest-first, capped at `limit`. */
 export async function listRecentReplays(limit = 20): Promise<ReplayRecord[]> {
+  if (gameArchive) return gameArchive.recent(limit);
   const s = await ensureLoaded();
   return s.order
     .slice(-limit)

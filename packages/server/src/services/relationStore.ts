@@ -7,16 +7,13 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   type RelationGraph, type RelationEvent, type RelationEdge,
   emptyGraph, applyEvents, topEdges, allEdges,
 } from '@furball/shared';
-import { DATA_DIR } from '../utils/dataDir';
+import { gameJsonDir, gameArchive } from './publicArchive';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_FILE = path.join(DATA_DIR, 'relations.json');
+const DATA_FILE = path.join(gameJsonDir, 'relations.json');
 
 let cache: RelationGraph | null = null;
 let loadPromise: Promise<RelationGraph> | null = null;
@@ -33,13 +30,14 @@ async function loadFromDisk(): Promise<RelationGraph> {
   }
 }
 async function ensureLoaded(): Promise<RelationGraph> {
+  if (gameArchive) return gameArchive.graph();
   if (cache) return cache;
   if (!loadPromise) loadPromise = loadFromDisk().then((g) => { cache = g; return g; }).catch(err => { loadPromise = null; throw err; });
   return loadPromise;
 }
 let writeSeq = 0;
 async function persist(g: RelationGraph): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.mkdir(gameJsonDir, { recursive: true });
   // 唯一 tmp 名:即便有并发写也不会撞同一个临时文件(rename 仍原子)。
   const tmp = `${DATA_FILE}.${process.pid}.${++writeSeq}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(g, null, 2), 'utf8');
@@ -55,6 +53,7 @@ export async function ingestRelationEvents(events: readonly RelationEvent[]): Pr
   if (events.length === 0) return;
   writeChain = writeChain.then(async () => {
     try {
+      if (gameArchive) return gameArchive.ingest(events);
       const g = await ensureLoaded();
       const next = applyEvents(g, events);
       await persist(next);
