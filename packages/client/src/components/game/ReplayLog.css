@@ -1,0 +1,154 @@
+.oz-recap {
+  position: relative;
+  width: min(100%, 42rem);
+  margin-bottom: 24px;
+  color: var(--copy);
+  line-height: 1.5;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.oz-recap header,
+.oz-recap h3,
+.oz-recap-note,
+.oz-recap-event,
+.oz-recap-who,
+.oz-recap-hidden,
+.oz-log-copy button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.oz-recap header {
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--subtle);
+}
+.oz-recap h2 {
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 700;
+  margin-right: auto;
+}
+.oz-recap [data-ai-label] {
+  font-size: 12px;
+}
+.oz-recap-note {
+  font-size: 14px;
+  margin-top: 10px;
+  align-items: flex-start;
+  color: var(--copy);
+}
+.oz-recap-note svg {
+  margin-top: 3px;
+  color: var(--ring);
+}
+.oz-recap h3 {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 20px 0 8px;
+  color: var(--warm);
+  font-variant-numeric: tabular-nums;
+}
+.oz-recap h3::after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+  margin-left: 4px;
+}
+.oz-recap ul {
+  background: var(--panel);
+  border-radius: var(--surface);
+  padding: 0 16px;
+  list-style: none;
+}
+.oz-recap li {
+  padding: 14px 0;
+}
+.oz-recap li + li {
+  border-top: 1px solid var(--line);
+}
+.oz-recap-event {
+  align-items: flex-start;
+  font-size: 14px;
+}
+.oz-recap-event svg {
+  color: var(--warm);
+  margin-top: 2px;
+}
+.oz-recap [data-replay-speech] {
+  display: grid;
+  grid-template-columns: minmax(6rem, 24%) 1fr;
+  gap: 12px;
+}
+.oz-recap-who {
+  align-self: start;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.oz-recap-who strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+.oz-recap-who span {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--subtle);
+}
+.oz-recap-hidden {
+  font-size: 14px;
+  color: var(--subtle);
+  gap: 5px;
+}
+.oz-log-copy {
+  position: relative;
+  text-align: center;
+  margin-bottom: 14px;
+}
+.oz-log-copy button {
+  min-height: 44px;
+  margin: auto;
+  justify-content: center;
+}
+.oz-log-copy [role='status']:not(:empty) {
+  color: var(--copy);
+  margin-top: 8px;
+  font-size: 14px;
+}
+.oz-report h1:focus-visible,
+.oz-lost h1:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+@media (max-width: 580px) {
+  .oz-recap [data-replay-speech] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .oz-recap [data-replay-speech]:has(.oz-recap-hidden) {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .oz-recap ul {
+    padding: 0 14px;
+  }
+  .oz-recap li {
+    padding: 12px 0;
+  }
+}
+
+/* A fixed corner badge can obscure the last replay control while scrolling. */
+#root:has(.oz-report) [data-ai-label='notice'] {
+  position: static;
+  width: fit-content;
+  margin: 0 auto max(14px, env(safe-area-inset-bottom));
+  font-size: 13px;
+}
+#root .oz-report {
+  padding-bottom: 24px;
+}
+.oz-report .oz-secondary {
+  min-height: 44px;
+}

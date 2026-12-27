@@ -6,7 +6,7 @@
  * Styling matches the rest of the redesigned chrome so nobody hits it and
  * thinks they've landed on the old build.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { findCharacter, groupReplayByRound, digestReplay, bondTier, type ReplayRecord, type ReplayPlayer, type RelationEdge, type BattleCardInput } from '@furball/shared';
@@ -15,6 +15,7 @@ import { copyCompanyBattleCard, downloadCompanyBattleCard } from '../utils/compa
 import { useGameId, usePhase, usePlayers, useWinner, useRound, useGameActions } from '../stores/gameStore';
 import { colors } from '../constants/design';
 import { ROLE_LABELS } from '../constants/roles';
+import ReplayLog from '../components/game/ReplayLog';
 import Glyph from '../components/ui/Glyph';
 import { lottie } from '../constants/lottie';
 import LottieAsset from '../components/LottieAsset';
@@ -31,7 +32,6 @@ const TEAM_LABELS: Record<string, { label: string; emoji: string; color: string 
 // majority value; the slight magenta tilt in Result intentionally
 // dropped for brand consistency.
 import { PERSONALITY_LABELS_LITE as PERSONALITY_LABELS } from '../constants/personalityLabels';
-import AiGeneratedBadge from '../components/ui/AiGeneratedBadge';
 
 type WinLabel = {
   title: string;
@@ -58,17 +58,6 @@ const DUAL_REASON_CN: Record<string, string> = {
   monopoly: '市场垄断', wipeout: '对家团灭', insiders_down: '双内鬼皆裁 · 比市占', round_cap: '回合耗尽 · 市占定胜',
 };
 
-// v6.54 — timeline event-type → icon for the 🎬 replay log.
-// v6.147 — 补 v6.83+ 引入的新事件类型(干预/挖角/抹黑/恩怨/真人发言/双司开局),
-// 回放时间线不再对新时代事件显示缺省样式。
-const EVENT_ICON: Record<string, string> = {
-  kill: '🔪', vote_out: '🗳️', vote_skip: '🤷', protect: '🛡️',
-  intercept: '⚖️', role_action: '🔍', body_found: '🚨',
-  ghost_vote: '👻', game_over: '🏆', leak_acked: '📣',
-  intervene: '🛒', defection: '📨', poach_failed: '🙅', smear: '📰',
-  grudge_vote: '🗡️', human_speech: '🎤', dual_start: '⚔️',
-};
-
 export default function Result() {
   const { gameId } = useParams();
   return <ReplayView key={gameId} gameId={gameId ?? ''} />;
@@ -82,6 +71,17 @@ function ReplayView({gameId}: {gameId: string}) {
   const [state, setState] = useState<'pending'|'missing'|'failed'|'ready'>('pending');
   const [attempt, retry] = useState(0);
   const [copyFailed, setCopyFailed] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+  const copying = useRef(false);
+  const alive = useRef(true);
+  const recovery = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; window.clearTimeout(copyTimer.current); };
+  }, []);
+  useEffect(() => {
+    if (attempt > 0 && state !== 'pending') recovery.current?.focus();
+  }, [attempt, state]);
   const livePlayers = usePlayers();
   const liveWinner = useWinner();
   const liveRound = useRound();
@@ -107,7 +107,11 @@ function ReplayView({gameId}: {gameId: string}) {
         const rec: ReplayRecord = await r.json();
         if (!active) return;
         if (rec.gameId !== gameId || !Array.isArray(rec.players) || !rec.players.length ||
-            !Array.isArray(rec.timeline) || !Object.hasOwn(WIN_LABELS, rec.winner)) throw new Error('invalid replay');
+            !Array.isArray(rec.timeline) ||
+            (rec.speeches !== undefined && (!Array.isArray(rec.speeches) || rec.speeches.some(
+              line => !line || typeof line.text !== 'string' || typeof line.playerName !== 'string' ||
+                !Number.isInteger(line.round) || line.round < 0))) ||
+            !Object.hasOwn(WIN_LABELS, rec.winner)) throw new Error('invalid replay');
         setReplay(rec);
         setState('ready');
       })
@@ -128,7 +132,7 @@ function ReplayView({gameId}: {gameId: string}) {
 
   const hasLiveResult = liveId === gameId && phase === 'game_over' && livePlayers.length > 0;
   if (!replay && !hasLiveResult) return <main className="oz-lost">
-    <h1 role="status">{state === 'pending' ? '正在读取回放…' : state === 'missing' ? '找不到这场回放' : '暂时无法读取回放'}</h1>
+    <h1 ref={recovery} tabIndex={-1} role="status">{state === 'pending' ? '正在读取回放…' : state === 'missing' ? '找不到这场回放' : '暂时无法读取回放'}</h1>
     <p>{state === 'pending' ? '正在核对本场的发言和投票。' : state === 'missing' ? '回放可能还没保存，或链接已失效。' : '请检查网络连接，稍后再试。'}</p>
     <div className="oz-actions">
       {state !== 'pending' && <button className="oz-main" onClick={() => {setState('pending'); retry(n => n + 1);}}>重试</button>}
@@ -145,20 +149,22 @@ function ReplayView({gameId}: {gameId: string}) {
   const rounds = groupReplayByRound(timeline, replaySpeeches);
 
   const shareReplay = async () => {
-    if (!gameId) return;
-    const url = `${window.location.origin}/result/${gameId}`;
-    // v6.75 ② — 把本局头牌恩怨捎进分享文案(没有就只发链接)。
-    const top = castGrudges[0];
-    const grudge = top
-      ? `「办公室恩怨录」${nameOfArch(top.holderId)}${bondTier(top.score).emoji}${nameOfArch(top.aboutId)}(${bondTier(top.score).label}) · `
-      : '';
-    const text = `${grudge}OFFICE ZOO 战绩回放 ${url}`;
+    if (!gameId || copying.current) return;
+    copying.current = true;
+    window.clearTimeout(copyTimer.current);
+    setCopied(false);
+    setCopyFailed(false);
     try {
-      await navigator.clipboard.writeText(text);
-      setCopyFailed(false);
+      // A link must not include extra cross-game relationships or user text.
+      await navigator.clipboard.writeText(window.location.origin + '/result/' + encodeURIComponent(gameId));
+      if (!alive.current) return;
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch { setCopied(false); setCopyFailed(true); }
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      if (alive.current) setCopyFailed(true);
+    } finally {
+      copying.current = false;
+    }
   };
 
   const winInfo = WIN_LABELS[winner] || WIN_LABELS.none;
@@ -196,7 +202,7 @@ function ReplayView({gameId}: {gameId: string}) {
         className="relative z-10 text-center mb-6"
       >
         <div className="oz-report-tag"><Glyph name="office"/> 对局回放 · 第 {round} 个工作日</div>
-        <h1>{winInfo.title}</h1>
+        <h1 ref={recovery} tabIndex={-1}>{winInfo.title}</h1>
         <p className="text-base mb-2" style={{color:'var(--copy)'}}>{players.length} 人入局 · {players.filter(p => p.isAlive).length} 人留任 · {players.filter(p => !p.isAlive).length} 人离职</p>
         {/* v6.88 — 双公司回放:终局市占率拔河条 + 缘由 + 跳槽次数 */}
         {replay?.mode === 'dual' && replay.market && (
@@ -219,7 +225,7 @@ function ReplayView({gameId}: {gameId: string}) {
       </motion.div>
 
       <motion.div
-        initial={{ y: 20, opacity: 0 }}
+        initial={reduce ? false : { y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ delay: 0.3 }}
         className="oz-roster relative z-10 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-4xl w-full mb-8"
@@ -229,7 +235,7 @@ function ReplayView({gameId}: {gameId: string}) {
           return (
             <motion.div
               key={player.id}
-              initial={{ y: 14, opacity: 0 }}
+              initial={reduce ? false : { y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.05 * i }}
               className="oz-person"
@@ -253,7 +259,7 @@ function ReplayView({gameId}: {gameId: string}) {
       {/* v6.75 ② — 本局恩怨录:跨局记仇/记恩,只亮在场两只之间的。 */}
       {castGrudges.length > 0 && (
         <motion.div
-          initial={{ y: 20, opacity: 0 }}
+          initial={reduce ? false : { y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.35 }}
           className="relative z-10 w-full max-w-2xl mb-8"
@@ -297,83 +303,31 @@ function ReplayView({gameId}: {gameId: string}) {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="ml-1 underline underline-offset-2 text-amber-200 hover:text-amber-100"
+            className="ml-1 min-h-11 underline underline-offset-2 text-amber-200 hover:text-amber-100"
           >自己开一局 →</button>
         </div>
       )}
 
-      {/* v6.54 — 🎬 full event-timeline replay (from the persisted record). */}
-      {rounds.length > 0 && (
-        <motion.div
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.4 }}
-          className="relative z-10 w-full max-w-2xl mb-8"
-        >
-          <h2 className="text-white/70 text-sm font-bold tracking-wide mb-3 text-center">
-            📜 完整回放 · {timeline.length} 个事件{replaySpeeches.length > 0 && ` · ${replaySpeeches.length} 条发言`}
-            {replaySpeeches.length > 0 && <AiGeneratedBadge className="ml-2" />}
-          </h2>
-          <div className="space-y-4">
-            {rounds.map((g) => (
-              <div key={g.round}>
-                <div className="text-[11px] uppercase tracking-[0.2em] text-white/40 mb-1.5">
-                  {g.round === 0 ? '赛前' : `第 ${g.round} 个工作日`}
-                </div>
-                <div className="space-y-1">
-                  {g.events.map((e, i) => (
-                    <div
-                      key={i}
-                      className="flex items-start gap-2 text-[12px] text-white/75 rounded-lg px-3 py-1.5"
-                      style={{ background: 'rgba(255,255,255,0.03)' }}
-                    >
-                      <span className="flex-shrink-0">{EVENT_ICON[e.type] ?? '▪️'}</span>
-                      <span className="flex-1">{e.description}</span>
-                    </div>
-                  ))}
-                  {g.speeches.map((sp, i) => (
-                    <div
-                      key={`s${i}`}
-                      className="flex items-start gap-2 text-[12px] rounded-lg px-3 py-2"
-                      style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.18)' }}
-                      data-replay-speech
-                    >
-                      <span className="flex-shrink-0 font-bold text-white/85">{sp.byHuman ? '👤 ' : ''}{sp.playerName}</span>
-                      {/* v6.169 — 真人占座的发言:托管版不保存原文,只留一条占位 */}
-                      <span className={`flex-1 leading-relaxed ${sp.byHuman && !sp.text ? 'text-white/40 italic' : 'text-white/75'}`}>
-                        {sp.byHuman && !sp.text ? '真人发言(原文不保存)' : sp.text}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </motion.div>
-      )}
+      {replay && <ReplayLog rounds={rounds} speechCount={replaySpeeches.length} eventCount={timeline.length} />}
 
       {gameId && (
-        <motion.button
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-          onClick={shareReplay}
-          whileTap={{ scale: 0.97 }}
-          className="oz-secondary relative z-10 mb-3"
-          style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)' }}
-        >
-          <span role="status">{copied ? '回放链接已复制' : copyFailed ? '请手动复制地址栏链接' : '复制回放链接'}</span>
-        </motion.button>
+        <div className="oz-log-copy">
+          <button type="button" onClick={shareReplay} className="oz-secondary">
+            <Glyph name={copied ? 'check' : copyFailed ? 'retry' : 'share'} size={17}/>
+            {copyFailed ? '重新复制链接' : '复制回放链接'}
+          </button>
+          <p role="status">{copied ? '回放链接已复制' : copyFailed ? '浏览器未允许复制。可手动复制地址栏链接。' : ''}</p>
+        </div>
       )}
 
       {/* v6.145 — 双司回放深链页也能出「公司战报」卡(数据全在 replay record 里) */}
       {replay?.mode === 'dual' && replay.market
         && (replay.winner === 'company_a_win' || replay.winner === 'company_b_win') && (
         <motion.button
-          initial={{ opacity: 0, y: 8 }}
+          initial={reduce ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.55 }}
-          whileTap={{ scale: 0.97 }}
+          whileTap={reduce ? undefined : { scale: 0.97 }}
           disabled={battleMsg === 'busy'}
           onClick={async () => {
             setBattleMsg('busy');
@@ -404,12 +358,12 @@ function ReplayView({gameId}: {gameId: string}) {
       )}
 
       <motion.button
-        initial={{ opacity: 0, y: 8 }}
+        initial={reduce ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.6 }}
         onClick={() => { reset(); navigate('/'); }}
-        whileHover={{ scale: 1.02, y: -1 }}
-        whileTap={{ scale: 0.985 }}
+        whileHover={reduce ? undefined : { scale: 1.02, y: -1 }}
+        whileTap={reduce ? undefined : { scale: 0.985 }}
         className="relative z-10 overflow-hidden px-8 py-3.5 rounded-2xl text-sm font-semibold tracking-wide text-white"
         style={{ background:'var(--warm)',color:'#21160e',borderRadius:12 }}
       >

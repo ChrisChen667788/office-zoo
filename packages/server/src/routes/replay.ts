@@ -52,6 +52,7 @@ replayRoutes.get('/samples', (c) => {
 });
 
 replayRoutes.get('/:gameId', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
   const id = c.req.param('gameId');
   const sample = getSampleReplay(id);
   if (sample) return c.json(sample);

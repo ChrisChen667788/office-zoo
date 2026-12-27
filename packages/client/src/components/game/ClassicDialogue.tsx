@@ -85,7 +85,7 @@ const Line = memo(function Line({
           <span data-team={speech.team}>{speech.playerName}</span>
           <Glyph name="right" size={14} />
         </PersonaCard>
-        {player?.controller === 'human' && <span>真人</span>}
+        {(speech.isHuman ?? (player?.controller === 'human')) && <span>真人</span>}
         {personality && (
           <span className="oz-speech-row-trait">
             <Icon src={personality.icon} emoji={personality.emoji} size={14} />

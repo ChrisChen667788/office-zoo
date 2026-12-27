@@ -500,7 +500,9 @@ describe('v6.fix — runDiscussion 真实调用验证', () => {
     const discussionPromise = (inner(e).runDiscussion as () => Promise<void>)();
     // 等一个微任务让 seat_prompt 发出并挂起等待
     await new Promise((resolve) => setTimeout(resolve, 10));
-    e.pushSeatSpeech(pid, '真人按时发言内容');
+    expect(e.pushSeatSpeech(pid, '真人按时发言内容').accepted).toBe(true);
+    // Simulate a disconnect while the remaining speakers finish.
+    e.releaseSeat(pid);
     await discussionPromise;
 
     // 批次里应该有这个玩家,且 isHuman=true
@@ -539,11 +541,37 @@ describe('v6.fix — runDiscussion 真实调用验证', () => {
 
     await (inner(e).runDiscussion as () => Promise<void>)();
 
-    // 超时玩家出现在批次里(AI 代打),但不带 isHuman
+    // AI 代打标记为 false，不能因玩家仍在座而标成真人。
     const entry = discussionBatch?.find((s) => s.playerId === pid);
     expect(entry).toBeDefined();
-    expect(entry?.isHuman).toBeFalsy();
+    expect(entry?.isHuman).toBe(false);
     // seat_timeout 事件已发出
     expect(timeouts.includes(pid)).toBe(true);
   });
+});
+
+it('替补发言时不转交另一席尚未公布的原文，已发表的 AI 发言仍可引用', async () => {
+  const e = newEngine(6);
+  const [early,late] = e.state.players;
+  const substitute = vi.fn(async (_context:unknown,_prior:unknown) => '代打');
+  try {
+    for (const [id] of inner(e).agents) {
+      inner(e).agents.set(id, {
+        generateSpeech: id === late.id ? substitute : async () => '已公开的发言',
+        generateVote: async () => 'skip',
+      });
+    }
+    e.setSeatHuman(early.id);
+    e.setSeatHuman(late.id);
+    inner(e).state.phase = GamePhase.FREE_ROAM;
+    expect(e.pushSeatSpeech(early.id,'尚未公开的发言').accepted).toBe(true);
+    e.on('discussion_speeches', () => e.resolveDiscussion());
+    inner(e).state.phase = GamePhase.DISCUSSION;
+    await inner(e).runDiscussion();
+    expect(substitute).toHaveBeenCalledOnce();
+    expect(substitute.mock.calls[0][1]).toHaveLength(4);
+    expect(JSON.stringify(substitute.mock.calls[0][1])).not.toContain('尚未公开');
+  } finally {
+    e.destroy();
+  }
 });

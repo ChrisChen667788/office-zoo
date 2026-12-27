@@ -33,6 +33,7 @@ export interface ReplaySpeech {
   text: string;
   role?: string;
   team?: string;
+  /** True for a typed line, false for a confirmed AI line. Missing in older archives. */
   byHuman?: boolean;
 }
 
@@ -50,7 +51,7 @@ export function compactReplaySpeeches(list: ReadonlyArray<ReplaySpeech>): Replay
     text: [...s.text].slice(0, REPLAY_MAX_SPEECH_CHARS).join(''),
     ...(s.role ? { role: s.role } : {}),
     ...(s.team ? { team: s.team } : {}),
-    ...(s.byHuman ? { byHuman: true } : {}),
+    ...(typeof s.byHuman === 'boolean' ? { byHuman: s.byHuman } : {}),
   }));
 }
 
@@ -62,13 +63,14 @@ export const REPLAY_USER_TEXT_EVENT_TYPES: ReadonlySet<string> = new Set(['human
  *   - 真人占座的发言:保留这一条(回放里能看出这一轮有真人说过话),原文清空;
  *   - 场边嘉宾发言事件:整条去掉(原文嵌在事件文案里)。
  * 回放按 id 就能读、不需要登录:托管版里这是「别的访客打的字」,不能随回放公开;
- * 示例对局(随仓库发布)同样用这条规则。
+ * v6.171.1 前写盘时缺少 false，无标记也可能是退座时误存的原文。
+ * 只有明确的 false 可展示。旧档不写回、不猜测发言身份。
  */
 export function stripHumanTextFromReplay<T extends { timeline: ReadonlyArray<{ type: string }>; speeches?: ReadonlyArray<ReplaySpeech> }>(rec: T): T {
   return {
     ...rec,
     timeline: rec.timeline.filter((e) => !REPLAY_USER_TEXT_EVENT_TYPES.has(e.type)),
-    ...(rec.speeches ? { speeches: rec.speeches.map((s) => (s.byHuman ? { ...s, text: '' } : s)) } : {}),
+    ...(rec.speeches ? { speeches: rec.speeches.map((s) => (s.byHuman === false ? s : { ...s, text: '' })) } : {}),
   };
 }
 

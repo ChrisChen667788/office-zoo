@@ -146,7 +146,7 @@ export interface ServerToClientEvents {
    * — back-compat with clients that don't subscribe.
    */
   'game:discussion_progress': (data: { current: number; total: number; round: number }) => void;
-  'game:speech': (data: { playerId: string; playerName: string; text: string; role?: string; team?: string; evidence?: EvidenceRef[] }) => void;
+  'game:speech': (data: { playerId: string; playerName: string; text: string; role?: string; team?: string; isHuman?: boolean; evidence?: EvidenceRef[] }) => void;
   'game:speech_audio': (data: { playerId: string; audioUrl: string }) => void;
   'game:speech_no_audio': (data: { playerId: string }) => void;
   'game:speech_end': (data: { playerId: string }) => void;

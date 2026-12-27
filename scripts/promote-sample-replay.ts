@@ -32,7 +32,7 @@ if (args.includes('--list') || args.length === 0) {
   for (const id of [...store.order].reverse()) {
     const r = store.byId[id];
     const res = sanitizeForSample(r, AI_NAMES);
-    const ai = (r.speeches ?? []).filter((s) => !s.byHuman).length;
+    const ai = (r.speeches ?? []).filter((s) => s.byHuman === false).length;
     console.log(`${id.padEnd(27)} ${new Date(r.endedAt).toISOString().slice(0, 19)}  ${String(r.rounds).padStart(4)}  ${String(ai).padStart(6)}  ${res.ok ? '✓' : '✗ ' + res.problems[0]}`);
   }
   process.exit(0);
@@ -51,7 +51,7 @@ if (!res.ok || !res.record) {
 }
 const out = res.record;
 console.log(`→ ${out.gameId}:${out.players.length} 人 · ${out.rounds} 回合 · AI 发言 ${out.speeches?.length} 条`);
-console.log(`  已去掉真人发言 ${res.dropped.humanSpeeches} 条、真人场边事件 ${res.dropped.userTextEvents} 条`);
+console.log(`  已去掉真人发言 ${res.dropped.humanSpeeches} 条、来源不明 ${res.dropped.unknownSpeeches} 条、真人场边事件 ${res.dropped.userTextEvents} 条`);
 console.log('--- 发言预览(全部)---');
 for (const s of out.speeches ?? []) console.log(`  [R${s.round}] ${s.playerName}:${s.text}`);
 

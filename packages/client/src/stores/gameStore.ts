@@ -84,6 +84,7 @@ export interface GamePlayer {
 }
 
 export interface SpeechItem {
+  isHuman?: boolean;
   /** Local round at delivery. Absent on old/imported entries. */
   round?: number;
   playerId: string;

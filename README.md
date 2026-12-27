@@ -4,7 +4,7 @@
 
 一间会自己演下去的办公室。看 AI 同事互相拆台，猜谁在撒谎，或者亲自进会议室，和 HR 谈一谈你的去留。
 
-[先看一局](#先看一局) · [初次试玩指南](docs/PLAY.md) · [稳定版 v6.171.0](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.0) · [版本更新](docs/CHANGELOG.md) · [开发路线](docs/ROADMAP.md) · [English](README.en.md)
+[先看一局](#先看一局) · [初次试玩指南](docs/PLAY.md) · [稳定版 v6.171.1](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.1) · [版本更新](docs/CHANGELOG.md) · [开发路线](docs/ROADMAP.md) · [English](README.en.md)
 
 ![本机预览，六位同事各有一套说辞，点击六人试玩进入经典局](assets/screenshots/18-lobby.jpg)
 
@@ -12,7 +12,7 @@
 
 ## 先看一局
 
-准备 Node.js 22 与 npm。在终端运行以下命令，想复现发布版时可用 `git clone --branch v6.171.0` 替换第一行的 `git clone`。
+准备 Node.js 22 与 npm。在终端运行以下命令，想复现发布版时可用 `git clone --branch v6.171.1` 替换第一行的 `git clone`。
 
 ```sh
 git clone https://github.com/ChrisChen667788/office-zoo.git
@@ -39,12 +39,16 @@ npm run dev
 
 [查看经典局画面](assets/screenshots/22-six.jpg) · [回看一句证词](docs/CLASSIC_READER.md) · [谈判时改口](docs/HR_INTERRUPT.md)
 
+### 谁能看到我的发言
+
+对局中，发言全桌可见。托管版回放只展示能确认由 AI 生成的发言原文。真人席位和来源不明的旧发言只保留发言人与轮次。本机模式保留原文，分享前请检查接收方能看到的内容。[查看回放示例](assets/screenshots/47-replay.jpg) · [升级与历史数据](docs/CHANGELOG.md)
+
 ## 开局前先知道
 
 - **使用范围**　本机无密钥可用预设台词试玩经典局和沉浸局。托管部署要求访客自带模型。这里提供开源应用代码，下载不含模型权重、调用额度或在线服务。
 - **数据和费用**　检测、即时生成和语音可能产生供应商费用。使用自带模型时，服务器需要代发请求，只连接可信部署和模型服务，勿输入真实同事资料或机密。语音不可用时可先看文字。
 - **连接问题**　大厅一直等待时先看终端中前后端是否均已启动。Docker、局域网监听和反代见[部署说明](docs/DEPLOY.md)。公开部署前请核对[安全边界](SECURITY.md)。
-- **版本范围**　v6.171.0 新增谈判逐轮复盘和经典局公开提问。加入嘉宾席前请留意，原文全桌可见。定时长数字人专场和独立私密故事仍在验证，未随本版开放。
+- **版本范围**　v6.171.1 修复了回放中的发言来源识别。谈判逐轮复盘和经典局公开提问仍可用。加入嘉宾席前请留意，原文全桌可见。定时长数字人专场和独立私密故事仍在验证，未随本版开放。
 
 **使用提示**　喜欢记录按网络地址统计，共用网络可能看到同一份结果。[实时首句](docs/STREAM_COMPATIBILITY.md) 属于本地实验，默认关闭。
 

@@ -555,6 +555,7 @@ export default function Classic() {
     },
 
     'game:speech': (data: {
+      isHuman?: boolean;
       playerId: string; playerName: string; text: string;
       role?: string; team?: string;
       evidence?: Array<{
@@ -563,7 +564,7 @@ export default function Classic() {
       }>;
     }) => {
       // v6.163 — 首条 AI 发言耗时(从进入对局页到第一条发言)。
-      if (!firstSpeechRef.current) {
+      if (!data.isHuman && !firstSpeechRef.current) {
         firstSpeechRef.current = true;
         trackEvent('game_first_llm_response', { mode: 'classic', time_to_first_speech_ms: Date.now() - mountedAtRef.current });
       }

@@ -1241,7 +1241,7 @@ export class GameEngine extends EventEmitter {
 
     const speeches: Array<{
       playerId: string; playerName: string; text: string;
-      role: string; team: Team; isHuman?: boolean;
+      role: string; team: Team; isHuman: boolean;
     }> = [];
 
     // v6.153 — 为每个真人席位启动等待 Promise(与 AI 生成并行)
@@ -1353,6 +1353,7 @@ export class GameEngine extends EventEmitter {
           text,
           role: player.role,
           team: player.team,
+          isHuman: false,
         });
       }
     }
@@ -1380,7 +1381,11 @@ export class GameEngine extends EventEmitter {
       }
     }
     // v6.fix — 并行代打所有超时真人席位,避免 N 倍串行延迟
-    const priorSpeeches = speeches.map((s) => ({ name: s.playerName, text: s.text }));
+    // A substitute speaks as AI. Only earlier AI lines are eligible for a
+    // verbatim quote, otherwise a redacted seat line survives in its reply.
+    const priorSpeeches = speeches
+      .filter((s) => !s.isHuman)
+      .map((s) => ({ name: s.playerName, text: s.text }));
     const fallbackResults = await Promise.allSettled(
       timedOutHumans.map(async ({ player }) => {
         const agent = this.agents.get(player.id);
@@ -1406,6 +1411,7 @@ export class GameEngine extends EventEmitter {
         text: fallbackText,
         role: player.role,
         team: player.team,
+        isHuman: false,
       });
       this.emit('seat_timeout', { playerId: player.id, kind: 'speech' });
     }
