@@ -1,0 +1,75 @@
+import { startFrameTicker } from './frameTicker';
+
+/** One completion path for normal recording, rendering errors, unmount and cancellation. */
+export function captureFrames(
+  recorder: MediaRecorder,
+  signal: AbortSignal | undefined,
+  fps: number,
+  durationMs: number,
+  draw: (elapsedMs: number) => void,
+) {
+  return new Promise<void>((resolve, reject) => {
+    let stop: (() => void) | undefined,
+      timer: ReturnType<typeof setTimeout> | undefined,
+      finished = false;
+    function end(e?: unknown) {
+      if (finished) return;
+      finished = true;
+      stop?.();
+      clearTimeout(timer);
+      recorder.removeEventListener('error', failed);
+      signal?.removeEventListener('abort', abort);
+      if (e) reject(e);
+      else resolve();
+    }
+    const abort = () => end(new DOMException('Export cancelled', 'AbortError'));
+    const failed = () => end(new Error('Recording failed'));
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    const start = performance.now();
+    try {
+      signal?.addEventListener('abort', abort, { once: true });
+      recorder.addEventListener('error', failed);
+      timer = setTimeout(() => end(), durationMs + 100);
+      stop = startFrameTicker(fps, () => {
+        if (finished) return;
+        const ms = performance.now() - start;
+        if (ms >= durationMs) {
+          end();
+          return;
+        }
+        try {
+          draw(ms);
+        } catch (e) {
+          end(e);
+        }
+      });
+    } catch (e) {
+      end(e);
+    }
+  });
+}
+
+export async function convertClip(
+  clip: { blob: Blob; mimeType: string; fileName: string; durationMs: number },
+  signal: AbortSignal,
+) {
+  const r = await fetch('/api/share/transcode', {
+    method: 'POST',
+    headers: { 'Content-Type': clip.mimeType },
+    body: clip.blob,
+    signal,
+  });
+  if (!r.ok || !r.headers.get('content-type')?.startsWith('video/mp4'))
+    throw new Error('MP4 conversion failed');
+  const blob = await r.blob();
+  if (!blob.size) throw new Error('Empty MP4');
+  return {
+    blob,
+    mimeType: 'video/mp4',
+    fileName: clip.fileName.replace(/\.(mp4|webm)$/i, '.mp4'),
+    durationMs: clip.durationMs,
+  };
+}

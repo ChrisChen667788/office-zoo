@@ -329,6 +329,8 @@ function buildFinale(input: HighlightPickInput): Highlight | null {
     team === 'cat'     ? '打工人胜利'
   : team === 'dog'     ? '资本家胜利'
   : team === 'neutral' ? '摸鱼党胜利'
+    : team === 'company_a_win' ? 'A 公司胜利'
+    : team === 'company_b_win' ? 'B 公司胜利'
   : `${team} 胜利`;
   const survivors = input.players.filter((p) => p.isAlive).map((p) => p.name);
   return {

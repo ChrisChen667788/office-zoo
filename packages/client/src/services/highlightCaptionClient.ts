@@ -18,11 +18,15 @@ const FETCH_TIMEOUT_MS = 8_000;
 
 export async function fetchHighlightCaptions(
   highlights: Highlight[],
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const fallbacks = highlights.map((h) => h.headline);
   if (highlights.length === 0) return [];
 
   const ctl = new AbortController();
+  if(signal?.aborted)return fallbacks
+  const cancel=()=>ctl.abort()
+  signal?.addEventListener('abort',cancel,{once:true})
   const t = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
   try {
     // Strip client-only fields (score / playerId) — server schema would
@@ -44,7 +48,6 @@ export async function fetchHighlightCaptions(
       body: JSON.stringify(payload),
       signal: ctl.signal,
     });
-    clearTimeout(t);
     if (!resp.ok) return fallbacks;
     const data = (await resp.json()) as CaptionsResponse;
     if (!Array.isArray(data.captions) || data.captions.length !== highlights.length) {
@@ -53,7 +56,9 @@ export async function fetchHighlightCaptions(
     // Replace any empty/garbage entry with the original headline.
     return data.captions.map((c, i) => (c?.trim() ? c : fallbacks[i]));
   } catch {
-    clearTimeout(t);
     return fallbacks;
+  } finally {
+    clearTimeout(t);
+    signal?.removeEventListener('abort',cancel);
   }
 }

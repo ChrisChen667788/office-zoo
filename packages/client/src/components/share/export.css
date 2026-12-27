@@ -1,0 +1,164 @@
+.oz-card-open,
+.oz-export button,
+.oz-film button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 12px;
+  padding: 8px 14px;
+  color: #e4ebfa;
+  border: 1px solid #65748e;
+  background: #222c41;
+}
+.oz-card-open {
+  margin: 8px 0 16px;
+}
+.oz-export-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 18px 18px;
+  color: #d5def0;
+  text-align: left;
+}
+.oz-export-body p,
+.oz-film p {
+  font-size: 14px;
+  color: #d5def0;
+  line-height: 1.6;
+  margin: 0;
+}
+.oz-export-body span,
+.oz-film [role='status'] {
+  font-size: 13px;
+  color: #bfcce3;
+}
+.oz-print {
+  border-radius: 16px;
+  padding: 8px;
+  background: #0e1320;
+  display: flex;
+  justify-content: center;
+}
+.oz-print canvas {
+  max-width: 100%;
+  width: auto;
+  max-height: min(43dvh, 410px);
+  object-fit: contain;
+  border-radius: 9px;
+}
+.oz-format {
+  display: flex;
+  padding: 4px;
+  background: #101625;
+  border-radius: 15px;
+  gap: 4px;
+}
+.oz-format button {
+  background: none;
+  border-color: transparent;
+  flex: 1;
+  padding-inline: 6px;
+}
+.oz-format button[aria-pressed='true'] {
+  background: #34425a;
+  color: #fff;
+  border-color: #8293ae;
+}
+.oz-export .oz-save,
+.oz-film .oz-save {
+  background: #a8e4ff;
+  color: #102136;
+  border: 1px solid #c8eeff;
+}
+.oz-export button:disabled,
+.oz-film button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.oz-card-open:hover,
+.oz-export button:hover:enabled,
+.oz-film button:hover:enabled {
+  border-color: #a4ddff;
+  filter: brightness(1.1);
+}
+.oz-card-open:focus-visible,
+.oz-export button:focus-visible,
+.oz-film button:focus-visible {
+  outline: 3px solid #a2edff;
+  outline-offset: 2px;
+}
+.oz-film {
+  width: min(100%, 490px);
+  margin: 8px auto 16px;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: #171f31;
+  border: 1px solid #414f67;
+  border-radius: 18px;
+}
+.oz-film-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.oz-film-row > button {
+  flex: 1;
+}
+.oz-film progress {
+  width: 100%;
+  accent-color: #a3e4ff;
+}
+.oz-film .oz-card-open {
+  margin: 0;
+}
+.oz-film label {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: #dce6f6;
+}
+.oz-film input {
+  width: 20px;
+  height: 20px;
+  accent-color: #a3e4ff;
+}
+.oz-film-review {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #dae7fc;
+  text-align: left;
+  padding: 0 8px;
+  overflow-wrap: anywhere;
+}
+.oz-film-review summary,
+.oz-film-review label {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 10px;
+}
+.oz-film-review label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.oz-film-review input {
+  min-width: 20px;
+  height: 20px;
+}
+.oz-film-review li {
+  margin-bottom: 6px;
+}
+
+.oz-export > div > header .oz-icon {flex:none;width:44px;height:44px;padding:0}
+.oz-film .oz-export .oz-save {width:100%}
+.oz-film .oz-export .oz-format > button {flex:1}

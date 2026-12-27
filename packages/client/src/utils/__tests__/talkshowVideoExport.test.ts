@@ -153,6 +153,8 @@ describe('pickRecorderMime', () => {
   it('有声音时只选带音频编码的格式,优先 mp4', () => {
     const all = () => true;
     expect(pickRecorderMime(true, all)).toBe('video/mp4;codecs=avc1.42E01E,mp4a.40.2');
+    expect(pickRecorderMime(true,all,true)).toBe('video/webm;codecs=vp9,opus')
+    expect(pickRecorderMime(true,m=>m.startsWith('video/mp4'),true)).toContain('mp4a')
     const chromeOld = (m: string) => m.startsWith('video/webm');
     expect(pickRecorderMime(true, chromeOld)).toBe('video/webm;codecs=vp9,opus');
   });

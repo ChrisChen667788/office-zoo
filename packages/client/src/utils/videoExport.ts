@@ -25,7 +25,7 @@
 
 import type { Highlight } from '../services/highlightPicker';
 import { AI_VIDEO_END_LABEL, drawAiWatermark } from './aiLabel';
-import { startFrameTicker } from './frameTicker';
+import { captureFrames } from './captureFrames';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -87,6 +87,7 @@ export interface ExportOptions {
   aspect?: VideoAspect;
   /** Called with progress 0..1 every second — wire to a UI spinner. */
   onProgress?: (p: number) => void;
+  signal?: AbortSignal;
 }
 
 export interface ExportResult {
@@ -135,44 +136,29 @@ export async function exportShareVideo(opts: ExportOptions): Promise<ExportResul
   const avatarImgs = await preloadAvatars(opts.highlights, opts.avatarUrls);
 
   // 3. captureStream → MediaRecorder.
+  opts.signal?.throwIfAborted();
   const stream = canvas.captureStream(VIDEO_FPS);
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 });
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-
-  // 4. Frame loop. v6.169: driven by a Worker ticker (see frameTicker) — rAF
-  // stops in background tabs and froze the recording; the recorder still
-  // samples captureStream at VIDEO_FPS.
-  const startTime = performance.now();
-  let lastProgress = -1;
-
-  const frame = () => {
-    const elapsedMs = performance.now() - startTime;
-    const elapsedSec = elapsedMs / 1000;
-    if (elapsedSec >= VIDEO_DURATION_SEC) { stopTicker(); return; }
-
-    drawShareVideoFrame(ctx, elapsedSec, opts, avatarImgs, dims);
-
-    // Fire progress at 1-second granularity to avoid spamming React renders.
-    const wholeSec = Math.floor(elapsedSec);
-    if (wholeSec !== lastProgress) {
-      lastProgress = wholeSec;
-      opts.onProgress?.(elapsedSec / VIDEO_DURATION_SEC);
-    }
-  };
-
-  recorder.start();
-  // v6.169 — Worker 驱动出帧(原 rAF 在后台标签页会停,录出冻结画面)。
-  const stopTicker = startFrameTicker(VIDEO_FPS, frame);
-
-  // 5. Wait the full duration, then stop + assemble.
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, VIDEO_DURATION_SEC * 1000 + 100);
-  });
-  stopTicker();
-  // Drain the final ondataavailable + onstop.
-  await stopRecorder(recorder);
-
+  const startTime=performance.now()
+  const chunks:Blob[]=[]
+  let recorder:MediaRecorder|undefined
+  try{
+    recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:4_000_000})
+    recorder.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data)}
+    drawShareVideoFrame(ctx,0,opts,avatarImgs,dims)
+    recorder.start()
+    let last=-1
+    await captureFrames(recorder,opts.signal,VIDEO_FPS,VIDEO_DURATION_SEC*1000,ms=>{
+      drawShareVideoFrame(ctx,ms/1000,opts,avatarImgs,dims)
+      const now=Math.floor(ms/1000)
+      if(now!==last){last=now;opts.onProgress?.(ms/1000/VIDEO_DURATION_SEC)}
+    })
+    await stopRecorder(recorder)
+    opts.signal?.throwIfAborted()
+    if(!chunks.length)throw new Error('Empty recording')
+  }finally{
+   try{if(recorder?.state==='recording')recorder.stop()}catch{/* stopped */}
+   stream.getTracks().forEach(track=>track.stop())
+  }
   const blob = new Blob(chunks, { type: mimeType });
   const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
   const datestr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -235,8 +221,9 @@ async function preloadAvatars(
     tasks.push(new Promise<void>((resolve) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onload = () => { out.set(key, img); resolve(); };
-      img.onerror = () => resolve();   // soft-fail → emoji-style fallback in draw
+      const timeout=setTimeout(()=>{img.src='';resolve()},4000);
+      img.onload = () => { clearTimeout(timeout); out.set(key, img); resolve(); };
+      img.onerror = () => {clearTimeout(timeout);resolve()};   // soft-fail → emoji-style fallback in draw
       img.src = url;
     }));
   }
@@ -349,6 +336,8 @@ function drawIntro(
       winner === 'cat'     ? '打工人胜利'
     : winner === 'dog'     ? '资本家胜利'
     : winner === 'neutral' ? '摸鱼党胜利'
+    : winner === 'company_a_win' ? 'A 公司胜利'
+    : winner === 'company_b_win' ? 'B 公司胜利'
     : '本局结束';
 
     const pillW = isWide ? 900 : 700;

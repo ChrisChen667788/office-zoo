@@ -1,3 +1,4 @@
+import {ScorecardButton} from '../components/share/ScorecardButton';
 import { PracticeReview } from '../components/NegotiationReview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -729,6 +730,7 @@ function CompletedNegotiation() {
         </motion.div>
 
         {/* Compensation result */}
+        {outcome && <ScorecardButton data={{kind:'deal',grade:grade.letter,months:outcome.compensationMonths,max:outcome.maxPossible}}/>}
         <motion.div
           className="w-full rounded-2xl p-6 mb-6 text-center glass"
           initial={{ opacity: 0, y: 20 }}
