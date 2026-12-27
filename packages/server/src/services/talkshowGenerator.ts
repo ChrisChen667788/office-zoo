@@ -22,6 +22,7 @@ import type {
   TalkshowScript, TalkshowPersona, TalkshowTag,
 } from '@furball/shared';
 import { mintUserScriptId } from './scriptStore';
+import { guarded } from '../usage/meter';
 import { chatModel } from '../utils/aiClient';
 
 const PERSONA_HINTS: Record<TalkshowPersona, string> = {
@@ -108,7 +109,7 @@ export async function generateTalkshowScript(
   const titlePrompt =
     `下面这段脱口秀,请给一个不超过 22 字的爆款标题,直接出标题:\n\n${body}`;
   const titleRes = await callLLMWithTimeout('SUGGESTIONS', {
-    model,
+    model: guarded() ? chatModel('fast', process.env.OPENAI_MODEL ?? 'gpt-4o-mini') : model,
     system: TITLE_SYSTEM_PROMPT,
     prompt: titlePrompt,
     maxOutputTokens: 60,

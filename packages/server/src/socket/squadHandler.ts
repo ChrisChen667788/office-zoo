@@ -130,7 +130,7 @@ export function setupSquadHandler(io: SocketServer) {
     // v6.167 BYOK — 攒局编剧用开演 / 重开那位 host 自己的 key;所有 squad 事件在这条连接的凭据上下文里执行。
     const onSquad = (event: string, handler: (...args: unknown[]) => unknown) => {
       socket.on(event, (...args: unknown[]) =>
-        runWithAi({ byok: socketByok(socket) }, () => handler(...args)),
+        runWithAi({ byok: socketByok(socket), usageMode: 'squad' }, () => handler(...args)),
       );
     };
     const needKey = () => !socketByok(socket) && keyMode() === 'byok';

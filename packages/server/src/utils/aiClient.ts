@@ -32,6 +32,8 @@ import {
 import { isHosted } from './deployProfile';
 import { setSecretSource } from './redact';
 import { compatibleChatFetch } from './chatStreamTransport';
+import { guarded, sendHostChat } from '../usage/meter';
+import type { Mode } from '../usage/ledger';
 import { thinkingOffFetch } from './thinkingOff';
 
 export type KeyMode = 'server' | 'byok';
@@ -39,6 +41,7 @@ export type ModelTier = 'fast' | 'main' | 'premium';
 export type AiFailReason = 'need_key' | 'key_rejected' | 'quota' | 'rate_limited';
 
 export interface AiContext {
+  usageMode?: Mode;
   byok: ByokConfig | null;
   /** 对局用:访客的 key 被拒 / 欠费时通知房间(只通知一次由调用方节流)。 */
   onFailure?: (reason: AiFailReason) => void;
@@ -148,7 +151,7 @@ function envChatProvider() {
   const endpoint = envChatEndpoint();
   // v6.169.6 — 按 OPENAI_BASE_URL 的域名认出是哪家,加上这家关闭思考的参数;认不出(聚合平台等)就原样发。
   // 现查全局 fetch(不在模块加载时捕获),测试里替换 fetch 也能生效。
-  const send = thinkingOffFetch(providerFromBaseURL(endpoint.baseURL), (i, init) => fetch(i, init));
+  const send = thinkingOffFetch(providerFromBaseURL(endpoint.baseURL), (i, init) => sendHostChat(currentAi(), i, init));
   return createOpenAICompatible({ ...endpoint, name: 'local', fetch: compatibleChatFetch(send) });
 }
 
@@ -191,7 +194,8 @@ export function chatModel(tier: ModelTier, serverModelId: string): LanguageModel
   // v6.169.5 — 本机模式但 .env 没配 key:和托管版没配 key 一样报 need_key。以前会拿空令牌去请求第三方,
   // 被拒后给访客弹「你的 key 被拒绝了」,和「还没有可用的模型」横幅自相矛盾,还白白多一次外网请求。
   if (keyMode() === 'byok' || !serverKeyConfigured()) return needKeyModel();
-  return envChatProvider().chatModel(serverModelId);
+  const fast = guarded() && tier === 'fast' && process.env.OFFICE_ZOO_FAST_MODEL?.trim();
+  return envChatProvider().chatModel(fast || serverModelId);
 }
 
 /** 部分国产模型只接受 temperature ≤ 1:按访客选的模型商截断。 */
@@ -205,7 +209,7 @@ export function clampTemperature(t: number | undefined): number | undefined {
 
 /** 本机 .env 的 MiniMax 文本兜底只在 server 模式、且这次调用没有访客凭据时使用。 */
 export function envFallbackAllowed(): boolean {
-  return keyMode() === 'server' && currentByok() === null;
+  return !guarded() && keyMode() === 'server' && currentByok() === null;
 }
 
 // ---------------------------------------------------------------------------

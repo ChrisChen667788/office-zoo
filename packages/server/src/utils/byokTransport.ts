@@ -10,6 +10,7 @@
 import type { MiddlewareHandler } from 'hono';
 import type { Server as SocketServer } from 'socket.io';
 import { BYOK_HEADER, decodeByok, type ByokConfig } from '@furball/shared';
+import { httpMode } from '../usage/meter';
 import { checkCustomBaseUrl, runWithAi, type AiContext, type AiFailReason } from './aiClient';
 
 export interface ParsedByok {
@@ -30,7 +31,7 @@ export async function parseByok(raw: unknown): Promise<ParsedByok> {
 
 export const byokMiddleware: MiddlewareHandler = async (c, next) => {
   const { byok, error } = await parseByok(c.req.header(BYOK_HEADER));
-  const ctx: AiContext = { byok, failures: new Set<AiFailReason>(), ...(error ? { byokError: error } : {}) };
+  const ctx: AiContext = { byok, usageMode: httpMode(c.req.path), failures: new Set<AiFailReason>(), ...(error ? { byokError: error } : {}) };
   await runWithAi(ctx, () => next());
   // 路由各自的兜底(罐头台词、模板)照旧;另外把「访客能自己处理」的失败告诉前端,
   // 前端统一弹「先配置模型」/「key 被拒」提示。只有原因类别,没有任何 key 内容。

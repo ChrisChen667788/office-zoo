@@ -1,0 +1,358 @@
+import { afterEach, beforeEach, it, expect, vi } from 'vitest';
+import { mkdtempSync, readFileSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  anonymousId,
+  cost,
+  finish,
+  ledgerName,
+  policy,
+  reconcile,
+  reserve,
+  snapshot,
+  startWindow,
+  type Ticket,
+} from '../ledger';
+
+const banner = 'OFFLINE_PRIVATE_J4K9';
+const root = process.env.FURBALL_TEST_DATA_DIR!;
+let dir: string;
+const printed: unknown[][] = [];
+const day = 3600000 * 24;
+const expires = (ms = day) => new Date(Date.now() + ms).toISOString();
+const voice = () =>
+  Response.json({
+    base_resp: { status_code: 0 },
+    data: { audio: 'ab'.repeat(128) },
+    extra_info: { usage_characters: 12, audio_length: 3810 },
+  });
+function chat(content = '收到') {
+  return Response.json({
+    id: 'x',
+    object: 'chat.completion',
+    created: 1,
+    model: 'm',
+    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+  });
+}
+function ticket(): Ticket {
+  return {
+    session: anonymousId(),
+    job: anonymousId(),
+    attempt: 1,
+    task: 'SPEECH',
+    mode: 'game',
+    model: 'gpt-4o-mini',
+    chars: null,
+  };
+}
+vi.mock('../../utils/logger', () => {
+  const log = (...args: unknown[]) => printed.push(args);
+  const logger = { child: () => logger, warn: log, info: log, error: log, debug: log };
+  return { logger };
+});
+beforeEach(() => {
+  vi.resetModules();
+  dir = mkdtempSync(join(root, 'calls-'));
+  printed.length = 0;
+  for (const level of ['warn', 'error', 'log'] as const)
+    vi.spyOn(console, level).mockImplementation((...args) => {
+      printed.push(args);
+    });
+  for (const [key, value] of Object.entries({
+    FURBALL_DATA_DIR: dir,
+    OFFICE_ZOO_USAGE: '1',
+    LLM_KEY_MODE: 'server',
+    OPENAI_MODEL: 'gpt-4o-mini',
+    OPENAI_API_KEY: 'operator' + banner,
+    OPENAI_BASE_URL: 'https://offline.invalid/v1',
+    MINIMAX_API_KEY: banner,
+    MINIMAX_TTS_MODEL: 'speech-2.8-hd',
+    QINGYUN_API_KEY: banner,
+    MINIMAX_BASE_URL: 'https://voice.invalid/v1',
+    OFFICE_ZOO_FAST_MODEL: '',
+  }))
+    vi.stubEnv(key, value);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+it('two independent processes compete for the last call', async () => {
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  const file = fileURLToPath(new URL('../ledger.ts', import.meta.url));
+  const script =
+    "const {reserve}=require(process.argv[1]);try{reserve(process.argv[2],JSON.parse(process.argv[3]));console.log('granted')}catch(e){console.log(e.message)}";
+  const outcomes = await Promise.all(
+    [0, 1].map(async () =>
+      (
+        await promisify(execFile)(process.execPath, [
+          '--import',
+          'tsx',
+          '-e',
+          script,
+          file,
+          dir,
+          JSON.stringify(ticket()),
+        ])
+      ).stdout.trim(),
+    ),
+  );
+  expect(outcomes.sort()).toEqual(['Call budget exhausted', 'granted']);
+  expect(snapshot(dir).entries).toHaveLength(1);
+}, 15000);
+it('holds unfinished calls across restart and rollover until explicit verification with the correct job', () => {
+  const now = Date.now();
+  startWindow(dir, { limit: 2, until: expires(100000) }, true, now);
+  const t = reserve(dir, ticket(), () => now);
+  expect(() => startWindow(dir, { limit: 2, until: expires() })).toThrow(/active/);
+  expect(() => reconcile(dir, t.id, t.job, 'released')).toThrow();
+  expect(() => startWindow(dir, { limit: 1, until: expires() }, false, now + 120000)).toThrow(/flight/);
+  expect(() => startWindow(dir, { limit: 1, until: expires() }, false, now + 180001)).toThrow(/unresolved/);
+  expect(() => reconcile(dir, t.id, anonymousId(), 'released', undefined, now + 180001)).toThrow();
+  reconcile(dir, t.id, t.job, 'released', undefined, now + 180001);
+  expect(() => reconcile(dir, t.id, t.job, 'charged', 1)).toThrow();
+  expect(() => finish(dir, t, { outcome: 'ok', elapsed: 100 })).toThrow();
+  startWindow(dir, { limit: 1, until: expires() }, false, now + 180002);
+  expect(snapshot(dir).windows).toHaveLength(2);
+});
+it('prevents duplicate attempts, failed charges are unknown until confirmed, no blind resubmission', () => {
+  startWindow(dir, { limit: 4, until: expires() }, true);
+  const req = ticket(),
+    id = reserve(dir, req);
+  expect(() => reserve(dir, req)).toThrow();
+  finish(dir, id, { outcome: 'timeout', elapsed: 56 });
+  expect(() => reserve(dir, ticket())).toThrow(/unresolved/);
+  expect(() => reserve(dir, { ...req, attempt: 2 })).toThrow();
+  reconcile(dir, id.id, id.job, 'charged', 125);
+  expect(snapshot(dir).entries[0].actual).toBe(125);
+  expect(() => reserve(dir, { ...req, attempt: 2 })).toThrow();
+  expect(reserve(dir, ticket()).id).toBe(2);
+});
+it('validates a dated model sheet and rejects extra fields before storage', () => {
+  const p = { source: 'subscription', model: 'speech-2.8-hd', date: '2026-01-03' };
+  for (const prices of [
+    [p, p],
+    [{ ...p, model: banner }],
+    [{ ...p, date: '2025-02-29' }],
+    [{ ...p, body: banner }],
+    [{ source: 'speech', date: p.date, model: 'gpt-4o-mini', character: 1 }],
+  ]) {
+    expect(policy.safeParse({ prices, limit: 1, until: expires() }).success).toBe(false);
+  }
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  expect(() => reserve(dir, { ...ticket(), body: banner } as Ticket)).toThrow();
+  expect(() => reserve(dir, { ...ticket(), session: banner })).toThrow();
+  expect(snapshot(dir).entries).toEqual([]);
+});
+it('serializes host voice + chat budget, releases only after reconciliation', async () => {
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  const { generateTTSAudio } = await import('../../services/tts');
+  const { chatModel } = await import('../../utils/aiClient');
+  const { callLLMWithTimeout } = await import('../../utils/llm');
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => voice());
+  await Promise.all([
+    generateTTSAudio(banner),
+    callLLMWithTimeout('VOTE', { model: chatModel('main', 'gpt-4o-mini'), prompt: banner }),
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [e] = snapshot(dir).entries;
+  expect(e.result).toMatchObject({ outcome: 'ok', audioMs: 3810, billed: 12 });
+  expect(cost(e, snapshot(dir).windows[0])).toEqual({ estimate: null, source: 'unknown', date: null });
+  reconcile(dir, e.id, e.request.job, 'released');
+  expect(await generateTTSAudio('临时测试')).toHaveLength(128);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it('2056 suspends every host provider through restart and release, expires only with a new approved window', async () => {
+  const now = Date.now();
+  startWindow(dir, { limit: 4, until: expires(100000) }, true);
+  const failed = Response.json({ base_resp: { status_code: 2056, status_msg: banner } });
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(failed)
+    .mockImplementation(async () => voice());
+  const speak = async () => (await import('../../services/tts')).generateTTSAudio(banner);
+  expect(await speak()).toBeNull();
+  const [e] = snapshot(dir).entries;
+  expect(e.result?.outcome).toBe('quota2056');
+  reconcile(dir, e.id, e.request.job, 'released');
+  vi.resetModules();
+  expect(await speak()).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  vi.spyOn(Date, 'now').mockReturnValue(now + 300000);
+  expect(await speak()).toBeNull();
+  startWindow(dir, { limit: 1, until: expires() }, false);
+  expect(await speak()).toHaveLength(128);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(printed)).not.toContain(banner);
+});
+it('empty, misconfigured, zero-budget and missing ledger fail closed without re-creation', async () => {
+  const { generateTTSAudio } = await import('../../services/tts');
+  const { chatModel } = await import('../../utils/aiClient');
+  const { callLLMWithTimeout } = await import('../../utils/llm');
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => voice());
+  const attempt = async () => {
+    expect(await generateTTSAudio(banner)).toBeNull();
+    expect(
+      (await callLLMWithTimeout('SPEECH', { model: chatModel('main', banner), prompt: banner })).ok,
+    ).toBe(false);
+  };
+  await attempt();
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  vi.stubEnv('OFFICE_ZOO_USAGE', 'enabled');
+  await attempt();
+  vi.stubEnv('OFFICE_ZOO_USAGE', '1');
+  renameSync(join(dir, ledgerName), join(dir, 'backup'));
+  await attempt();
+  startWindow(dir, { limit: 0, until: expires() }, true);
+  await attempt();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(JSON.stringify(printed)).not.toContain(banner);
+});
+it('does not charge guests, try host keys after visitor failure or mix browser/hosted speech with host usage', async () => {
+  startWindow(dir, { limit: 1, until: expires() }, true);
+  const { generateTTSAudio } = await import('../../services/tts');
+  const { runWithAi } = await import('../../utils/aiClient');
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ base_resp: { status_code: 2056, status_msg: banner } }))
+    .mockImplementation(async () => voice());
+  const guest = { v: 1 as const, provider: 'deepseek' as const, model: 'deepseek-flash', apiKey: banner };
+  await runWithAi({ byok: guest }, () => generateTTSAudio(banner));
+  vi.stubEnv('LLM_KEY_MODE', 'byok');
+  await generateTTSAudio(banner);
+  expect(fetch).not.toHaveBeenCalled();
+  vi.stubEnv('LLM_KEY_MODE', 'server');
+  await runWithAi({ byok: { ...guest, tts: { mode: 'minimax', minimaxKey: 'guest' + banner } } }, () =>
+    generateTTSAudio(banner),
+  );
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(snapshot(dir).entries).toEqual([]);
+  expect(await generateTTSAudio(banner)).toHaveLength(128);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it('keeps only allowlisted diagnostics, persists no raw conversation, credential, model or provider errors', async () => {
+  startWindow(dir, { limit: 2, until: expires() }, true);
+  const { chatModel, runWithAi } = await import('../../utils/aiClient');
+  const { callLLMWithTimeout } = await import('../../utils/llm');
+  const { generateTTSAudio } = await import('../../services/tts');
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ error: { message: banner } }, { status: 401 }))
+    .mockRejectedValueOnce(new Error(banner));
+  await runWithAi({ byok: null, usageMode: 'fired' }, async () => {
+    const reply = await callLLMWithTimeout('CHAT_REPLY', {
+      model: chatModel('main', banner),
+      prompt: banner,
+    });
+    expect(reply.errorMessage).not.toContain(banner);
+    await generateTTSAudio(banner);
+    await generateTTSAudio(banner);
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const entries = snapshot(dir).entries;
+  expect(entries.map((e) => e.result?.outcome)).toEqual(['uncertain', 'rejected']);
+  expect(entries[1].request.model).toBe('other');
+  expect(entries[0].request.session).toBe(entries[1].request.session);
+  expect(readFileSync(join(dir, ledgerName)).includes(banner)).toBe(false);
+  expect(JSON.stringify(printed)).not.toContain(banner);
+});
+it.each([1, 2])(
+  'meters the field compatibility retry as a separate attempt within %i calls',
+  async (limit) => {
+    startWindow(dir, { limit, until: expires() }, true);
+    vi.stubEnv('OPENAI_BASE_URL', 'https://api.deepseek.com/v1');
+    const { chatModel, runWithAi } = await import('../../utils/aiClient');
+    const { callLLMWithTimeout } = await import('../../utils/llm');
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ error: { param: 'thinking', message: 'unsupported parameter' } }, { status: 422 }),
+      )
+      .mockImplementation(async () => chat());
+    const reply = await runWithAi({ byok: null, usageMode: 'game' }, () =>
+      callLLMWithTimeout('VOTE', { model: chatModel('main', 'deepseek-flash'), prompt: banner }),
+    );
+    expect(reply.ok).toBe(limit === 2);
+    expect(fetch).toHaveBeenCalledTimes(limit);
+    const items = snapshot(dir).entries;
+    expect(items).toHaveLength(limit);
+    expect(items.at(-1)?.result?.outcome).toBe('rejected');
+    expect(items[0].request.job).toBe(items.at(-1)?.request.job);
+    expect(items[0].request.attempt).toBe(limit);
+  },
+);
+it('one script uses main and fast text models under one anonymous request; token estimate is separate from actual cost', async () => {
+  startWindow(
+    dir,
+    {
+      limit: 3,
+      until: expires(),
+      prices: [{ model: 'gpt-4o-mini', date: '2026-01-01', source: 'metered', input: 2, output: 4 }],
+    },
+    true,
+  );
+  vi.stubEnv('OFFICE_ZOO_FAST_MODEL', 'gpt-4o');
+  const { runWithAi } = await import('../../utils/aiClient');
+  const { generateTalkshowScript } = await import('../../services/talkshowGenerator');
+  vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(chat('开会上班回家都得打个卡。'.repeat(6)))
+    .mockResolvedValueOnce(chat('打卡'));
+  await runWithAi({ byok: null, usageMode: 'talkshow' }, () =>
+    generateTalkshowScript({ topic: banner, persona: 'yujie', tag: 'kpi' }),
+  );
+  const { entries, windows } = snapshot(dir);
+  expect(entries.map((e) => e.request.model)).toEqual(['gpt-4o', 'gpt-4o-mini']);
+  expect(entries[1].request.session).toBe(entries[0].request.session);
+  expect(entries[1].result).toMatchObject({ input: 5, output: 3, first: null });
+  expect(cost(entries[1], windows[0]).estimate).toBe(22);
+  expect(entries[1].actual).toBeNull();
+  expect(cost(entries[0], windows[0]).estimate).toBeNull();
+});
+it('first visible prefix timing is recorded on an actual SDK stream, never reasoning', async () => {
+  startWindow(dir, { limit: 2, until: expires() }, true);
+  const { callOpeningSpeech } = await import('../../utils/llm');
+  const { chatModel } = await import('../../utils/aiClient');
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    async () =>
+      new Response(
+        ['<think>' + banner + '</think>', '[[SAY]]到', '了', null]
+          .map(
+            (content) =>
+              'data: ' +
+              JSON.stringify({
+                model: 'm',
+                id: 'a',
+                created: 1,
+                object: 'chat.completion.chunk',
+                choices: [
+                  { index: 0, delta: content ? { content } : {}, finish_reason: content ? null : 'stop' },
+                ],
+              }) +
+              '\n\n',
+          )
+          .join('') + 'data: [DONE]\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+  );
+  const publish = vi.fn();
+  await callOpeningSpeech(
+    {
+      model: chatModel('main', 'gpt-4o-mini'),
+      prompt: banner,
+      system: '',
+      temperature: 1,
+      maxOutputTokens: 40,
+    },
+    { publish, signal: new AbortController().signal },
+  );
+  expect(publish).toHaveBeenCalledWith('到了');
+  const r = snapshot(dir).entries[0].result;
+  expect(r?.first).toEqual(expect.any(Number));
+  expect(r?.first).toBeLessThanOrEqual(r!.elapsed);
+  expect(readFileSync(join(dir, ledgerName)).includes(banner)).toBe(false);
+});

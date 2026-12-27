@@ -245,6 +245,7 @@ export function setupSocketHandler(io: SocketServer) {
       // 访客的 key 被拒 / 欠费:每种原因只通知房间一次,前端弹提示(发言仍走兜底台词,对局不中断)。
       const notified = new Set<AiFailReason>();
       gameAi.set(engine, {
+        usageMode: 'game',
         byok,
         onFailure: (reason) => {
           if (notified.has(reason)) return;
