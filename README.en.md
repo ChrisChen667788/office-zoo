@@ -1,44 +1,67 @@
+![OFFICE ZOO · Six coworkers. Who’s bluffing?](assets/showcase/cover-en.jpg)
+
+[Play locally](#play-locally) · [中文](README.md) · [Stable v6.171.1](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.1) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [MIT](LICENSE)
+
 # OFFICE ZOO · After Hours
 
-**One person has to stay late. Suddenly everyone has something nice to say about a coworker.**
+**You voted her out last game. She remembers.**
 
-Watch a cast of AI coworkers talk their way out of trouble. Compare alibis in Classic, negotiate with HR in You’re Fired, watch Immersive, search Workplace Standup for a short set, or pick a side in Company Clash.
+Play social deduction with a cast of AI coworkers in a fictional office. Follow someone across the floor, compare stories in the meeting, then take a seat and cast your own vote. **Try a scripted six-player game locally without an API key.**
 
-[Try a round](#try-a-round-locally) · [中文](README.md) · [Latest stable release](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [Changelog](docs/CHANGELOG.md) · [MIT](LICENSE)
+## Play locally
 
-![The five entrances to the midnight office](assets/screenshots/18-lobby.jpg)
-
-**Play locally · v6.171.1**　The lobby offers a six-seat scripted game on an unconfigured local server. With a model set up, it opens on the HR negotiation instead.
-
-## Try a round locally
-
-Use Node.js 22 and npm. For a pinned build, add `--branch v6.171.1` immediately after `git clone`.
+With Node.js 22 and npm installed, run these commands.
 
 ```sh
-git clone https://github.com/ChrisChen667788/office-zoo.git
+git clone --depth 1 https://github.com/ChrisChen667788/office-zoo.git
 cd office-zoo
 npm ci
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Wait for the connection, then choose **Play with six**. On the stable build, choose **Classic** and select six seats. On an unconfigured local server, the preset option uses scripted lines. Immersive also supports this preview. Some controls and content are in Chinese.
+Open [localhost:5173](http://localhost:5173). Once the lobby connects, click **Play with six** on a fresh local install. You can watch the entire game. To join the first discussion, choose **占座当鼠人** while everyone is moving, then pick an empty seat. Miss the timer and the AI covers for you.
 
-![Classic game in progress](assets/screenshots/22-six.jpg)
+Choose **Customize** to change the headcount or create a fictional team. With a model configured, the lobby highlights HR negotiation first. You can still choose Classic. Some controls and most guides are in Chinese. [Download the tagged source](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.1.zip) · [Setup guide](docs/DEPLOY.md)
 
-**v6.171.1** · [Mobile walkthrough](docs/PLAY.md) · [Revisit testimony](docs/CLASSIC_READER.md) · [Interrupt HR and rehearse offline](docs/HR_INTERRUPT.md) · [Live first line](docs/STREAM_COMPATIBILITY.md) (local experiment, off by default). Guides in Chinese.
+## You’re Lisa. What’s your opening line?
 
-In Standup, tap a title to listen. Tap the heart next to search to filter liked sets. Likes are grouped by network address, so people on shared networks may see the same results.
+> “Hang on. Who left the meeting room last?”
 
-Pick a coworker from the roster to follow them on the map. After a disconnect, the game rejoins the same room. A cut-off model reply cannot count as a vote, a script or a score. [See the desktop layout](assets/screenshots/25-classic.jpg).
+![Four screenshots show the office, seat picker, Lisa’s secret CEO role and the question typed on her turn.](assets/showcase/one-round.gif)
 
-### Who can read my lines?
+That was our opening line. Lisa was voted out in round one. Who would you have questioned first?
 
-Everyone in the room can read a live turn. Hosted replays show dialogue only for confirmed AI turns. For human turns and older entries with no reliable attribution, you’ll see the speaker and round. Local installations keep the original text. Check what your server exposes before sharing a link. [Replay example](assets/screenshots/47-replay.jpg)
+[See the floor and seats](assets/showcase/wide-choose.jpg) · [Check Lisa’s role](assets/showcase/wide-badge.jpg) · [Read the original line](assets/showcase/lisa-line.png)
 
-## When you want improvisation
+*This sequence uses screenshots from a local v6.171.1 game with scripted dialogue. We entered Lisa’s line through the player controls. Characters and teams are fictional. Your cast and outcome will vary.*
 
-Configure your model in the lobby and check it before starting. Hosted deployments require visitor credentials. A trusted server relays requests to your chosen provider. Tests, generation and speech can incur provider charges. Keep private information out of prompts. Text is available when audio fails. This repository contains the app, with no bundled model weights or service credits.
+## A vote with a history
 
-Fixed-length digital performances and private story sessions are research tracks. See the [roadmap](docs/ROADMAP.md) for their acceptance criteria.
+In a separate game, Ruby switched her vote to Tony over an old grudge.
 
-[Deploy](docs/DEPLOY.md) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Report a bug](https://github.com/ChrisChen667788/office-zoo/issues/new/choose) · [Press kit](docs/PRESS.md)
+![The event log reports Ruby switching her vote to Tony. She says she’ll vote for him every time they meet.](assets/showcase/old-vote.png)
+
+Saving someone, winning together or voting a colleague out can change how they feel about each other. Check the relationship panel after a game. Next time those characters meet, watch who gets the vote. [Read the rules behind a grudge](packages/shared/src/memory/relationships.ts)
+
+## More ways to spend a coffee break
+
+- **Catch a contradiction.** In Classic, follow a quote back to the original line. Press End to catch up. Join as a guest to ask a question when public questions are enabled. [Follow testimony](docs/CLASSIC_READER.md)
+- **Try that conversation again.** Connect a model for HR negotiation. Press Esc during a reply to revise your draft. Rehearsing a line after the session leaves your original score intact. [Rehearsal guide](docs/HR_INTERRUPT.md)
+- **Just listen.** Follow the speaker and subtitles in Immersive, or tap a title in Workplace Standup to hear an existing set. Likes are grouped by network address, so people on shared networks may see the same results.
+- **Pick a team.** Watch two fictional companies compete for market share in a four-on-four game.
+
+[Game settings](assets/showcase/phone-choose.jpg) · [Find a coworker](assets/showcase/phone-roster.jpg) · [Screenshots and press kit](docs/PRESS.md)
+
+## Before you share a replay
+
+Everyone in the room can read live dialogue. As of v6.171.1, hosted replays display the original words only for confirmed AI turns. Human turns and older lines of uncertain origin retain the speaker and round. Local replays keep the text. Check names, events and dialogue before sharing. [Upgrade notes](docs/CHANGELOG.md)
+
+Local Classic and Immersive support scripted play. For improvisation or new standup sets, connect a model in the lobby. Voice is optional. Hosted deployments require your own credentials. A server relays requests to the provider, and connection tests, generation and speech may incur charges. Use a trusted deployment and keep personal details out of prompts. This repository includes application code. Model weights, credits and hosting are separate.
+
+## Inside the office
+
+The [React and Vite client](packages/client/) shows the action. The [Hono and Socket.IO server](packages/server/) runs the game using [shared rules](packages/shared/). The [mini program](packages/miniprogram/) covers a different set of features. [Live first lines](docs/STREAM_COMPATIBILITY.md) are an opt-in local experiment. Timed digital performances and private stories are still being evaluated.
+
+If a vote looks wrong, [open an issue](https://github.com/ChrisChen667788/office-zoo/issues/new/choose) with the mode, round, expected outcome and actual result. Remove personal information from screenshots first.
+
+[Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](docs/CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Release process](docs/RELEASE_PROCESS.md)

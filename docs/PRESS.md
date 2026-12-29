@@ -1,20 +1,31 @@
 # OFFICE ZOO · 玩法与媒体素材
 
-**中文短介**　老板问谁愿意周末加班。九位 AI 同事争先恐后，推荐了别人。你可以旁听、拆穿谎言，也可以自己去和 HR 谈。
+**中文短介**　上一局你投了她。这一局，她还记得。OFFICE ZOO 是一款发生在虚构办公室里的多人推理游戏。看 AI 同事走动、对证，也能接过其中一人的身份牌，自己发言和投票。
 
-**English**　Nine coworkers. One weekend shift. Everyone has a brilliant reason someone else should take it. Follow the alibis, challenge a colleague or negotiate with HR yourself.
+**English**　You voted her out last game. She remembers. OFFICE ZOO is a social deduction game set in a fictional office. Follow AI coworkers, compare their stories or take a seat and cast your own vote.
 
-这两句是宣传文案。实机画面与功能范围见[大厅](../assets/screenshots/18-lobby.jpg)、[经典局](../assets/screenshots/22-six.jpg)和[手机单口](../assets/screenshots/19-standup.jpg)。展示预设局须在画面标注预设台词。公开剪辑只使用授权声音、虚构姓名和清理过的操作画面。
+## v6.171.1 媒体素材
 
-## 预览版的三条演示路线
+[中文封面](../assets/showcase/cover.jpg) · [English cover](../assets/showcase/cover-en.jpg) · [四幕演示 GIF](../assets/showcase/one-round.gif) · [静态图解](PLAY.md)
+
+| 画面 | 可以配的旁白 | 画面来源 |
+| --- | --- | --- |
+| [办公室与座位](../assets/showcase/wide-choose.jpg) | 六个人里，你想跟着谁走？ | 本机经典局，预设台词 |
+| [身份牌](../assets/showcase/wide-badge.jpg) | 这一次，你是 Lisa。 | 同一局，展示身份会提前揭晓角色 |
+| [第一句](../assets/showcase/lisa-line.png) | 谁最后一个离开会议室？ | 玩家席输入，截自本机回放 |
+| [另一局的选择](../assets/showcase/old-vote.png) | Ruby 为什么改投 Tony？ | 另一场对局的事件记录，需单独标明 |
+
+两张封面使用项目原有插画。动图为本机截图剪辑，时长约 12 秒，不代表启动或对局耗时。以上角色、组织和事件均为虚构，不指向现实企业或个人。公开演示保留预设台词和玩家输入标识，使用已授权声音，不展示真实人员资料、账号、密钥或未公开对话。
+
+## 三条演示路线
 
 | 给谁看 | 第一镜 | 最后一个动作 | 画面标注 |
 | --- | --- | --- | --- |
 | 第一次来的人 | “这六个人里，谁在说谎？” | 点击六人试玩，切到第一条发言 | 本机预设台词 |
 | 复盘推理的人 | “他刚才可没这么说。” | 点引用找原句，再回到最新 | 仅本局已收到的发言 |
-| 通勤听众 | “今天不想再听老板讲话。” | 搜加班，标记喜欢，打开喜欢筛选 | 按网络地址统计 |
+| 通勤听众 | “等车时，听段短的？” | 搜周报，标记喜欢，打开喜欢筛选 | 按网络地址统计 |
 
-取材自 [alpha.3 操作指南](PLAY.md)。上表为拍摄提纲，开场句是旁白创意。演示时保留真实等待和异常提示，按实际版本标注，不把观察中的指标写成结论。
+取材自[试玩指南](PLAY.md)。上表为拍摄提纲，开场句是旁白创意。演示时保留真实等待和异常提示，按实际版本标注，不把观察中的指标写成结论。
 
 ## 一次更新，把哪件事讲清楚
 
@@ -25,4 +36,4 @@
 | 次日 | 自托管开发者 | 给出测试环境、协议变化、升级与回退指令，链接 Release | 按安装、代理、语音分别归类反馈 |
 | 一周后 | 编剧、配音与剪辑 | 同段文本的两种停顿与字幕，征得同意后做盲听 | 统计能否辨认角色、何处想跳过、错误时间码 |
 
-GitHub 放演示、源码、反馈与更新，ModelScope 首屏说明运行条件、素材与模型费用，AtomGit 待确认仓库后再同步。首页须分别标出预览版与稳定版。对外投稿、访谈和使用数据采集须另行取得授权。
+GitHub 放演示、源码、反馈与更新，ModelScope 首屏说明运行条件、素材与模型费用，AtomGit 镜像沿用虚构场景和相同的试玩路径。首页须分别标出预览版与稳定版。对外投稿、访谈和使用数据采集须另行取得授权。
