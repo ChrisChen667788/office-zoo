@@ -4,18 +4,33 @@
 
 **English**　You voted her out last game. She remembers. OFFICE ZOO is a social deduction game set in a fictional office. Follow AI coworkers, compare their stories or take a seat and cast your own vote.
 
-## v6.171.1 媒体素材
+## 《哪一票？》 · Which One?
 
-[中文封面](../assets/showcase/cover.jpg) · [English cover](../assets/showcase/cover-en.jpg) · [四幕演示 GIF](../assets/showcase/one-round.gif) · [静态图解](PLAY.md)
+[12 秒双语短片](../assets/coffee/which-one.mp4) · [无声 GIF 选段](../assets/coffee/which-one.gif) · [中文封面](../assets/coffee/night.jpg) · [English cover](../assets/coffee/night-en.jpg)
 
-| 画面 | 可以配的旁白 | 画面来源 |
+![黑鼠与白猫的深夜咖啡，剧情演绎节选](../assets/coffee/which-one.gif)
+
+| 时间 | 动作和对白 |
+| --- | --- |
+| 00:00 | 玻璃百叶窗后，黑鼠推来一杯咖啡。「上次那一票，别往心里去。」 |
+| 00:04 | 白猫把咖啡推回去。「哪一票？」 |
+| 00:05 | 她抬起眼睛。「你投了我两次。」 |
+| 00:08 | 黑鼠收回手。下一票，你投谁？ |
+
+短片由 MiniMax H3 生成两个镜头，黑鼠参考[项目原有角色图](../assets/brand/logo.png)。手工剪辑，另加中英字幕和合成的雨声、纸杯声。MP4 为 1600 × 900，24 fps。请保留「AI 剧情短片」标注。角色设计和对白仅用于演绎跨局关系，游戏内没有这段过场动画。
+
+## 真实游戏画面 · v6.171.5
+
+[中文实机图](../assets/coffee/screens.jpg) · [English captions](../assets/coffee/screens-en.jpg) · [图解第一局](PLAY.md)
+
+| 玩法 | 可取用的画面 | 画面来源 |
 | --- | --- | --- |
-| [办公室与座位](../assets/showcase/wide-choose.jpg) | 六个人里，你想跟着谁走？ | 本机经典局，预设台词 |
-| [身份牌](../assets/showcase/wide-badge.jpg) | 这一次，你是 Lisa。 | 同一局，展示身份会提前揭晓角色 |
-| [第一句](../assets/showcase/lisa-line.png) | 谁最后一个离开会议室？ | 玩家席输入，截自本机回放 |
-| [另一局的选择](../assets/showcase/old-vote.png) | Ruby 为什么改投 Tony？ | 另一场对局的事件记录，需单独标明 |
+| 从旁听到发言 | [六人选座](../assets/coffee/seat.jpg) · [玩家的提问](../assets/coffee/input.png) · [同场结算](../assets/coffee/result.jpg) | 玩家接手 Ruby，第一轮 David 出局，第二轮 Ruby 出局。 |
+| 跨局记仇 | [改投记录](../assets/coffee/switch.png) · [规则对照](PLAY.md#复算三张票) | 另一场历史八人局的回放，使用新版客户端打开。Ruby 改投 Tony。三组分数为独立的规则实验。 |
+| 跟着谁看 | [桌面地图](../assets/coffee/board.jpg) · [在职名单](../assets/coffee/roster.jpg) · [同事发言](../assets/coffee/floor.jpg) | 桌面和窄屏分别开局。名单与发言来自同一场窄屏对局。 |
+| 只想听 | [沉浸局](../assets/coffee/listen.jpg) · [班味单口](../assets/coffee/mic.jpg) | 另一场八人局和单口列表。 |
 
-两张封面使用项目原有插画。动图为本机截图剪辑，时长约 12 秒，不代表启动或对局耗时。以上角色、组织和事件均为虚构，不指向现实企业或个人。公开演示保留预设台词和玩家输入标识，使用已授权声音，不展示真实人员资料、账号、密钥或未公开对话。
+以上画面来自本机 Chrome 桌面与窄屏视口，截图有排版和裁切。角色及情节虚构，试玩采用预设台词。发布时区分 AI 和玩家输入，避免泄露身份牌、核实前的真人资料、密钥或私人对话。
 
 ## 三条演示路线
 

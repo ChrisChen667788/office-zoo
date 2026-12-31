@@ -1,6 +1,6 @@
 # 第一晚，先旁听一局
 
-[返回首页](../README.md) · [本版源码](https://github.com/ChrisChen667788/office-zoo/tree/v6.171.1) · [稳定版](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [部署](DEPLOY.md)
+[返回首页](../README.md) · [本版源码](https://github.com/ChrisChen667788/office-zoo/tree/v6.171.5) · [稳定版](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [部署](DEPLOY.md)
 
 ## 选一个起点
 
@@ -13,32 +13,39 @@
 
 ## 六人试玩，试着接手一个角色
 
-![桌面端六人局，左边是办公室地图，右边展开了可选座位](../assets/showcase/wide-choose.jpg)
+![桌面端六人局，地图右侧可选一个空位](../assets/coffee/board.jpg)
 
-1. **先观察。** 在未配置模型的本机点「六人试玩」。等角色开始走动，记住一位同事经过了哪些房间。要自选人数，从「设置对局」进入。
-2. **选座。** 要扮演角色，点「占座当鼠人」，再选一个空位。查看[自己的身份牌](../assets/showcase/wide-badge.jpg)。讨论或投票已经开始时，从下一轮接手。想保留悬念，分享截图前先遮住身份牌。
-3. **发言和投票。** 等发言框出现，再输入一句问题。投票时选人，超时 AI 会代打。图中我们选到 Lisa，问了[谁最后离开会议室](../assets/showcase/lisa-line.png)，第一轮就出局了。下一局不一定有 Lisa。
-4. **换个视角。** 只想提问，可以改走「上桌当嘉宾」。公开提问需要开局时开启，问题不保证入选。现场发言全桌可见。托管回放和本机回放的差别见[更新记录](CHANGELOG.md)。
+1. **观察。** 在未配置模型的本机点「六人试玩」。先记住一个人经过了哪些房间。想自选人数，从「设置对局」进入。
+2. **选座。** 点「占座当鼠人」，再选一个空位。若讨论或投票已开始，下一轮才接手。分享截图前注意隐藏身份牌。
+3. **发言。** 等提示出现。本次窄屏试玩接手 Ruby，玩家问「你说你没进会议室。那杯咖啡是谁送的？」你也可以直接追问对方说过的一句话。
+4. **投票。** 在倒计时结束前选人。超时 AI 会代打。想先旁听，选「上桌当嘉宾」。公开问题可能得到回应，现场发言全桌可见。
+5. **复盘。** 打开本机回放，查看哪些话由真人说出，谁在哪一轮离场。本次 David 和 Ruby 先后出局，打工人阵营获胜。角色、阵容和结果都会变化。
 
-| 自选人数与公开提问 | 从名单跟随角色 |
+| [选座 · Ruby 在最后一行](../assets/coffee/seat.jpg) | [结算 · 本局名单和投票结果](../assets/coffee/result.jpg) |
 | --- | --- |
-| <img src="../assets/showcase/phone-choose.jpg" width="254" alt="经典局设置中可选人数和公开提问，图中为八人"> | <img src="../assets/showcase/phone-roster.jpg" width="254" alt="另一场六人局的同事名单。选中姓名即可在地图定位"> |
+| <img src="../assets/coffee/seat.jpg" width="258" alt="六人局的空座名单"> | <img src="../assets/coffee/result.jpg" width="258" alt="同场六人局两轮结束时的阵容"> |
 
-以上为 v6.171.1 本机 Chrome 的桌面及窄屏截图，使用虚构角色和预设台词。左图为自选人数设置，右图取自另一场六人局。部署到托管环境前请先阅读[模型要求](DEPLOY.md)。
+## 复算三张票
+
+先读[首页的猜票题](../README.md)，再用 Node.js 22 在仓库根目录运行以下命令。它只调用本地规则，不写入存档，也不访问模型。
+
+```sh
+node --import tsx scripts/coffee-vote.mjs
+```
+
+三次都从零开始。Tony 与 Ruby 分属不同阵营，Lisa 与 Tony 都是候选人。第一次只给一次投出局事件，第二次给两次，第三次在两次之后再加入一次救助。Ruby 原选 Lisa，三次结果依次是 Lisa、Tony、Lisa。这里用名字代称固定的角色类型，真实记忆按角色类型保留。救助一项是单独传给规则的假设条件。实际对局中，玩家确认提交的有效选票不经过这段改票逻辑。
+
+[计算规则](../packages/shared/src/memory/relationships.ts) · [真人投票测试](../packages/server/src/engine/__tests__/humanSeat.test.ts) · [AI 改票测试](../packages/server/src/engine/__tests__/grudgeVote.test.ts)
 
 ## 在地图上找人
 
-| 从名单定位同事 | 首句出现在现场发言 |
-| --- | --- |
-| <img src="../assets/screenshots/23-follow.jpg" width="260" alt="十二人桌，地图下方的定位卡显示所选同事和所在房间"> | <img src="../assets/screenshots/24-first-line.jpg" width="260" alt="六人桌，首位发言者的台词出现在对局动态上方"> |
+| [自选人数与公开提问](../assets/coffee/settings.jpg) | [在职名单](../assets/coffee/roster.jpg) | [第一轮发言](../assets/coffee/floor.jpg) |
+| --- | --- | --- |
+| <img src="../assets/coffee/settings.jpg" width="245" alt="自选人数示例设为八人"> | <img src="../assets/coffee/roster.jpg" width="245" alt="另一场六人经典局的在职名单"> | <img src="../assets/coffee/floor.jpg" width="245" alt="Helen 发言时的六人桌和地图"> |
 
-手机布局来自本机 Chrome，台词由测试服务提供。[查看桌面布局](../assets/screenshots/25-classic.jpg)
-
-![六人桌的角色标记和在职入口](../assets/screenshots/22-six.jpg)
+以上均为 v6.171.5 本机 Chrome 截图。桌面、Ruby 局与定位示例取自不同的试玩，使用预设台词和虚构同事。窄屏采用浏览器视口。部署到托管环境前请阅读[模型要求](DEPLOY.md)。
 
 同事挤在一起时，头像会在地图上错开放置。细线指向原来的位置。点击顶部「在职」查看完整姓名、发言状态和在职情况。按 Esc 返回，角色的实际行动和发言顺序不变。
-
-v6.171.1 的经典局支持以下操作。
 
 - **跟着一位同事看**　点名单中的姓名。地图上有薄荷绿的四角标记，下方显示放大的头像和所在房间。橙色表示正在发言。再选一人可切换，点同一人或卡片的关闭按钮取消定位。用键盘时，Tab 选人，Enter 确认，焦点回到「在职」后按 Esc 可取消定位。
 - **看两家公司抢市场**　本机无模型的预设模式下，点双公司对抗即可开始 4 对 4。对比条先显示在职人数，有市场份额后改显市占率。名单里的 A 司、B 司表示所属公司。托管站点仍按站点要求配置模型。

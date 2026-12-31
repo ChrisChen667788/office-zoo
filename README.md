@@ -1,16 +1,66 @@
-![OFFICE ZOO 班味剧场 · 多人推理 · 六位同事，谁在演戏？](assets/showcase/cover.jpg)
+[![OFFICE ZOO 班味剧场。深夜的会议室，一只黑西装鼠推来一杯咖啡。点击观看剧情短片《哪一票？》](assets/coffee/night.jpg)](assets/coffee/which-one.mp4)
 
 [本机开局](#本机开局) · [图解第一局](docs/PLAY.md) · [稳定版 v6.171.5](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.5) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [English](README.en.md)
 
 # OFFICE ZOO · 班味剧场
 
-**上一局你投了她。这一局，她还记得。**
+> 「上次那一票，别往心里去。」
+>
+> 「哪一票？你投了我两次。」
 
-在一间虚构的办公室，和 AI 同事玩一局职场狼人杀。先在办公室里跟着他们走，开会时听听谁在撒谎。想亲自辩两句？接手一个角色，自己发言，自己投票。**本机六人试玩无需 API 密钥。**
+一场和 AI 同事玩的职场狼人杀。你能在地图上跟着一个人走，开会时拿他的原话对质，也能坐上他的位子，亲手投出一票。散会之后，角色之间的恩怨会带到下一局。
+
+[看 12 秒 AI 剧情短片《哪一票？》](assets/coffee/which-one.mp4) · [直接看实机](#坐到-ruby-的位置上) · [在线玩文字推理《谁改了票》](https://www.openagent.org/zh-CN/agents/agent-065034507d025f82)
+
+<details>
+<summary>展开看短片动图 · MiniMax H3 制作的剧情演绎</summary>
+
+![黑西装鼠推来一杯咖啡，白猫把咖啡推回去，提醒他两次都投了自己](assets/coffee/which-one.gif)
+
+黑鼠和白猫演的是跨局记仇的规则。下方实机图展示游戏界面。[分镜与素材](docs/PRESS.md)
+
+</details>
+
+## 坐到 Ruby 的位置上
+
+这场六人局，前几位同事还在互相指责谁摸了鱼。轮到 Ruby，玩家问了一句。
+
+<img src="assets/coffee/input.png" width="508" alt="本机回放，Ruby 真人发言。你说你没进会议室。那杯咖啡是谁送的？">
+
+第一轮，David 出局。第二轮，被投出去的是 Ruby。**问完这句话，你还得让同事相信你。**
+
+![选座界面、六人局结算和另一场沉浸局的发言现场](assets/coffee/screens.jpg)
+
+[v6.171.5 选座](assets/coffee/seat.jpg) · [这局的结果](assets/coffee/result.jpg) · [另一场沉浸局](assets/coffee/listen.jpg) · [桌面地图](assets/coffee/board.jpg)
+
+*本机 Chrome 窄屏实录截图，AI 使用预设台词。咖啡是玩家自己写进发言的。OpenAgent 上的《谁改了票》是独立的单人文字版，按平台规则计费。*
+
+## 下一局，Ruby 会投谁？
+
+假设 AI 控制的 Ruby 本来准备投 Lisa。Tony 也在候选名单里。先猜一猜，**如果 Tony 曾经两次把 Ruby 投出局，她还会投 Lisa 吗？**
+
+<details>
+<summary>翻开三张票，看看哪一次改了主意</summary>
+
+| 只改变此前发生的事 | Ruby 对 Tony 的关系分 | 最终投给 |
+| --- | ---: | --- |
+| Tony 曾把她投出局一次 | −32 | Lisa |
+| Tony 又把她投出局一次 | −64 | **Tony** |
+| 两次之后，Tony 又救了她一次 | −26 | Lisa |
+
+这是用游戏的[投票函数](packages/shared/src/memory/relationships.ts)跑出的三组独立对照。双方起始关系为零，出局按不同阵营计算。达到 −60 且对方是候选中积怨最深的人，旧账才会左右这张 AI 票。玩家亲手提交的有效票按原选择计。
+
+[在本机复算](docs/PLAY.md#复算三张票)
+
+</details>
+
+另一场八人局里，回放真的记下了这次改票。
+
+<img src="assets/coffee/switch.png" width="508" alt="对局记录里 Ruby 翻旧账改投 Tony，又是你？见你一次投你一次，不寒碜。">
 
 ## 本机开局
 
-准备 Node.js 22 和 npm。在终端运行以下命令。
+**六人试玩无需模型密钥。** 准备 Node.js 22 和 npm，运行以下命令。
 
 ```sh
 git clone --depth 1 https://github.com/ChrisChen667788/office-zoo.git
@@ -19,53 +69,38 @@ npm ci
 npm run dev
 ```
 
-打开 [localhost:5173](http://localhost:5173)，等大厅连上对局服务。在未配置模型的本机点 **六人试玩** 就能旁听。想从第一轮开始发言，趁大家还在走动，点 **占座当鼠人**，选一个空位。错过倒计时，AI 会代打。
+1. 打开 [localhost:5173](http://localhost:5173)。未接模型时点 **六人试玩**，先看一圈。已有模型时可从经典局进入。
+2. 想参与讨论，趁大家还在走动时点 **占座当鼠人**，选一个空位。轮到你再发言、投票，超时 AI 会接手。
+3. 只想旁听，点 **在职** 跟着一位同事走。点发言里的引用回看原话，按 `End` 回到现场。
 
-沉浸局刷新后会回到原来的房间。朋友发来六人主题包时，可以直接开局，也可以另存为自己的名单。清空跨局记忆后，生成中的旧判断不会再次写回。[查看本版修复](docs/CHANGELOG.md)
-
-想换人数或创建虚构团队，点 **设置对局**。已配好模型时，大厅会优先推荐 HR 谈判，仍可选经典局。[下载固定版本](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.5.zip) · [部署与连接排查](docs/DEPLOY.md)
-
-**自托管且开启了投稿审核？** 升级前请更换旧开发令牌并重启。[管理端升级说明](SECURITY.md)
-
-## 坐到 Lisa 的位置上，你会问什么？
-
-> 「等下，谁最后一个离开会议室？」
-
-![在办公室地图找到 Lisa，选择她的座位，拿到 CEO 身份牌，轮到自己时问谁最后离开了会议室。](assets/showcase/one-round.gif)
-
-这次我替 Lisa 问了这句话。第一轮她就出局了。换成你，会先问谁？
-
-[看完整选座画面](assets/showcase/wide-choose.jpg) · [查看身份牌](assets/showcase/wide-badge.jpg) · [放大发言](assets/showcase/lisa-line.png)
-
-*动图由 v6.171.1 本机实机截图剪成。对局使用预设台词，Lisa 的问题由测试者从玩家席输入。角色、团队和情节均为虚构，阵容与结果会随对局变化。*
-
-## 投票之前，先翻翻旧账
-
-在另一局里，Ruby 临投票时改了主意。她把票投给了 Tony。
-
-![对局记录显示 Ruby 翻旧账改投 Tony，并说「又是你？见你一次投你一次，不寒碜。」](assets/showcase/old-vote.png)
-
-替同事解围、一起获胜，或把对方投出局，都会改变角色之间的关系。结算时看 **本局恩怨录**，下次再碰上这两位，留意她的票。想知道哪种经历会影响投票，可以直接读[关系与投票规则](packages/shared/src/memory/relationships.ts)。
+[自选人数和主题包](docs/PLAY.md) · [部署与排障](docs/DEPLOY.md) · [下载稳定版](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.5.zip)
 
 ## 今晚想怎么下班？
 
-- **想抓一句破绽**　经典局里点引用跳回原话，按 End 追上现场。只想问一句，选「上桌当嘉宾」。开启公开提问后有机会得到角色回应。[回看证词](docs/CLASSIC_READER.md)
-- **想练习一场对话**　接入模型后打开「裁了么」。HR 回话时按 Esc 改口，结算后挑一句重写，练习不会改变原评分。[试一次改口](docs/HR_INTERRUPT.md)
-- **想靠着听**　沉浸局跟着发言人看字幕。班味单口可以搜「周报」，点标题听现成段子，点心形收藏。喜欢记录按网络地址统计，共用网络可能共享结果。
-- **想看团队协作**　开一场双公司对抗，选一支虚构团队，看 4 对 4 的局势怎样变化。
+| 想玩什么 | 从这里开始 |
+| --- | --- |
+| 只问一句 | 进经典局当嘉宾。开局时启用公开提问，角色有机会根据行走记录回应。[回看证词](docs/CLASSIC_READER.md) |
+| 换个说法再谈一次 | 接入模型后打开「裁了么」。HR 回话时按 `Esc` 改口，结算后挑一句重写，保留原评分。[试着改口](docs/HR_INTERRUPT.md) |
+| 在路上听一段 | [沉浸局](assets/coffee/listen.jpg)跟着发言人看字幕。[班味单口](assets/coffee/mic.jpg)里搜「周报」，点标题播放。喜欢记录按网络地址统计。 |
+| 和另一家公司过招 | 开一场双公司对抗，看两支虚构团队打 4 对 4。 |
 
-[手机宽度下的对局设置](assets/showcase/phone-choose.jpg) · [在地图上找人](assets/showcase/phone-roster.jpg) · [演示与媒体素材](docs/PRESS.md)
+## 哪些版本改变了玩法？
+
+| 版本 | 玩家多了一种选择 |
+| --- | --- |
+| [v6.171.0](docs/HR_INTERRUPT.md) | 嘉宾能公开追问，谈判中能打断重说，结束后还可单句演练。 |
+| [v6.170.0](docs/PLAY.md) | 一键开六人局，从名单定位同事，沿引用找到原话。 |
+| [v6.169.6](assets/coffee/mic.jpg) | 从大厅挑玩法，按标题、话题和声线找单口，语音不可用时读文字。 |
+| [v6.160](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.160) | 旁听之外，还能接手正式席位，自己发言和投票。 |
+
+**v6.171.1–v6.171.5 维护合辑**　沉浸局刷新能回原房间，分享名单保留头像，托管回放收紧原文展示，清空记忆后旧判断不再写回。[版本里程碑、升级与回退](docs/CHANGELOG.md)
+
+自托管升级前先备份数据。已有 pgvector 库需要改表权限。开启了投稿审核的部署请更换旧开发令牌并重启。[安全说明](SECURITY.md)
 
 ## 开麦和分享之前
 
-**谁能看到我的话？** 现场发言全桌可见。自 v6.171.1 起，托管回放只显示来源确认是 AI 的发言原文。真人和来源不明的旧发言保留发言人和轮次。本机回放会保留原文，分享前请检查姓名、事件和发言。[升级旧版回放服务](docs/CHANGELOG.md)
+全桌都能看到现场发言。托管回放仅保留确认由 AI 说出的原文，玩家和来源不明的发言保留发言人及轮次。本机回放保留原文。分享前请检查姓名、事件和发言。
 
-**什么时候会收费？** 本机经典局、沉浸局可用预设台词。想让角色即兴发挥或创作新段子，在大厅配置模型，语音可单独设置。托管版要求访客自带模型密钥，服务器会代发请求。检测、生成和语音可能产生费用。只使用可信部署，勿输入真实同事资料或机密。仓库提供应用源码，不含模型权重、额度或托管服务。
+本机经典局和沉浸局可用预设台词。即兴发挥和创作新段子需要配置模型，语音可选。托管版要求访客自带密钥，服务器代发请求。检测、生成和语音可能产生费用。只使用可信部署，勿输入真实同事资料或机密。仓库提供源码，模型权重、额度和托管服务需另备。
 
-## 一起做这间办公室
-
-[网页端](packages/client/) 用 React 和 Vite 呈现现场，[对局服务](packages/server/) 用 Hono 和 Socket.IO 推进回合，[共享规则](packages/shared/) 决定角色如何行动。[小程序](packages/miniprogram/) 的功能覆盖与网页端有差别。
-
-遇到一票投得蹊跷？欢迎[提交问题](https://github.com/ChrisChen667788/office-zoo/issues/new/choose)，写下模式、轮次、预期和实际结果。截图请先隐去个人信息。[实时首句](docs/STREAM_COMPATIBILITY.md) 默认关闭，定时长数字人专场和独立私密故事仍在验证，详见[开发路线](docs/ROADMAP.md)。
-
-[MIT 许可](LICENSE) · [贡献和测试](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [版本更新](docs/CHANGELOG.md) · [发布规则](docs/RELEASE_PROCESS.md) · [历史首页](https://github.com/ChrisChen667788/office-zoo/blob/v6.169.6/README.md)
+[网页端](packages/client/) · [对局服务](packages/server/) · [共享规则](packages/shared/) · [小程序](packages/miniprogram/) · [贡献与测试](CONTRIBUTING.md) · [问题反馈](https://github.com/ChrisChen667788/office-zoo/issues/new/choose) · [开发路线](docs/ROADMAP.md) · [媒体素材](docs/PRESS.md) · [MIT](LICENSE)
