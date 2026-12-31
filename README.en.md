@@ -1,6 +1,6 @@
 ![OFFICE ZOO · Six coworkers. Who’s bluffing?](assets/showcase/cover-en.jpg)
 
-[Play locally](#play-locally) · [中文](README.md) · [Stable v6.171.3](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.3) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [MIT](LICENSE)
+[Play locally](#play-locally) · [中文](README.md) · [Stable v6.171.4](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.4) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [MIT](LICENSE)
 
 # OFFICE ZOO · After Hours
 
@@ -23,7 +23,9 @@ Open [localhost:5173](http://localhost:5173). Once the lobby connects, click **P
 
 Refresh an immersive game to return to the same room while it’s still available. Open a shared roster to play with that cast or save a copy with the original avatars. [What changed](docs/CHANGELOG.md)
 
-Choose **Customize** to change the headcount or create a fictional team. With a model configured, the lobby highlights HR negotiation first. You can still choose Classic. Some controls and most guides are in Chinese. [Download the tagged source](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.3.zip) · [Setup guide](docs/DEPLOY.md)
+Choose **Customize** to change the headcount or create a fictional team. With a model configured, the lobby highlights HR negotiation first. You can still choose Classic. Some controls and most guides are in Chinese. [Download the tagged source](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.4.zip) · [Setup guide](docs/DEPLOY.md)
+
+**Self-hosting with moderation enabled?** Replace the old development token before restarting. [Upgrade guide](SECURITY.md)
 
 ## You’re Lisa. What’s your opening line?
 

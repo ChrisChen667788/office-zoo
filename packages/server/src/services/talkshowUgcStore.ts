@@ -56,23 +56,42 @@ async function loadFromDisk(): Promise<StoreShape> {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoreShape>;
-    if (!parsed.byId || typeof parsed.byId !== 'object') return { byId: {} };
+    if (!parsed.byId || typeof parsed.byId !== 'object' || Array.isArray(parsed.byId) ||
+        !Object.entries(parsed.byId).every(([id, item]) =>
+          item && id === item.id && typeof item.userId === 'string' && typeof item.text === 'string' &&
+          typeof item.title === 'string' && typeof item.tag === 'string' && Number.isFinite(item.createdAt) &&
+          Number.isSafeInteger(item.likes) && item.likes >= 0 && ['approved','pending','rejected'].includes(item.status)
+        )) throw new Error('Invalid submission archive');
     return { byId: parsed.byId };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { byId: {} };
-    console.error('[talkshowUgcStore] load failed:', err);
-    return { byId: {} };
+    throw new Error('Submission archive unavailable');
   }
 }
 
 async function ensureLoaded(): Promise<StoreShape> {
   if (cache) return cache;
-  if (!loadPromise) loadPromise = loadFromDisk().then((s) => { cache = s; return s; });
+  if (!loadPromise) loadPromise = loadFromDisk().then((s) => { cache = s; return s; })
+    .finally(() => { loadPromise = null; });
   return loadPromise;
 }
 
-async function persist(state: StoreShape): Promise<void> {
-  await writeJsonAtomic(DATA_FILE, state);
+// Serialize read-modify-write, including recovery after a failed disk operation.
+// Records are replaced rather than mutated, so readers see only committed changes.
+let writes: Promise<void> = Promise.resolve();
+function mutate<T>(update: (state: StoreShape) => T): Promise<T> {
+  const step = writes.then(async () => {
+    const current = await ensureLoaded();
+    const next = { byId: { ...current.byId } };
+    const result = update(next);
+    if (result !== null && !(result && typeof result === 'object' && 'ok' in result && result.ok === false)) {
+      await writeJsonAtomic(DATA_FILE, next);
+      cache = next;
+    }
+    return result;
+  });
+  writes = step.then(() => {}, () => {});
+  return step;
 }
 
 /**
@@ -117,35 +136,34 @@ export async function submitTalkshow(input: {
   tag: UgcTag;
   region?: string;
 }): Promise<{ ok: true; entry: TalkshowUgcEntry } | { ok: false; reason: string }> {
-  const s = await ensureLoaded();
+  return mutate((s) => {
+    // Total cap (anti-DOS)
+    if (Object.keys(s.byId).length >= MAX_TOTAL) {
+      return { ok: false as const, reason: '段子库已满, 请等月底清理' };
+    }
+    // Per-user cap
+    const userCount = Object.values(s.byId).filter((e) => e.userId === input.userId.slice(0, 64)).length;
+    if (userCount >= MAX_PER_USER) {
+      return { ok: false as const, reason: `每用户上限 ${MAX_PER_USER} 条, 你已经达到` };
+    }
 
-  // Total cap (anti-DOS)
-  if (Object.keys(s.byId).length >= MAX_TOTAL) {
-    return { ok: false, reason: '段子库已满, 请等月底清理' };
-  }
-  // Per-user cap
-  const userCount = Object.values(s.byId).filter((e) => e.userId === input.userId).length;
-  if (userCount >= MAX_PER_USER) {
-    return { ok: false, reason: `每用户上限 ${MAX_PER_USER} 条, 你已经达到` };
-  }
-
-  const mod = autoModerate(input.text, input.title);
-  const entry: TalkshowUgcEntry = {
-    id: genId(),
-    userId: input.userId.slice(0, 64),
-    title: input.title.trim(),
-    text: input.text.trim(),
-    tag: input.tag,
-    region: input.region,
-    createdAt: Date.now(),
-    status: mod.ok ? 'pending' : 'rejected',
-    rejectionReason: mod.ok ? undefined : mod.reason,
-    likes: 0,
-    modNotes: mod.ok ? 'auto-moderation passed' : `auto-rejected: ${mod.reason}`,
-  };
-  s.byId[entry.id] = entry;
-  await persist(s);
-  return { ok: true, entry };
+    const mod = autoModerate(input.text, input.title);
+    const entry: TalkshowUgcEntry = {
+      id: genId(),
+      userId: input.userId.slice(0, 64),
+      title: input.title.trim(),
+      text: input.text.trim(),
+      tag: input.tag,
+      region: input.region,
+      createdAt: Date.now(),
+      status: mod.ok ? 'pending' : 'rejected',
+      rejectionReason: mod.ok ? undefined : mod.reason,
+      likes: 0,
+      modNotes: mod.ok ? 'auto-moderation passed' : `auto-rejected: ${mod.reason}`,
+    };
+    s.byId[entry.id] = entry;
+    return { ok: true as const, entry };
+  });
 }
 
 /**
@@ -183,25 +201,27 @@ export async function reviewSubmission(
   decision: 'approved' | 'rejected',
   rejectionReason?: string,
 ): Promise<TalkshowUgcEntry | null> {
-  const s = await ensureLoaded();
-  const e = s.byId[id];
-  if (!e) return null;
-  e.status = decision;
-  if (decision === 'rejected') {
-    e.rejectionReason = rejectionReason ?? 'manual review';
-  } else {
-    e.rejectionReason = undefined;
-  }
-  await persist(s);
-  return e;
+  return mutate((s) => {
+    if (!Object.prototype.hasOwnProperty.call(s.byId, id) || s.byId[id].status !== 'pending') return null;
+    const e = { ...s.byId[id] };
+    e.status = decision;
+    if (decision === 'rejected') {
+      e.rejectionReason = rejectionReason ?? 'manual review';
+    } else {
+      e.rejectionReason = undefined;
+    }
+    s.byId[id] = e;
+    return e;
+  });
 }
 
 /** 点赞 — 没做反作弊, 主要给前端体验, 真要做防刷再说。 */
 export async function likeSubmission(id: string): Promise<TalkshowUgcEntry | null> {
-  const s = await ensureLoaded();
-  const e = s.byId[id];
-  if (!e || e.status !== 'approved') return null;
-  e.likes += 1;
-  await persist(s);
-  return e;
+  return mutate((s) => {
+    if (!Object.prototype.hasOwnProperty.call(s.byId, id) || s.byId[id].status !== 'approved') return null;
+    const e = { ...s.byId[id] };
+    e.likes += 1;
+    s.byId[id] = e;
+    return e;
+  });
 }

@@ -15,6 +15,7 @@
  *     the natural namespace for everything talkshow-shaped
  */
 import { Hono, type Context } from 'hono';
+import { makerAccess } from '../utils/makerAccess';
 import { z } from 'zod';
 import {
   SEED_SCRIPTS,
@@ -558,24 +559,18 @@ talkshowRoutes.post('/ugc/like/:id', async (c) => {
   return c.json({ id: e.id, likes: e.likes });
 });
 
-/* ─── v6.11 P2 — Maker (admin) UGC moderation ──────────────────────────
- * Token-gated. Reads MAKER_TOKEN at request time (not import time) so
- * a deploy that adds the env var doesn't need a restart. When the token
- * is missing entirely, all maker routes return 503 (closed) — safer
- * default than allowing anonymous moderation in prod.
- * ────────────────────────────────────────────────────────────────────── */
+// Shared, request-scoped authorization for all moderation actions.
 const MakerReviewSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
   rejectionReason: z.string().min(1).max(200).optional(),
 });
 
-function checkMakerAuth(c: any): { ok: true } | { ok: false; resp: Response } {
-  const expected = process.env.MAKER_TOKEN;
-  if (!expected || expected.length < 16 || expected.startsWith('please_set')) {
-    return { ok: false, resp: c.json({ error: 'maker channel closed (no MAKER_TOKEN env)' }, 503) };
+function checkMakerAuth(c: Context): { ok: true } | { ok: false; resp: Response } {
+  const access = makerAccess(c);
+  if (access === 'disabled') {
+    return { ok: false, resp: c.json({ error: 'maker channel closed' }, 503) };
   }
-  const got = c.req.header('x-maker-token') ?? '';
-  if (got !== expected) {
+  if (access === 'denied') {
     return { ok: false, resp: c.json({ error: 'invalid maker token' }, 401) };
   }
   return { ok: true };
@@ -584,7 +579,8 @@ function checkMakerAuth(c: any): { ok: true } | { ok: false; resp: Response } {
 talkshowRoutes.get('/maker/pending', async (c) => {
   const auth = checkMakerAuth(c);
   if (!auth.ok) return auth.resp;
-  const entries = await listPending();
+  const entries = await listPending().catch(() => null);
+  if (!entries) return c.json({ error: 'queue unavailable' }, 503);
   return c.json({
     pending: entries.map((e) => ({
       id: e.id, userId: e.userId,
@@ -600,8 +596,9 @@ talkshowRoutes.post('/maker/review/:id', async (c) => {
   const id = c.req.param('id');
   const v = await validateBody(c, MakerReviewSchema);
   if (!v.ok) return v.response;
-  const entry = await reviewSubmission(id, v.data.decision, v.data.rejectionReason);
-  if (!entry) return c.json({ error: '段子不存在' }, 404);
+  const entry = await reviewSubmission(id, v.data.decision, v.data.rejectionReason).catch(() => undefined);
+  if (entry === undefined) return c.json({ error: 'review unavailable' }, 503);
+  if (!entry) return c.json({ error: '投稿不存在或已处理' }, 404);
   return c.json({
     id: entry.id, status: entry.status,
     rejectionReason: entry.rejectionReason,

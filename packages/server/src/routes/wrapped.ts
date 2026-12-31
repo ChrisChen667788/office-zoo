@@ -13,6 +13,7 @@
  *   POST /api/wrapped/send-test        {email,score,tierLabel,year?}     (admin: X-Maker-Token)
  */
 import { Hono } from 'hono';
+import { makerAccess } from '../utils/makerAccess';
 import { isValidEmail, normalizeEmail } from '../services/emailValidate';
 import {
   addSubscriber, removeSubscriber, getSubscriber,
@@ -52,8 +53,7 @@ wrappedRoutes.get('/subscription', async (c) => {
  *  MAKER_TOKEN the talkshow maker routes use, so it can't be used to spam
  *  via someone's Resend key. */
 wrappedRoutes.post('/send-test', async (c) => {
-  const adminToken = process.env.MAKER_TOKEN;
-  if (!adminToken || c.req.header('x-maker-token') !== adminToken) {
+  if (makerAccess(c) !== 'allowed') {
     return c.json({ error: 'forbidden' }, 403);
   }
   const body = await c.req.json().catch(() => ({}));
