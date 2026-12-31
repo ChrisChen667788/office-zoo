@@ -2,7 +2,11 @@
  * v6.37 P3 — companyPack route behavior.
  * Hono request-driven, atomic via clearCompanyPacksForTest.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { DATA_DIR } from '../../utils/dataDir';
 import {
   companyPackRoutes, clearCompanyPacksForTest,
   PER_USER_PACK_CAP, NPCS_MIN, getCompanyPackById,
@@ -14,7 +18,7 @@ const NPCS_6 = Array.from({ length: NPCS_MIN }, (_, i) => ({ name: `R${i + 1}` }
 
 async function postCreate(
   userId: string,
-  body: { name?: string; npcs?: unknown; packId?: string } = {},
+  body: { name?: string; npcs?: unknown; packId?: string; expectedUpdatedAt?: number } = {},
 ) {
   return companyPackRoutes.request('/', {
     method: 'POST',
@@ -216,5 +220,93 @@ describe('getCompanyPackById (engine accessor)', () => {
 
   it('null for unknown id', async () => {
     expect(await getCompanyPackById('deadbeef0000')).toBeNull();
+  });
+});
+
+describe('roster persistence and share boundaries', () => {
+  async function create() {
+    const response = await postCreate('alice', { npcs: NPCS_6.map(n => ({ ...n, avatar: '🦊' })) });
+    expect(response.status).toBe(200);
+    return (await response.json() as { pack: { packId: string; updatedAt: number } }).pack;
+  }
+
+  it('returns the owner flag without the browser identity or cached responses', async () => {
+    const { packId } = await create();
+    for (const id of ['', 'bob', 'alice']) {
+      const res = await companyPackRoutes.request('/' + packId, { headers: { 'X-User-Id': id } });
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      const { pack } = await res.json() as { pack: Record<string, unknown> };
+      expect(pack).not.toHaveProperty('ownerUserId');
+      expect(pack).toMatchObject({ isMine: id === 'alice', npcs: NPCS_6.map(n => ({ ...n, avatar: '🦊' })) });
+    }
+  });
+
+  it('serializes competing creates including the cap', async () => {
+    const replies = await Promise.all(Array.from({ length: PER_USER_PACK_CAP + 4 }, () => postCreate('alice')));
+    expect(replies.filter(r => r.status === 200)).toHaveLength(PER_USER_PACK_CAP);
+    expect(replies.filter(r => r.status === 429)).toHaveLength(4);
+    for (const r of replies.filter(r => r.ok)) {
+      const { pack } = await r.json() as { pack: { packId: string } };
+      expect(await getCompanyPackById(pack.packId)).toEqual(pack);
+    }
+  });
+
+  it('commits one concurrent revision, refuses stale edits and deletion, allows a fresh retry', async () => {
+    const { packId, updatedAt } = await create();
+    const responses = await Promise.all(['first','second'].map(name =>
+      postCreate('alice', { packId, name, expectedUpdatedAt: updatedAt })));
+    expect(responses.map(r => r.status).sort()).toEqual([200,409]);
+    const current = await getCompanyPackById(packId);
+    expect(current!.updatedAt).toBeGreaterThan(updatedAt);
+    const del = (rev: number) => companyPackRoutes.request('/' + packId + '?expectedUpdatedAt=' + rev,
+      { method: 'DELETE', headers: { 'X-User-Id': 'alice' } });
+    expect((await del(updatedAt)).status).toBe(409);
+    expect(await getCompanyPackById(packId)).toEqual(current);
+    expect((await del(current!.updatedAt)).status).toBe(200);
+    expect(await getCompanyPackById(packId)).toBeNull();
+  });
+
+  it('does not publish failed updates, deletions or new packs, and drains the queue', async () => {
+    const { packId } = await create();
+    const before = await getCompanyPackById(packId);
+    const rename = vi.spyOn(fs, 'rename').mockRejectedValue(new Error('disk busy'));
+    try {
+      expect((await postCreate('alice', { packId, name: 'after' })).status).toBe(503);
+      expect((await companyPackRoutes.request('/' + packId, {
+        method: 'DELETE', headers: { 'X-User-Id': 'alice' },
+      })).status).toBe(503);
+      expect((await postCreate('bob')).status).toBe(503);
+    } finally { rename.mockRestore(); }
+    expect(await getCompanyPackById(packId)).toEqual(before);
+    expect((await fs.readdir(DATA_DIR)).filter(f => /^companyPacks\.json\..*\.tmp$/.test(f))).toEqual([]);
+    const mine = await companyPackRoutes.request('/mine', {headers:{'X-User-Id':'bob'}});
+    expect(await mine.json()).toMatchObject({ total: 0 });
+    expect((await postCreate('alice', { packId, name: 'after' })).status).toBe(200);
+    expect((await getCompanyPackById(packId))!.name).toBe('after');
+  });
+
+  it('leaves damaged archives untouched, recovers immediately after restoration', async () => {
+    const { packId } = await create();
+    const file = path.join(DATA_DIR, 'companyPacks.json');
+    const good = await fs.readFile(file, 'utf8');
+    try {
+      for (const contents of ['{', '{}', '{"packs":null}', '{"packs":[]}', '{"packs":{"broken":{}}}']) {
+        await fs.writeFile(file, contents);
+        expect((await postCreate('alice')).status).toBe(503);
+        expect((await companyPackRoutes.request('/'+packId)).status).toBe(503);
+        expect(await fs.readFile(file, 'utf8')).toBe(contents);
+      }
+    } finally { await fs.writeFile(file, good); }
+    expect((await companyPackRoutes.request('/'+packId)).status).toBe(200);
+  });
+
+  it('rejects invalid bodies and missing pack identifiers without creating a copy', async () => {
+    for (const payload of [null, {packId:''}, {packId:[]}, {expectedUpdatedAt:0}, {packId:'x',expectedUpdatedAt:'1'}]) {
+      const body = payload && { name: 'example', npcs: NPCS_6, ...payload };
+      const res = await companyPackRoutes.request('/', { method: 'POST', headers: { 'X-User-Id':'alice' },
+        body: JSON.stringify(body) });
+      expect(res.status).toBe(400);
+    }
+    expect(await getCompanyPackById('constructor')).toBeNull();
   });
 });

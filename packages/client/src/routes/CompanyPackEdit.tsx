@@ -16,7 +16,7 @@ import Glyph from '../components/ui/Glyph';
  * role/personality so users can't accidentally type garbage that the
  * server rejects. Server validation still runs as the source of truth.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getUserId } from '../utils/userId';
 import EventPill from '../components/EventPill';
@@ -68,8 +68,21 @@ const AVATAR_CHOICES = [
 ];
 
 export default function CompanyPackEdit() {
-  const navigate = useNavigate();
   const { packId } = useParams<{ packId?: string }>();
+  return <RosterForm key={packId} packId={packId} />;
+}
+
+function RosterForm({ packId }: { packId?: string }) {
+  const navigate = useNavigate();
+  const [revision, setRevision] = useState<number>();
+  const [retry, setRetry] = useState(0);
+  const [loadError, setLoadError] = useState('');
+  const [stale, setStale] = useState(false);
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const [name, setName] = useState('');
   const [npcs, setNpcs] = useState<NpcRow[]>(
     Array.from({ length: MIN_NPCS }, () => ({ name: '', role: '', personality: '', avatar: '' })),
@@ -83,6 +96,12 @@ export default function CompanyPackEdit() {
   // an accidental nuke of a roster the user spent time on.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const busy = deleting || status === 'saving' || status === 'ok';
+  function conflict() {
+    setStale(true);
+    setErrMsg('这份名单已在其他窗口更新或删除。可以保留当前内容另存副本，或放弃修改后重新读取。');
+  }
 
   async function copyShareLink() {
     if (!packId) return;
@@ -99,45 +118,76 @@ export default function CompanyPackEdit() {
   }
 
   async function deletePack() {
-    if (!packId || deleting) return;
+    if (!packId || busy || stale || revision === undefined) return;
     if (!confirmDelete) { setConfirmDelete(true); return; } // first click arms
     setDeleting(true);
     try {
-      const r = await fetch(`/api/company-pack/${packId}`, {
+      const r = await fetch(`/api/company-pack/${encodeURIComponent(packId)}?expectedUpdatedAt=${revision}`, {
         method: 'DELETE',
         headers: { 'X-User-Id': getUserId() },
       });
-      if (!r.ok && r.status !== 404) {
-        const j = await r.json().catch(() => ({}));
-        throw new Error(j.error ?? `HTTP ${r.status}`);
-      }
-      navigate('/'); // gone — back to Landing
-    } catch (e) {
-      setErrMsg(String(e instanceof Error ? e.message : e));
+      if (r.status === 409) return conflict();
+      if (!r.ok && r.status !== 404) throw new Error();
+      if (alive.current) navigate('/');
+    } catch {
+      setErrMsg('未确认删除结果。请检查连接，重新确认后可再试。');
+    } finally {
       setDeleting(false);
       setConfirmDelete(false);
     }
   }
 
-  // v6.37 P4 — edit mode preload. Pulls the existing pack and
-  // hydrates the form. Owner check happens server-side on save (POST
-  // with packId by non-owner returns 403).
   useEffect(() => {
     if (!packId) return;
-    fetch(`/api/company-pack/${packId}`)
+    const ctrl = new AbortController();
+    fetch('/api/company-pack/' + encodeURIComponent(packId), {
+      signal: ctrl.signal, headers: { 'X-User-Id': getUserId() },
+    })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d) => {
-        const p = d.pack as { name: string; npcs: Array<{ name: string; role?: string; personality?: string; avatar?: string }> };
-        setName(p.name);
-        setNpcs(p.npcs.map((n) => ({
-          name: n.name,
-          role: n.role ?? '',
-          personality: n.personality ?? '',
-          avatar: n.avatar ?? '',
+      .then(({ pack }) => {
+        if (ctrl.signal.aborted) return;
+        if (pack?.packId !== packId || !Number.isSafeInteger(pack.updatedAt) ||
+            !Array.isArray(pack.npcs) || typeof pack.name !== 'string') throw new Error();
+        if (!(pack.isMine ?? (pack.ownerUserId === getUserId()))) {
+          setLoadError('当前浏览器不能编辑这份名单。可从分享页另存副本。');
+          return;
+        }
+        setNpcs(pack.npcs.map((n: Partial<NpcRow>) => ({
+          name: n.name ?? '', role: n.role ?? '', personality: n.personality ?? '', avatar: n.avatar ?? '',
         })));
+        setName(pack.name);
+        setRevision(pack.updatedAt);
       })
-      .catch((e) => setErrMsg(`加载失败 (${e})`));
-  }, [packId]);
+      .catch((e) => {
+        if (!ctrl.signal.aborted) setLoadError(e === 404
+          ? '找不到这份主题包，可能已被删除。'
+          : '名单暂时无法读取。请检查连接后重试。');
+      });
+    return () => ctrl.abort();
+  }, [packId, retry]);
+
+  function reload() {
+    setLoadError('');
+    setStale(false);
+    setRevision(undefined);
+    setStatus('idle');
+    setErrMsg(null);
+    setRetry(v => v + 1);
+  }
+
+  if (packId && revision === undefined) return (
+    <main className="oz-company oz-pack-load">
+      <section>
+        <h1>公司主题包</h1>
+        {loadError ? <>
+          <p role="alert">{loadError}</p>
+          <button onClick={reload}>重试</button>
+          <button onClick={() => navigate('/company-pack/view/' + encodeURIComponent(packId))}>查看分享页</button>
+        </> : <p role="status">正在读取名单…</p>}
+        <button onClick={() => navigate('/')}>返回大厅</button>
+      </section>
+    </main>
+  );
 
   const namesSeen = new Set<string>();
   let firstDup: string | null = null;
@@ -152,7 +202,7 @@ export default function CompanyPackEdit() {
     name.trim().length > 0 &&
     filledCount >= MIN_NPCS &&
     !firstDup &&
-    status !== 'saving';
+    !busy;
 
   function setRow(i: number, patch: Partial<NpcRow>) {
     setNpcs((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -168,8 +218,8 @@ export default function CompanyPackEdit() {
     setNpcs((prev) => prev.filter((_, j) => j !== i));
   }
 
-  async function save() {
-    if (!canSave) return;
+  async function save(copy = false) {
+    if (!canSave || (stale && !copy)) return;
     setStatus('saving');
     setErrMsg(null);
     // Strip empty optional fields before POST so the server's JSON shape
@@ -189,18 +239,21 @@ export default function CompanyPackEdit() {
         body: JSON.stringify({
           name: name.trim(),
           npcs: cleanedNpcs,
-          ...(packId ? { packId } : {}),
+          ...(packId && !copy ? { packId, expectedUpdatedAt: revision } : {}),
         }),
       });
       if (!r.ok) {
-        const j = await r.json().catch(() => ({}));
-        throw new Error(j.error ?? `HTTP ${r.status}`);
+        setStatus('err');
+        if (!copy && packId && (r.status === 409 || r.status === 404)) return conflict();
+        setErrMsg(r.status === 429 ? '已存满 5 个主题包，请先腾出一个位置。' :
+          r.status === 403 ? '当前浏览器没有修改权限。' : '保存失败，已保留当前输入，请稍后重试。');
+        return;
       }
       setStatus('ok');
-      setTimeout(() => navigate('/'), 800);
-    } catch (e) {
+      if (alive.current) navigate('/');
+    } catch {
       setStatus('err');
-      setErrMsg(String(e instanceof Error ? e.message : e));
+      setErrMsg('未收到保存结果，当前输入已保留。请先在大厅确认是否已保存。');
     }
   }
 
@@ -217,7 +270,7 @@ export default function CompanyPackEdit() {
       <div style={{ maxWidth: 720, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
           <button
-            onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate('/')}
+            disabled={busy} onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate('/')}
             style={{
               fontSize: 11, padding: '6px 12px', borderRadius: 999,
               background: 'rgba(255,255,255,0.85)', color: '#0a0a0a',
@@ -242,8 +295,8 @@ export default function CompanyPackEdit() {
           )}
         </div>
 
-        <div style={{
-          padding: 16, borderRadius: 16,
+        <fieldset disabled={busy} style={{
+          margin: 0, minWidth: 0, padding: 16, borderRadius: 16,
           background: 'rgba(15,14,46,0.65)',
           border: '1px solid rgba(255,215,0,0.35)',
         }}>
@@ -257,7 +310,7 @@ export default function CompanyPackEdit() {
               maxLength={32}
               aria-label="公司名称" value={name}
               onChange={(e) => setName(e.target.value.slice(0, 32))}
-              placeholder='例: "字节跳动 PM 组" / "上海弄堂研发"'
+              placeholder='例如，云朵剧社'
               style={{
                 width: '100%', boxSizing: 'border-box',
                 padding: '8px 10px', fontSize: 14,
@@ -313,6 +366,7 @@ export default function CompanyPackEdit() {
                       fontFamily: 'inherit',
                     }}
                   >
+                    {row.avatar && !AVATAR_CHOICES.includes(row.avatar) && <option value={row.avatar}>{row.avatar}</option>}
                     {AVATAR_CHOICES.map((a) => (
                       <option key={a || 'none'} value={a}>{a || '·'}</option>
                     ))}
@@ -393,7 +447,7 @@ export default function CompanyPackEdit() {
             >+ 加一行 ({npcs.length}/{MAX_NPCS})</button>
             <button
               type="button"
-              onClick={save}
+              onClick={() => save(stale)}
               disabled={!canSave}
               style={{
                 padding: '8px 18px', fontSize: 13, fontWeight: 800,
@@ -410,12 +464,13 @@ export default function CompanyPackEdit() {
             >
               {status === 'saving' ? '保存中…'
                 : status === 'ok' ? '✓ 已保存'
-                : packId ? '更新公司包 →' : '创建公司包 →'}
+                : stale ? '另存为副本' : packId ? '更新公司包 →' : '创建公司包 →'}
             </button>
           </div>
 
+          {stale && <button className="oz-reload" onClick={reload}>放弃修改，重新读取</button>}
           {errMsg && (
-            <div style={{
+            <div role="alert" style={{
               marginTop: 10, padding: '6px 10px', borderRadius: 6,
               background: 'rgba(255,79,87,0.12)', color: '#ff4f57',
               fontSize: 11, border: '1px solid rgba(255,79,87,0.32)',
@@ -431,7 +486,7 @@ export default function CompanyPackEdit() {
                 type="button"
                 onClick={deletePack}
                 onBlur={() => setConfirmDelete(false)}
-                disabled={deleting}
+                disabled={busy || stale}
                 style={{
                   padding: '6px 14px', fontSize: 11, fontWeight: 700,
                   background: confirmDelete ? 'rgba(255,79,87,0.85)' : 'transparent',
@@ -444,7 +499,7 @@ export default function CompanyPackEdit() {
               </button>
             </div>
           )}
-        </div>
+        </fieldset>
 
         <div style={{
           marginTop: 14, fontSize: 10, color: 'rgba(255,255,255,0.4)',

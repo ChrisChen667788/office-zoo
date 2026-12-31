@@ -49,6 +49,7 @@ const server = http.createServer((req, res) => {
 });
 const io = new Server(server, { serveClient: false }),
   rooms = new Map();
+let unexpectedCreates = 0;
 // Delay the namespace acknowledgement after transport recovery. The
 // manager's reconnect callback can fire before the socket has its id.
 let boardStarts = 0, boardJoins = 0;
@@ -58,11 +59,10 @@ io.use((s,next) => {
 });
 io.on('connection', (s) =>
   s
-    .on('game:create', () =>
-      s.emit('game:created', { gameId: 'voice-immersive' + s.handshake.headers['x-oz-test-view'] }),
-    )
+    .on('game:create', () => { unexpectedCreates++; })
     .on('game:join', (game) => {
-      if (game === 'board-recovery') { boardJoins++; rooms.set(game, s); }
+      if (game === 'board-recovery') boardJoins++;
+      rooms.set(game, s);
     })
     .on('game:start', (game) => {
       if (game === 'board-recovery') boardStarts++;
@@ -412,9 +412,17 @@ const voiceTest = async (browser, base, mode, width, missing = false) => {
       });
     }, missing);
     await p.goto(base + '/' + mode + '/' + id);
-    for (let t = 0; t < 60 && !rooms.has(id); t++) await p.waitForTimeout(100);
-    const s = rooms.get(id);
+    for (let t = 0; t < 160 && !rooms.has(id); t++) await p.waitForTimeout(100);
+    let s = rooms.get(id);
     assert(s, JSON.stringify(errors));
+    if (mode === 'immersive') {
+      // A dropped connection must rejoin the requested room, never create another.
+      const old = s;
+      s.conn.close();
+      for (let i = 0; i < 180 && rooms.get(id) === old; i++) await p.waitForTimeout(100);
+      s = rooms.get(id);
+      assert(s && s !== old, 'immersive room did not reconnect');
+    }
     const playerId = 'player_0',
       speaker = { playerId, playerName: names[0] };
     s.emit('game:state', {
@@ -457,6 +465,7 @@ const voiceTest = async (browser, base, mode, width, missing = false) => {
     await p.waitForTimeout(4750);
     assert((await p.locator('body button:visible').count()) > 0, 'lobby unavailable');
     assert.deepEqual(await calls(), missing ? [] : ['我在。']);
+    assert.equal(unexpectedCreates, 0);
     assert.deepEqual(errors, []);
     console.log(id, 'PASS device speech absent=' + missing + '; no repeated or late reading');
   } catch (e) {

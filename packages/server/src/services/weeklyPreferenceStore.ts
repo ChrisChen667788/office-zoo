@@ -15,12 +15,8 @@
 
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DATA_DIR } from '../utils/dataDir';
 import { writeJsonAtomic } from '../utils/atomicJson';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname  = path.dirname(__filename);
 
 const DATA_FILE = path.join(DATA_DIR, 'weekly_preferences.json');
 
@@ -53,82 +49,77 @@ interface StoreShape {
 const ZERO_COUNTS: LikeCounts = { alibaba: 0, pua: 0, posh: 0, direct: 0 };
 const MAX_EVENTS_PER_USER = 500; // ≈ 1.5 yrs of daily clicks; cap on growth.
 
-let cache: StoreShape | null = null;
-let loadPromise: Promise<StoreShape> | null = null;
+function emptyStore(): StoreShape {
+  return { byUser: Object.create(null) };
+}
+
+function invalid(): never { throw new Error('invalid weekly preference data'); }
 
 async function loadFromDisk(): Promise<StoreShape> {
-  try {
-    const raw = await fs.readFile(DATA_FILE, 'utf8');
-    // v6.6.1 back-compat: old shape was Record<userId, LikeCounts>; new is
-    // Record<userId, UserPrefs>. Detect by looking for the .counts field on
-    // first user value. Old users get { counts: oldValue, events: [] }.
-    const parsed = JSON.parse(raw) as { byUser?: Record<string, unknown> };
-    if (!parsed.byUser || typeof parsed.byUser !== 'object') return { byUser: {} };
-    const migrated: Record<string, UserPrefs> = {};
-    for (const [uid, val] of Object.entries(parsed.byUser)) {
-      if (val && typeof val === 'object' && 'counts' in (val as object)) {
-        const u = val as UserPrefs;
-        migrated[uid] = {
-          counts: { ...ZERO_COUNTS, ...u.counts },
-          events: Array.isArray(u.events) ? u.events : [],
-        };
-      } else if (val && typeof val === 'object') {
-        // Legacy LikeCounts shape: wrap into new structure
-        migrated[uid] = {
-          counts: { ...ZERO_COUNTS, ...(val as LikeCounts) },
-          events: [], // no historical events for migrated users (timeline starts now)
-        };
-      }
-    }
-    return { byUser: migrated };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { byUser: {} };
-    console.error('[weeklyPreferenceStore] load failed:', err);
-    return { byUser: {} };
+  let raw: string;
+  try { raw = await fs.readFile(DATA_FILE, 'utf8'); }
+  catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return emptyStore();
+    throw err;
   }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return invalid(); }
+  if (!parsed?.byUser || typeof parsed.byUser !== 'object' || Array.isArray(parsed.byUser)) invalid();
+  const store = emptyStore();
+  for (const [uid, value] of Object.entries(parsed.byUser)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+    // Before v6.6.1 a per-user entry was the counts object itself.
+    const modern = 'counts' in value;
+    const source = modern ? value.counts : value;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) invalid();
+    const counts = { ...ZERO_COUNTS };
+    for (const [style, n] of Object.entries(source)) {
+      if (!Object.hasOwn(counts, style) || typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) invalid();
+      counts[style as WeeklyStyle] = n;
+    }
+    const events = modern && 'events' in value ? value.events : [];
+    if (!Array.isArray(events) || events.some(e => !e || typeof e.style !== 'string' ||
+        !Object.hasOwn(counts, e.style) || !Number.isSafeInteger(e.ts) || e.ts < 0)) invalid();
+    store.byUser[uid] = { counts, events };
+  }
+  return store;
 }
 
-async function ensureLoaded(): Promise<StoreShape> {
-  if (cache) return cache;
-  if (!loadPromise) loadPromise = loadFromDisk().then((s) => { cache = s; return s; });
-  return loadPromise;
+// Keep each read/modify/write together. A failure must not leak into the next write.
+let tail: Promise<void> = Promise.resolve();
+function change<T>(apply: (state: StoreShape) => T): Promise<T> {
+  const operation = tail.then(async () => {
+    const state = await loadFromDisk();
+    const result = apply(state);
+    await writeJsonAtomic(DATA_FILE, state);
+    return result;
+  });
+  tail = operation.then(() => {}, () => {});
+  return operation;
 }
 
-async function persist(state: StoreShape): Promise<void> {
-  await writeJsonAtomic(DATA_FILE, state);
-}
-
-/** Add +1 like for (userId, style). Bumps the running counter AND
- *  appends a timestamped event to the user's events log (capped at
- *  MAX_EVENTS_PER_USER, oldest dropped). Returns the new counts. */
 export async function recordLike(userId: string, style: WeeklyStyle): Promise<LikeCounts> {
   if (!userId) return { ...ZERO_COUNTS };
-  const s = await ensureLoaded();
-  if (!s.byUser[userId]) s.byUser[userId] = { counts: { ...ZERO_COUNTS }, events: [] };
-  const u = s.byUser[userId];
-  u.counts[style] = (u.counts[style] ?? 0) + 1;
-  u.events.push({ style, ts: Date.now() });
-  if (u.events.length > MAX_EVENTS_PER_USER) {
-    u.events.splice(0, u.events.length - MAX_EVENTS_PER_USER);
-  }
-  await persist(s);
-  return { ...u.counts };
+  return change(s => {
+    const u = s.byUser[userId] ??= { counts: { ...ZERO_COUNTS }, events: [] };
+    u.counts[style]++;
+    u.events.push({ style, ts: Date.now() });
+    u.events = u.events.slice(-MAX_EVENTS_PER_USER);
+    return u.counts;
+  });
+}
+
+export async function getPreferences(userId: string): Promise<UserPrefs> {
+  const state = await loadFromDisk();
+  return state.byUser[userId] ?? { counts: { ...ZERO_COUNTS }, events: [] };
 }
 
 export async function getCounts(userId: string): Promise<LikeCounts> {
-  if (!userId) return { ...ZERO_COUNTS };
-  const s = await ensureLoaded();
-  return { ...(s.byUser[userId]?.counts ?? ZERO_COUNTS) };
+  return (await getPreferences(userId)).counts;
 }
 
-/** v6.6.1 — full event log for time-trend visualisation in /weekly/me.
- *  Returns events in chronological order (oldest first). For users
- *  migrated from the v6.5.2 shape, events is [] (no historical
- *  granularity) — UI should handle empty case gracefully. */
 export async function getEvents(userId: string): Promise<LikeEvent[]> {
-  if (!userId) return [];
-  const s = await ensureLoaded();
-  return [...(s.byUser[userId]?.events ?? [])];
+  return (await getPreferences(userId)).events;
 }
 
 /** Identify the "dominant" style for self-tuning. Only kicks in once
@@ -149,7 +140,6 @@ export function dominantStyle(counts: LikeCounts): WeeklyStyle | null {
 /** Clear (for test / "forget my preferences" surface).
  *  Drops both counts and events — full reset. */
 export async function clearPreferences(userId: string): Promise<void> {
-  const s = await ensureLoaded();
-  delete s.byUser[userId];
-  await persist(s);
+  if (!userId) return;
+  await change(s => { delete s.byUser[userId]; });
 }

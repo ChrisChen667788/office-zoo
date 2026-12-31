@@ -24,7 +24,7 @@ import ReactionDanmaku, { type DanmakuTrigger } from '../components/game/Reactio
 import { fetchReactionLine } from '../utils/reactionLine';
 import { pickReaction, gameLocaleFromUiLocale } from '@furball/shared';
 import { getLocale } from '../utils/i18n';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import KillFlashOverlay from '../components/game/KillFlashOverlay';
 import VoteEjectAnimation from '../components/game/VoteEjectAnimation';
 import EmergencyMeetingTransition from '../components/game/EmergencyMeetingTransition';
@@ -124,11 +124,17 @@ export default function Immersive() {
   const [speechText, setSpeechText] = useState('');
   const [activeDanmaku, setActiveDanmaku] = useState<GhostCommentItem[]>([]);
   const [audioBlocked, setAudioBlocked] = useState(false);   // shows "tap to enable voice" when play() is rejected
+  const { gameId: routeId } = useParams();
+  const activeRoom = useRef<string | null>(null);
+  const subscribed = useRef<string | null>(null);
   const createdRef = useRef(false);
+  const [entryError, setEntryError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [waiting, setWaiting] = useState(true);
   // v6.163 — 埋点计时
   const mountedAtRef = useRef(Date.now());
   const firstSpeechRef = useRef(false);
-  const voice = useRoomVoice(gameId, connected, setAudioBlocked);
+  const voice = useRoomVoice(waiting ? null : gameId, connected, setAudioBlocked);
 
   // Elimination reveal + prediction bar plumbing — mirrors Classic.tsx.
   // See Classic.tsx for the detailed rationale on monotonic ids and the
@@ -198,10 +204,21 @@ export default function Immersive() {
       setTimeout(() => setActiveDanmaku((prev) => prev.filter((d) => d.id !== item.id)), 7000);
     },
     'game:created': (data: { gameId: string }) => {
+      if (routeId || !createdRef.current || activeRoom.current) return;
+      activeRoom.current = data.gameId;
+      subscribed.current = socket.id ?? null;
       setGameId(data.gameId);
       socket.emit('game:start', data.gameId);
+      // Refresh and browser history should return to this room, not /new.
+      navigate('/immersive/' + encodeURIComponent(data.gameId), { replace: true });
     },
-    'game:state': (state: any) => updateState(state),
+    'game:state': (state: any) => {
+      if (!activeRoom.current || state?.id !== activeRoom.current) return;
+      setEntryError('');
+      setWaiting(false);
+      setGameId(state.id);
+      updateState(state);
+    },
     // PR1 free-roam tick — see Classic.tsx for rationale.
     'game:tick': (data: any) => applyTick(data),
     'game:speech_start': (data: { playerId: string }) => {
@@ -351,12 +368,30 @@ export default function Immersive() {
   const runtime = useRuntimeConfig();
   // 服务端以 need_key 拒绝建局(配置还没加载完时可能绕过前端拦截):允许配置好后重新开局。
   useEffect(() => {
-    const onErr = (d: { code?: string }) => { if (d?.code === 'need_key') createdRef.current = false; };
+    const onErr = (d: { code?: string }) => {
+      if (d?.code === 'need_key') {
+        createdRef.current = false;
+        setEntryError('请先检查模型设置。');
+      } else if (waiting) {
+        setEntryError('无法进入这间会议室。房间可能已结束，请重试或返回大厅。');
+      }
+    };
     socket.on('game:error', onErr);
     return () => { socket.off('game:error', onErr); };
-  }, [socket]);
+  }, [socket, waiting]);
   useEffect(() => {
-    if (!connected || !runtime || createdRef.current) return;
+    if (!connected) { subscribed.current = null; return; }
+    if (routeId) {
+      if (subscribed.current === socket.id && activeRoom.current === routeId) return;
+      if (activeRoom.current !== routeId) reset();
+      activeRoom.current = routeId;
+      subscribed.current = socket.id ?? null;
+      setEntryError('');
+      setWaiting(true);
+      socket.emit('game:join', routeId);
+      return;
+    }
+    if (!runtime || createdRef.current) return;
     // v6.167 — 托管版没配 key 先弹设置;保存后(byokCfg 变化)这里会重新跑并开局。
     const presetOnly = localPresetMode(runtime, !!byokCfg);
     if (!presetOnly && !requireModel('immersive')) return;
@@ -367,7 +402,15 @@ export default function Immersive() {
     trackEvent('game_start', { mode: 'immersive', locale: gameLocaleFromUiLocale(getLocale()) });
     mountedAtRef.current = Date.now();
     socket.emit('game:create', { playerCount: 8, mode: 'immersive', userId: getUserId(), locale: gameLocaleFromUiLocale(getLocale()) });
-  }, [connected, socket, reset, byokCfg, runtime]);
+  }, [connected, socket, reset, byokCfg, runtime, routeId, attempt]);
+
+  useEffect(() => {
+    if (!waiting || entryError || (!routeId && !createdRef.current)) return;
+    const t = window.setTimeout(() => setEntryError(routeId
+      ? '暂未连上原来的房间。请检查网络后重试。'
+      : '未收到建局结果。请返回大厅确认，避免重复创建。'), 20000);
+    return () => clearTimeout(t);
+  }, [waiting, entryError, routeId, connected, runtime, byokCfg, attempt]);
 
 
   const circleRadius = 244;
@@ -776,7 +819,19 @@ export default function Immersive() {
 
       {/* Loading state — Lottie magnifier replaces the flat CSS spinner.
           Fallback to the original spinner if the JSON fails to load. */}
-      {!gameId && (
+      {entryError && <div className="oz-room-error" role="alert">
+        <div>
+          <strong>沉浸局</strong>
+          <p>{entryError}</p>
+          {routeId && <button className="oz-reload" disabled={!connected} onClick={() => {
+            subscribed.current = null;
+            setEntryError('');
+            setAttempt(v => v + 1);
+          }}>{connected ? '重试连接' : '等待网络恢复'}</button>}
+          <button className="oz-reload" onClick={() => navigate('/')}>回到大厅</button>
+        </div>
+      </div>}
+      {!entryError && waiting && (
         <div className="absolute inset-0 flex items-center justify-center z-10">
           <motion.div className="flex flex-col items-center gap-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <LottieAsset
@@ -790,7 +845,7 @@ export default function Immersive() {
               }
             />
             <span className="text-sm font-medium tracking-wide" style={{ color: 'rgba(76,158,255,0.8)' }}>
-              正在组建公司…
+              {!connected ? '正在连接…' : routeId ? '正在返回原来的房间…' : '正在组建公司…'}
             </span>
           </motion.div>
         </div>

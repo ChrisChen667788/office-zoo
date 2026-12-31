@@ -2,7 +2,7 @@
 
 ![OFFICE ZOO 班味剧场 · 多人推理 · 六位同事，谁在演戏？](https://modelscope.cn/models/haozi667788/office-zoo/resolve/master/assets/showcase/cover.jpg)
 
-[本机开局](#本机开局) · [图解第一局](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/PLAY.md) · [稳定版 v6.171.1](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.1) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [English](https://github.com/ChrisChen667788/office-zoo/blob/main/README.en.md)
+[本机开局](#本机开局) · [图解第一局](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/PLAY.md) · [稳定版 v6.171.2](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.2) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [English](https://github.com/ChrisChen667788/office-zoo/blob/main/README.en.md)
 
 # OFFICE ZOO · 班味剧场
 
@@ -23,7 +23,9 @@ npm run dev
 
 打开 [localhost:5173](http://localhost:5173)，等大厅连上对局服务。在未配置模型的本机点 **六人试玩** 就能旁听。想从第一轮开始发言，趁大家还在走动，点 **占座当鼠人**，选一个空位。错过倒计时，AI 会代打。
 
-想换人数或创建虚构团队，点 **设置对局**。已配好模型时，大厅会优先推荐 HR 谈判，仍可选经典局。[下载固定版本](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.1.zip) · [部署与连接排查](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/DEPLOY.md)
+沉浸局刷新后会回到原来的房间。朋友发来六人主题包时，可以直接开局，也可以另存为自己的名单。[查看本版修复](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/CHANGELOG.md)
+
+想换人数或创建虚构团队，点 **设置对局**。已配好模型时，大厅会优先推荐 HR 谈判，仍可选经典局。[下载固定版本](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.2.zip) · [部署与连接排查](https://github.com/ChrisChen667788/office-zoo/blob/main/docs/DEPLOY.md)
 
 ## 坐到 Lisa 的位置上，你会问什么？
 

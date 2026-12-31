@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { readPreferences } from '../utils/weeklyPreferences';
 import { getUserId } from '../utils/userId';
 import EventPill from '../components/EventPill';
 import TrendShareCardModal from '../components/TrendShareCardModal';
@@ -52,12 +53,16 @@ export default function WeeklyMe() {
   const [err, setErr] = useState<string | null>(null);
   const [shareTrendOpen, setShareTrendOpen] = useState(false);
 
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    fetch('/api/weekly/preferences', { headers: { 'X-User-Id': myId } })
-      .then((r) => r.json() as Promise<Prefs>)
-      .then(setPrefs)
-      .catch(() => setErr('加载偏好失败'));
-  }, [myId]);
+    const ctrl = new AbortController();
+    setErr(null);
+    fetch('/api/weekly/preferences', { headers: { 'X-User-Id': myId }, signal: ctrl.signal })
+      .then(readPreferences)
+      .then(data => { if (!ctrl.signal.aborted) setPrefs(data); })
+      .catch(() => { if (!ctrl.signal.aborted) setErr('暂时无法读取偏好。'); });
+    return () => ctrl.abort();
+  }, [myId, retry]);
 
   const max = prefs ? Math.max(prefs.counts.alibaba, prefs.counts.pua, prefs.counts.posh, prefs.counts.direct, 1) : 1;
 
@@ -81,7 +86,7 @@ export default function WeeklyMe() {
 
       <main className="max-w-md mx-auto px-4 md:px-6 pb-16">
         {err && (
-          <div className="text-center py-16 text-rose-300/85">⚠️ {err}</div>
+          <div className="oz-pref-alert" role="alert">{err}<button className="oz-reload" onClick={() => setRetry(n => n + 1)}>重试</button></div>
         )}
         {!prefs && !err && (
           <div className="text-center py-16 text-white/55 text-sm">⏳ 加载中…</div>

@@ -13,7 +13,7 @@ import Glyph from '../components/ui/Glyph';
  * import endpoint needed. On success we bounce to the editor for the
  * freshly-created copy so the user can tweak names.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getUserId } from '../utils/userId';
 import EventPill from '../components/EventPill';
@@ -26,7 +26,8 @@ interface PackNpc {
 }
 interface Pack {
   packId: string;
-  ownerUserId: string;
+  isMine?: boolean;
+  ownerUserId?: string; // Older servers only.
   name: string;
   npcs: PackNpc[];
 }
@@ -44,23 +45,32 @@ const PERSONALITY_LABEL: Record<string, string> = {
 };
 
 export default function CompanyPackView() {
-  const navigate = useNavigate();
   const { packId } = useParams<{ packId: string }>();
+  return <SharedRoster key={packId} packId={packId} />;
+}
+
+function SharedRoster({ packId }: { packId?: string }) {
+  const navigate = useNavigate();
   const [pack, setPack] = useState<Pack | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importErr, setImportErr] = useState<string | null>(null);
 
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!packId) return;
     const ctrl = new AbortController();
     setPack(null);
     setErr(null);
-    fetch('/api/company-pack/' + encodeURIComponent(packId), {signal:ctrl.signal})
+    fetch('/api/company-pack/' + encodeURIComponent(packId), { signal: ctrl.signal, headers: { 'X-User-Id': getUserId() } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d) => {
-        if (!d.pack || !Array.isArray(d.pack.npcs)) throw new Error();
+        if (d.pack?.packId !== packId || !Array.isArray(d.pack.npcs)) throw new Error();
         if (!ctrl.signal.aborted) setPack(d.pack);
       })
       .catch((e) => {
@@ -69,7 +79,7 @@ export default function CompanyPackView() {
     return ()=>ctrl.abort();
   }, [packId, retry]);
 
-  const isMine = pack && pack.ownerUserId === getUserId();
+  const isMine = pack && (pack.isMine ?? (pack.ownerUserId === getUserId()));
 
   async function importCopy() {
     if (!pack || importing) return;
@@ -81,29 +91,30 @@ export default function CompanyPackView() {
         headers: { 'Content-Type': 'application/json', 'X-User-Id': getUserId() },
         body: JSON.stringify({
           // Mark as a copy so the user can tell it apart in their list.
-          name: `${pack.name} (副本)`.slice(0, 32),
+          name: pack.name.slice(0, 27).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + ' (副本)',
           npcs: pack.npcs.map((n) => ({
             name: n.name,
+            ...(n.avatar ? { avatar: n.avatar } : {}),
             ...(n.role ? { role: n.role } : {}),
             ...(n.personality ? { personality: n.personality } : {}),
           })),
         }),
       });
       if (!r.ok) {
-        const j = await r.json().catch(() => ({}));
-        throw new Error(j.error ?? `HTTP ${r.status}`);
+        setImportErr(r.status === 429 ? '已存满 5 个主题包，请先腾出一个位置。' : '暂时无法保存副本，请稍后重试。');
+        return;
       }
       const j = await r.json();
-      navigate(`/company-pack/edit/${j.pack.packId}`);
-    } catch (e) {
-      setImportErr(String(e instanceof Error ? e.message : e));
+      if (alive.current) navigate(`/company-pack/edit/${j.pack.packId}`);
+    } catch {
+      setImportErr('未收到保存结果，请先在大厅确认副本是否已创建。');
     } finally {
       setImporting(false);
     }
   }
 
   return (
-    <div style={{
+    <div className="oz-company" style={{
       minHeight: '100vh', padding: '32px 16px',
       color: 'rgba(255,255,255,0.92)',
       background:
@@ -225,7 +236,7 @@ export default function CompanyPackView() {
             </button>
 
             {importErr && (
-              <div style={{
+              <div role="alert" style={{
                 marginTop: 10, padding: '6px 10px', borderRadius: 6,
                 background: 'rgba(255,79,87,0.12)', color: '#ff4f57',
                 fontSize: 11, border: '1px solid rgba(255,79,87,0.32)',

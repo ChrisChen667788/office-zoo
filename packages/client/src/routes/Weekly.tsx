@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import EventPill from '../components/EventPill';
 import WeeklyShareCardModal from '../components/WeeklyShareCardModal';
+import { readPreferences } from '../utils/weeklyPreferences';
 import { getUserId } from '../utils/userId';
 import {
   copyABCompareShareCardToClipboard,
@@ -85,6 +86,7 @@ export default function Weekly() {
   const [copiedStyle, setCopiedStyle] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   // v6.5.2 — self-tuning preferences. 自启动时从 server 拉, 点赞后实时更新
+  const [liking, setLiking] = useState(false);
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [likedJustNow, setLikedJustNow] = useState<string | null>(null);
   // v6.6 — A/B 对比 modal state
@@ -99,12 +101,12 @@ export default function Weekly() {
   useEffect(() => {
     fetch('/api/weekly/styles')
       .then((r) => r.json() as Promise<{ styles: StyleSpec[] }>)
-      .then((d) => setStyleSpecs(d.styles))
+      .then((d) => setStyleSpecs(d.styles.filter(x => x && Object.hasOwn(STYLE_COLOR, x.id))))
       .catch(() => setStyleSpecs([]));
     // v6.5.2 — fetch user prefs on mount, so the "你最爱的: X" chip shows
     // immediately on page load (before any generate).
     fetch('/api/weekly/preferences', { headers: { 'X-User-Id': myId } })
-      .then((r) => r.json() as Promise<Preferences>)
+      .then(readPreferences)
       .then(setPrefs)
       .catch(() => setPrefs(null));
   }, [myId]);
@@ -127,8 +129,10 @@ export default function Weekly() {
       const json = await resp.json() as {
         results?: StyleResult[]; error?: string; tuning?: TuningInfo | null;
       };
-      if (!resp.ok || !json.results) {
-        setErr(json.error ?? '生成失败 — 请稍后再试');
+      if (!resp.ok || !Array.isArray(json.results) || !json.results.length ||
+          !json.results.every(row => row && Object.hasOwn(STYLE_COLOR, row.style) &&
+            typeof row.text === 'string' && typeof row.label === 'string' && typeof row.emoji === 'string')) {
+        setErr(typeof json.error === 'string' ? json.error : '未能读取生成结果，请稍后重试。');
       } else {
         setResults(json.results);
         setTuning(json.tuning ?? null);
@@ -145,7 +149,9 @@ export default function Weekly() {
       await navigator.clipboard.writeText(text);
       setCopiedStyle(style);
       setTimeout(() => setCopiedStyle(null), 1800);
-    } catch { /* silent */ }
+    } catch {
+      setErr('复制失败，请选中文字后手动复制。');
+    }
   };
 
   /** v6.6 — open A/B compare: fetch boosted + plain versions of same
@@ -185,17 +191,22 @@ export default function Weekly() {
   /** v6.5.2 — give one upvote to a style. Server bumps user counts;
    *  next generate will boost dominant style's temperature + prompt. */
   const likeStyle = async (style: 'alibaba' | 'pua' | 'posh' | 'direct') => {
+    if (liking) return;
+    setLiking(true);
+    setErr(null);
     try {
       const resp = await fetch('/api/weekly/like', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-User-Id': myId },
         body: JSON.stringify({ style }),
       });
-      const json = await resp.json() as Preferences;
+      const json = await readPreferences(resp);
       setPrefs(json);
       setLikedJustNow(style);
       setTimeout(() => setLikedJustNow(null), 1800);
-    } catch { /* silent */ }
+    } catch {
+      setErr('未确认点赞结果，请先检查偏好再试。');
+    } finally { setLiking(false); }
   };
 
   return (
@@ -278,7 +289,7 @@ export default function Weekly() {
               {busy ? '正在写四种版本…' : '生成四个版本'}
             </button>
             {err && (
-              <div className="text-center text-[11px] text-rose-300/85 mt-2">{err}</div>
+              <div role="alert" className="oz-pref-alert">{err}</div>
             )}
             <div className="text-[10px] text-white/35 mt-2 text-center">
               每份调用模型 4 次，每小时最多 5 份。
@@ -379,7 +390,7 @@ export default function Weekly() {
                       </div>
                       {/* v6.5.2 — like button (left) + copy (right) */}
                       <button
-                        onClick={() => likeStyle(r.style)}
+                        disabled={liking} onClick={() => likeStyle(r.style)}
                         className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition active:scale-95"
                         style={{
                           background: likedJustNow === r.style

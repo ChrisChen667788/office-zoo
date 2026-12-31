@@ -14,9 +14,11 @@
  * Same atomic load/save shape as banwei.ts + hotQuotes.ts.
  */
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { promises as fs } from 'node:fs';
 import * as crypto from 'node:crypto';
 import * as path from 'node:path';
+import { writeJsonAtomic } from '../utils/atomicJson';
 import { DATA_DIR } from '../utils/dataDir';
 
 const DATA_FILE = path.join(DATA_DIR, 'companyPacks.json');
@@ -55,40 +57,71 @@ interface Store {
   packs: Record<string, CompanyPack>;
 }
 
-let cache: Store | null = null;
+// Single-process JSON store. Serialize the entire read/check/rename, including
+// the per-user limit. Readers see only the last successful rename.
+let pending = Promise.resolve();
+function serialize(next: () => Promise<void>): Promise<void> {
+  const write = pending.then(next);
+  pending = write.catch(() => {});
+  return write;
+}
+
+function unavailable(): never {
+  throw new HTTPException(503, {
+    res: Response.json({ error: 'pack storage unavailable' }, { status: 503 }),
+  });
+}
 
 async function load(): Promise<Store> {
-  if (cache) return cache;
+  let raw: string;
   try {
-    const raw = await fs.readFile(DATA_FILE, 'utf8');
-    cache = JSON.parse(raw) as Store;
-    if (!cache || typeof cache.packs !== 'object') cache = { packs: {} };
-  } catch { cache = { packs: {} }; }
-  return cache;
+    raw = await fs.readFile(DATA_FILE, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { packs: {} };
+    return unavailable();
+  }
+  // Never replace unreadable or malformed user data with an empty store.
+  try {
+    const data: Store = JSON.parse(raw);
+    if (!data?.packs || typeof data.packs !== 'object' || Array.isArray(data.packs)) return unavailable();
+    for (const [id, p] of Object.entries(data.packs)) {
+      if (!/^[a-f0-9]{12}$/.test(id) || p?.packId !== id ||
+          typeof p.name !== 'string' || !p.name.trim() ||
+          typeof p.ownerUserId !== 'string' || !p.ownerUserId ||
+          !Number.isSafeInteger(p.createdAt) || !Number.isSafeInteger(p.updatedAt) ||
+          !validateNpcs(p.npcs)) return unavailable();
+    }
+    return data;
+  } catch {
+    return unavailable();
+  }
 }
 
 async function save(s: Store): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  // Atomic-rename — same trick as the other persistence routes. Avoids
-  // a half-written file if the server gets killed mid-write.
-  const tmp = `${DATA_FILE}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(s, null, 2), 'utf8');
-  await fs.rename(tmp, DATA_FILE);
+  try {
+    await writeJsonAtomic(DATA_FILE, s);
+  } catch {
+    unavailable();
+  }
+}
+
+function lookup(s: Store, id: string): CompanyPack | undefined {
+  return Object.hasOwn(s.packs, id) ? s.packs[id] : undefined;
 }
 
 /** v6.37 P3 — test helper to drop the in-memory + disk store. Exported
  *  for use in routes/__tests__/companyPack.test.ts only. */
 export async function clearCompanyPacksForTest(): Promise<void> {
-  cache = { packs: {} };
+  await pending;
   try { await fs.unlink(DATA_FILE); } catch { /* missing is fine */ }
 }
 
 /** v6.37 P4 — engine-side read accessor. Returns a snapshot of the
- *  pack (or null when packId is unknown) without exposing the cache
+ *  pack (or null when packId is unknown) without exposing the store
  *  reference, so the engine can't mutate persisted state by accident. */
 export async function getCompanyPackById(packId: string): Promise<CompanyPack | null> {
   const store = await load();
-  const p = store.packs[packId];
+  const p = lookup(store, packId);
   return p ? { ...p, npcs: p.npcs.map((n) => ({ ...n })) } : null;
 }
 
@@ -134,6 +167,12 @@ function validateNpcs(raw: unknown): CompanyNpc[] | null {
 
 export const companyPackRoutes = new Hono();
 
+companyPackRoutes.use('*', async (c, next) => {
+  c.header('Cache-Control', 'no-store');
+  if (c.req.method === 'POST' || c.req.method === 'DELETE') return serialize(next);
+  await next();
+});
+
 /**
  * POST /api/company-pack
  * Body: { packId?, name, npcs: [{name, role?, personality?}] }
@@ -144,8 +183,13 @@ companyPackRoutes.post('/', async (c) => {
   const userId = (c.req.header('x-user-id') ?? '').slice(0, 64);
   if (!userId) return c.json({ error: 'X-User-Id required' }, 400);
   const body = await c.req.json().catch(() => ({})) as {
-    packId?: string; name?: unknown; npcs?: unknown;
+    packId?: string; name?: unknown; npcs?: unknown; expectedUpdatedAt?: number;
   };
+  if (!body || typeof body !== 'object' ||
+      (body.packId !== undefined && (typeof body.packId !== 'string' || !body.packId)) ||
+      (body.expectedUpdatedAt !== undefined && (!body.packId || !Number.isSafeInteger(body.expectedUpdatedAt)))) {
+    return c.json({ error: 'invalid pack or revision' }, 400);
+  }
   const name = trimStr(body.name, PACK_NAME_MAX);
   if (!name || name.length < PACK_NAME_MIN) {
     return c.json({ error: 'name required (1-32 chars)' }, 400);
@@ -159,10 +203,14 @@ companyPackRoutes.post('/', async (c) => {
   const now = Date.now();
 
   if (body.packId) {
-    const existing = store.packs[body.packId];
+    const existing = lookup(store, body.packId);
     if (!existing) return c.json({ error: 'pack not found' }, 404);
     if (existing.ownerUserId !== userId) return c.json({ error: 'forbidden' }, 403);
-    const updated: CompanyPack = { ...existing, name, npcs, updatedAt: now };
+    // Old clients may omit the revision. Current clients send the one they read.
+    if (body.expectedUpdatedAt !== undefined && existing.updatedAt !== body.expectedUpdatedAt) {
+      return c.json({ error: 'pack changed' }, 409);
+    }
+    const updated: CompanyPack = { ...existing, name, npcs, updatedAt: Math.max(now, existing.updatedAt + 1) };
     store.packs[body.packId] = updated;
     await save(store);
     return c.json({ pack: updated });
@@ -211,9 +259,12 @@ companyPackRoutes.get('/mine', async (c) => {
 companyPackRoutes.get('/:packId', async (c) => {
   const packId = c.req.param('packId');
   const store = await load();
-  const pack = store.packs[packId];
+  const pack = lookup(store, packId);
   if (!pack) return c.json({ error: 'pack not found' }, 404);
-  return c.json({ pack });
+  const { name, npcs, createdAt, updatedAt } = pack;
+  // The browser identity is used for writes. Never include it in a share.
+  return c.json({ pack: { packId, name, npcs: validateNpcs(npcs)!, createdAt, updatedAt,
+    isMine: pack.ownerUserId === c.req.header('x-user-id') } });
 });
 
 /**
@@ -230,9 +281,13 @@ companyPackRoutes.delete('/:packId', async (c) => {
   if (!userId) return c.json({ error: 'X-User-Id required' }, 400);
   const packId = c.req.param('packId');
   const store = await load();
-  const pack = store.packs[packId];
+  const pack = lookup(store, packId);
   if (!pack) return c.json({ error: 'pack not found' }, 404);
   if (pack.ownerUserId !== userId) return c.json({ error: 'forbidden' }, 403);
+  const expected = c.req.query('expectedUpdatedAt');
+  if (expected !== undefined && String(pack.updatedAt) !== expected) {
+    return c.json({ error: 'pack changed' }, 409);
+  }
   delete store.packs[packId];
   await save(store);
   const remaining = Object.values(store.packs).filter((p) => p.ownerUserId === userId).length;

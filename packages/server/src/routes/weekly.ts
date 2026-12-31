@@ -26,7 +26,7 @@ import { createRateLimiter } from '../utils/rateLimit';
 import { logger } from '../utils/logger';
 import { clientIp } from '../utils/clientIp';
 import {
-  recordLike, getCounts, getEvents, dominantStyle, clearPreferences,
+  recordLike, getCounts, getPreferences, dominantStyle, clearPreferences,
   type WeeklyStyle as PrefStyle,
 } from '../services/weeklyPreferenceStore';
 import { chatModel } from '../utils/aiClient';
@@ -232,16 +232,16 @@ weeklyRoutes.post('/like', async (c) => {
 });
 
 weeklyRoutes.get('/preferences', async (c) => {
+  c.header('Cache-Control', 'no-store');
   const userId = (c.req.header('x-user-id') ?? '').slice(0, 64);
   if (!userId || userId.length < 8) {
     return c.json({
       counts: { alibaba: 0, pua: 0, posh: 0, direct: 0 },
-      dominantStyle: null, events: [], recent: null,
+      dominantStyle: null, dominantLabel: null, total: 0, events: [], recent: null,
     });
   }
-  const counts = await getCounts(userId);
+  const { counts, events } = await getPreferences(userId);
   const dom = dominantStyle(counts);
-  const events = await getEvents(userId);
 
   // v6.6.2 — "近 30 天" dominant 计算。
   // 思路: 从 events 数组按 ts 过滤最近 30d (= 30 * 24 * 3600 * 1000 ms),

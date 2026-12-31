@@ -1,6 +1,6 @@
 ![OFFICE ZOO · Six coworkers. Who’s bluffing?](assets/showcase/cover-en.jpg)
 
-[Play locally](#play-locally) · [中文](README.md) · [Stable v6.171.1](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.1) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [MIT](LICENSE)
+[Play locally](#play-locally) · [中文](README.md) · [Stable v6.171.2](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.2) · [ModelScope](https://modelscope.cn/models/haozi667788/office-zoo) · [MIT](LICENSE)
 
 # OFFICE ZOO · After Hours
 
@@ -21,7 +21,9 @@ npm run dev
 
 Open [localhost:5173](http://localhost:5173). Once the lobby connects, click **Play with six** on a fresh local install. You can watch the entire game. To join the first discussion, choose **占座当鼠人** while everyone is moving, then pick an empty seat. Miss the timer and the AI covers for you.
 
-Choose **Customize** to change the headcount or create a fictional team. With a model configured, the lobby highlights HR negotiation first. You can still choose Classic. Some controls and most guides are in Chinese. [Download the tagged source](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.1.zip) · [Setup guide](docs/DEPLOY.md)
+Refresh an immersive game to return to the same room while it’s still available. Open a shared roster to play with that cast or save a copy with the original avatars. [What changed](docs/CHANGELOG.md)
+
+Choose **Customize** to change the headcount or create a fictional team. With a model configured, the lobby highlights HR negotiation first. You can still choose Classic. Some controls and most guides are in Chinese. [Download the tagged source](https://github.com/ChrisChen667788/office-zoo/archive/refs/tags/v6.171.2.zip) · [Setup guide](docs/DEPLOY.md)
 
 ## You’re Lisa. What’s your opening line?
 

@@ -44,6 +44,13 @@ import ModelStatusBanner from '../components/ModelStatusBanner';
 // without it the previous 8→10 jump skipped the natural increment.
 // v6.56 — 11/12 added so 内审专员(MEDIUM, 11+) + 销售冠军(ADVENTURER, 12)
 // rosters can actually spawn (their night skills are wired server-side).
+type Roster = { packId: string; name: string; npcs: unknown[] };
+function validRoster(value: unknown): value is Roster {
+  const p = value as Partial<Roster> | undefined;
+  return typeof p?.packId === 'string' && /^[a-f0-9]{12}$/.test(p.packId)
+    && typeof p.name === 'string' && Array.isArray(p.npcs) && p.npcs.length >= 6 && p.npcs.length <= 12;
+}
+
 const PLAYER_COUNTS = [6, 8, 9, 10, 11, 12] as const;
 type GameMode = 'classic' | 'immersive' | 'fired' | 'talkshow' | 'dual';
 
@@ -158,39 +165,48 @@ export default function Landing() {
   // 给模式卡让出首屏注意力,减少 hero 区可点元素堆叠。
   const [moreOpen, setMoreOpen] = useState(false);
   // v6.37 P4 — chosen 公司主题包 id (null = default AI_NAMES roster).
-  // Lazy-loaded from /api/company-pack/mine after the user gesture, so
-  // anonymous landings don't pay the extra fetch.
+  // A delayed personal list must not replace a roster loaded from a shared link.
   const [companyPackId, setCompanyPackId] = useState<string | null>(null);
-  const [companyPacks, setCompanyPacks] = useState<Array<{ packId: string; name: string; npcs: unknown[] }> | null>(null);
+  const [companyPacks, setCompanyPacks] = useState<Roster[] | null>(null);
+  const [ownedIds, setOwnedIds] = useState<string[]>([]);
+  const [mineFailed, setMineFailed] = useState(false);
+  const [mineRetry, setMineRetry] = useState(0);
+  const [sharedFailed, setSharedFailed] = useState(false);
+  const [sharedRetry, setSharedRetry] = useState(0);
   useEffect(() => {
-    fetch('/api/company-pack/mine', { headers: { 'X-User-Id': getUserId() } })
+    const ctrl = new AbortController();
+    fetch('/api/company-pack/mine', { signal: ctrl.signal, headers: { 'X-User-Id': getUserId() } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d) => setCompanyPacks(prev => [...(d.packs ?? []), ...(prev ?? []).filter(p=>!d.packs?.some((x:{packId:string})=>x.packId===p.packId))]))
-      .catch(() => setCompanyPacks([]));
-  }, []);
+      .then(({ packs }) => {
+        if (!Array.isArray(packs) || !packs.every(validRoster)) throw new Error();
+        if (ctrl.signal.aborted) return;
+        setCompanyPacks(prev => [...packs, ...(prev ?? []).filter(p => !packs.some(x => x.packId === p.packId))]);
+        setOwnedIds(packs.map(p => p.packId));
+        setMineFailed(false);
+      })
+      .catch(() => { if (!ctrl.signal.aborted) setMineFailed(true); });
+    return () => ctrl.abort();
+  }, [mineRetry]);
 
-  // v6.38 P4 — accept ?pack=<id> from a shared CompanyPackView "直接开局"
-  // link. Fetch that pack and merge it into the picker (deduped), then
-  // auto-select it so the next "进入" plays with the shared roster
-  // WITHOUT the user having to import a personal copy first. This is the
-  // flow that groups coworkers under one packId for the pack leaderboard.
   useEffect(() => {
     const shared = new URLSearchParams(window.location.search).get('pack');
     if (!shared || !/^[0-9a-f]{12}$/.test(shared)) return;
-    fetch(`/api/company-pack/${shared}`)
+    const ctrl = new AbortController();
+    setCompanyPackId(shared);
+    setSetup(true);
+    setMode('classic');
+    setSharedFailed(false);
+    fetch(`/api/company-pack/${shared}`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d) => {
-        const p = d.pack as { packId: string; name: string; npcs: unknown[] };
-        setCompanyPacks((prev) => {
-          const list = prev ?? [];
-          return list.some((x) => x.packId === p.packId) ? list : [...list, p];
-        });
-        setCompanyPackId(p.packId);
-        setMode('classic');
-        setSetup(true);
+      .then(({ pack }) => {
+        if (!validRoster(pack) || pack.packId !== shared) throw new Error();
+        if (ctrl.signal.aborted) return;
+        setCompanyPacks(prev => [...(prev ?? []).filter(x => x.packId !== shared), pack]);
+        setPlayerCount(prev => prev > pack.npcs.length ? 6 : prev);
       })
-      .catch(() => { /* bad link — just ignore, default roster */ });
-  }, []);
+      .catch(() => { if (!ctrl.signal.aborted) setSharedFailed(true); });
+    return () => ctrl.abort();
+  }, [sharedRetry]);
   const { socket, connected } = useSocket();
   // Track the mode the user most recently requested. Captured at click-time
   // so the game:created handler never races with subsequent setMode() calls
@@ -300,6 +316,7 @@ export default function Landing() {
     ['tag','今日挑战','/fired/daily-challenge'],['vote','人气榜单','/character-votes'],['people','我的档案','/profile/me'],['clock','周年回顾','/anniversary']
   ] as const
   const roster = companyPacks?.find(p=>p.packId===companyPackId)
+  const waitingForPack = !!companyPackId && !roster;
   const invalid = !!roster && roster.npcs.length < playerCount
   const openRules = () => { markRulesSeen(); setNewVisitor(false); setRulesOpen(true) }
   useEffect(() => {
@@ -425,6 +442,16 @@ export default function Landing() {
           <div className="oz-choice" role="group" aria-label="公司主题包"><button disabled={isCreating} aria-pressed={!companyPackId} onClick={()=>setCompanyPackId(null)}>默认阵容</button>
             {companyPacks?.map(p=><button disabled={isCreating||p.npcs.length<playerCount} key={p.packId} aria-pressed={companyPackId===p.packId} onClick={()=>setCompanyPackId(p.packId)}>{p.name} · {p.npcs.length} 人</button>)}
             <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}>＋ 创建主题包</button></div>
+          {ownedIds.length > 0 && <details className="oz-manage">
+            <summary>管理我的主题包</summary>
+            {companyPacks?.filter(p => ownedIds.includes(p.packId)).map(p =>
+              <button key={p.packId} className="oz-reload" disabled={isCreating}
+                onClick={() => navigate('/company-pack/edit/' + p.packId)}>编辑 · {p.name}</button>)}
+          </details>}
+          {mineFailed && <p role="status">个人名单暂时无法读取。<button className="oz-reload" onClick={() => setMineRetry(n => n + 1)}>重试加载我的主题包</button></p>}
+          {waitingForPack && (sharedFailed
+            ? <p role="alert">分享名单不可用。请重试或选择默认阵容。<button className="oz-reload" onClick={() => setSharedRetry(n => n + 1)}>重试分享名单</button></p>
+            : <p role="status">正在读取分享名单…</p>)}
           {zh && !companyPackId && <button type="button" className="oz-public-toggle" role="switch"
             aria-checked={audienceTopics} disabled={isCreating} aria-label="本局公开提问"
             aria-describedby="oz-audience-info" onClick={() => setAudienceTopics(v => !v)}>
@@ -432,7 +459,7 @@ export default function Landing() {
             <i aria-hidden="true" />
           </button>}
           {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}
-          <button className="oz-main" disabled={!connected||invalid||isCreating} onClick={()=>{if(needsKey&&!presetOnly)setSetup(false);setError('');handleStart('classic')}}>{!connected?'等待连接…':isCreating?'创建中…':presetOnly?'用预设台词开局':needsKey?'配置模型':'开始对局'}<Glyph name="next"/></button>
+          <button className="oz-main" disabled={!connected||waitingForPack||invalid||isCreating} onClick={()=>{if(needsKey&&!presetOnly)setSetup(false);setError('');handleStart('classic')}}>{!connected?'等待连接…':isCreating?'创建中…':presetOnly?'用预设台词开局':needsKey?'配置模型':'开始对局'}<Glyph name="next"/></button>
         </div>
       </Sheet>}
       <RulesModal open={rulesOpen} onClose={()=>setRulesOpen(false)}/>
