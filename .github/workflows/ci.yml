@@ -30,4 +30,5 @@ jobs:
       - run: npm run secret-scan
       - run: npm run typecheck
       - run: npm test
+      - run: node scripts/check-server-restart.cjs
       - run: npm run build

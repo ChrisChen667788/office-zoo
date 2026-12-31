@@ -13,7 +13,7 @@
  *     • topRats                     — Top 5 rat names by appearance count
  *
  *   Counts live in module-level mutable state — bumped from socket /
- *   engine event handlers (see below). Reset to 0 on server restart;
+ *   engine event handlers (see below). Only activeGames resets on restart;
  *   no DB to keep the route LLM-free + cheap. Future v7 could promote
  *   to pgvector + cron snapshot.
  *
@@ -32,7 +32,9 @@ import { writeJsonAtomic } from '../utils/atomicJson';
 // to stats.json so server restart doesn't reset spectator metrics.
 const DATA_FILE = path.join(DATA_DIR, 'stats.json');
 const FLUSH_INTERVAL_MS = 60_000;
-let dirtySinceLastFlush = false;
+let revision = 0;
+let savedRevision = 0;
+let canPersist = true;
 let flushTimer: NodeJS.Timeout | null = null;
 
 // ── In-memory counters (server-lifetime) ───────────────────────────
@@ -73,28 +75,53 @@ interface Persisted {
   perUserLeakQuotes: Array<[string, number]>;
 }
 
+function count(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('invalid count');
+  return value;
+}
+
+function pairs(value: unknown): Map<string, number> {
+  if (value === undefined) return new Map();
+  if (!Array.isArray(value)) throw new Error('invalid tally');
+  const result = new Map<string, number>();
+  for (const item of value) {
+    if (!Array.isArray(item) || item.length !== 2 || typeof item[0] !== 'string' || result.has(item[0])) {
+      throw new Error('invalid entry');
+    }
+    result.set(item[0], count(item[1]));
+  }
+  return result;
+}
+
 export async function loadCountersFromDisk(): Promise<void> {
   try {
-    const raw = await fs.readFile(DATA_FILE, 'utf8');
-    const p = JSON.parse(raw) as Partial<Persisted>;
-    counters.totalGames = p.totalGames ?? 0;
-    counters.totalPlayersSpawned = p.totalPlayersSpawned ?? 0;
-    counters.totalSpeeches = p.totalSpeeches ?? 0;
-    counters.totalLeaks = p.totalLeaks ?? 0;
-    counters.totalLeakQuotes = p.totalLeakQuotes ?? 0;
-    counters.ratAppearances = new Map(p.ratAppearances ?? []);
-    counters.perUserLeaks = new Map(p.perUserLeaks ?? []);
-    counters.perUserLeakQuotes = new Map(p.perUserLeakQuotes ?? []);
-    // activeGames NOT restored — restart drops live game state, so
-    // any "active" claim from the prior process would be a lie.
-    counters.activeGames = 0;
-  } catch {
-    // ENOENT on first boot — silent. Counters stay at module init.
+    const p = JSON.parse(await fs.readFile(DATA_FILE, 'utf8'));
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('invalid snapshot');
+    // Parse the entire snapshot before changing any live counter.
+    Object.assign(counters, {
+      totalGames: count(p.totalGames),
+      totalPlayersSpawned: count(p.totalPlayersSpawned),
+      totalSpeeches: count(p.totalSpeeches),
+      totalLeaks: count(p.totalLeaks),
+      totalLeakQuotes: count(p.totalLeakQuotes),
+      ratAppearances: pairs(p.ratAppearances),
+      perUserLeaks: pairs(p.perUserLeaks),
+      perUserLeakQuotes: pairs(p.perUserLeakQuotes),
+      activeGames: 0,
+    });
+    canPersist = true;
+    savedRevision = revision;
+  } catch (error) {
+    canPersist = (error as NodeJS.ErrnoException).code === 'ENOENT';
+    if (!canPersist) console.warn('[stats] unreadable stats.json preserved; repair and restart to resume saving');
   }
 }
 
-async function flushToDisk(): Promise<void> {
-  if (!dirtySinceLastFlush) return;
+export async function flushCounters(): Promise<boolean> {
+  if (!canPersist) return false;
+  if (revision === savedRevision) return true;
+  const snapshotRevision = revision;
   const payload: Persisted = {
     totalGames: counters.totalGames,
     totalPlayersSpawned: counters.totalPlayersSpawned,
@@ -107,26 +134,29 @@ async function flushToDisk(): Promise<void> {
   };
   try {
     await writeJsonAtomic(DATA_FILE, payload);
-    dirtySinceLastFlush = false;
-  } catch { /* disk write failed — counters still in memory */ }
-}
-
-/** Idempotent — call once on server boot. Loads counters + arms a
- *  periodic flush timer. SIGINT/SIGTERM handlers also flush on exit. */
-export function initStatsPersistence(): void {
-  if (flushTimer) return;
-  void loadCountersFromDisk();
-  flushTimer = setInterval(() => void flushToDisk(), FLUSH_INTERVAL_MS);
-  flushTimer.unref?.();
-  // Best-effort on graceful shutdown — synchronous is impossible with
-  // fs.promises so we do an async flush and hope the event loop gets
-  // a tick. Most platforms give us ~1s before SIGKILL.
-  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-    process.once(sig, () => { void flushToDisk(); });
+    savedRevision = snapshotRevision;
+    return true;
+  } catch {
+    console.warn('[stats] failed to save stats.json; changes still pending');
+    return false;
   }
 }
 
-function markDirty(): void { dirtySinceLastFlush = true; }
+// Load before either listener accepts requests. The process entry point owns signals.
+export async function initStatsPersistence(): Promise<void> {
+  if (flushTimer) return;
+  await loadCountersFromDisk();
+  flushTimer = setInterval(() => void flushCounters(), FLUSH_INTERVAL_MS);
+  flushTimer.unref();
+}
+
+export async function stopStatsPersistence(): Promise<boolean> {
+  if (flushTimer) clearInterval(flushTimer);
+  flushTimer = null;
+  return flushCounters();
+}
+
+function markDirty(): void { revision++; }
 
 /* ── Public mutators (call from engine / socket) ────────────────── */
 
@@ -175,6 +205,8 @@ export function getPerUserLeakQuotes(userId: string): number {
 /** v6.32 P4 — test-only reset. Vitest fixtures call this in beforeEach
  *  so test order doesn't matter. Production code never calls it. */
 export function clearCountersForTest(): void {
+  revision = savedRevision = 0;
+  canPersist = true;
   counters.totalGames = 0;
   counters.activeGames = 0;
   counters.totalPlayersSpawned = 0;

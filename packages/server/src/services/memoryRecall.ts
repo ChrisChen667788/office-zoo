@@ -38,7 +38,7 @@ export interface RecallQuery {
   /** Free-text query that gets embedded for cosine search. Often the
    *  current speech context or "who I'm reacting to" sentence. */
   query: string;
-  /** Optional narrowing — limit to memories about a specific human. */
+  /** Owner scope. Missing or empty IDs only read unowned rows. */
   targetUserId?: string | null;
   /** Optional narrowing — limit to memories about a specific AI player. */
   targetPlayerId?: string | null;
@@ -111,9 +111,12 @@ export async function recallMemories(q: RecallQuery): Promise<RecalledMemory[]> 
   const pool = getPool();
   const filters: string[] = ['agent_archetype = $1'];
   const params: unknown[] = [q.agentArchetype];
-  if (q.targetUserId !== undefined && q.targetUserId !== null) {
+  if (q.targetUserId) {
     filters.push(`target_user_id = $${params.length + 1}`);
     params.push(q.targetUserId);
+  } else {
+    // Same boundary as reflectionLoop. There is no all-user game context.
+    filters.push('target_user_id IS NULL');
   }
   if (q.targetPlayerId !== undefined && q.targetPlayerId !== null) {
     filters.push(`target_player_id = $${params.length + 1}`);

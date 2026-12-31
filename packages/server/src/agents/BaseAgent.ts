@@ -834,7 +834,7 @@ export class BaseAgent {
       try {
         // v5.8.2 — when we know the spectator, narrow recall to memories
         // tagged with THEIR user_id (chunky-style). Anonymous spectators
-        // fall through to global archetype recall (v5.8.1 behaviour).
+        // can only recall entries without a spectator ID.
         const recalled = await recallMemories({
           agentArchetype: this.personality,
           targetUserId: this.spectatorUserId ?? undefined,

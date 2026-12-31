@@ -243,6 +243,32 @@ describe('POST /api/memory/forget 鉴权', () => {
     expect(adminTokenMatches('', '')).toBe(false);
   });
 
+  it('invalid, empty or misspelled filters must never be widened into a delete', async () => {
+    process.env.MEMORY_ADMIN_TOKEN = 'admin-token-for-tests-0123456789';
+    for (const headers of [{ 'X-User-Id': 'me-abcdefgh1234' }, { 'X-Admin-Token': process.env.MEMORY_ADMIN_TOKEN }] as Record<string, string>[]) {
+      for (const body of ['', '{', 'null', '[]', 'false', '{"gameId":""}', '{"archetype":"  "}', '{"kind":"typo"}',
+        '{"targetUserId":null}', '{"gameID":"game"}', '{"clearCache":true}', '{"archetype":[]}', '{"clearCache":"true"}']) {
+        const res = await memoryRoutes.request('/forget', {
+          method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body,
+        });
+        expect(res.status, body).toBe(400);
+        expect(queries).toHaveLength(0);
+      }
+    }
+  });
+
+  it('an invalid request can be retried without broadening the requested scope', async () => {
+    const headers = { 'X-User-Id': 'me-abcdefgh1234' };
+    expect((await post({ kind: null }, headers)).status).toBe(400);
+    expect((await memoryRoutes.request('/forget?kind=event', {
+      method: 'POST', headers, body: '{}',
+    })).status).toBe(400);
+    const result = await post({ gameId: 'demo', kind: 'event', clearCache: true }, headers);
+    expect(await result.json()).toEqual({ deleted: 3, scope: 'scoped' });
+    expect(queries).toHaveLength(1);
+    expect(queries[0].params).toEqual(['demo', 'event', headers['X-User-Id']]);
+  });
+
   it('正确的管理员 token 可整库清空(保留合规兜底能力)', async () => {
     process.env.MEMORY_ADMIN_TOKEN = 'admin-token-for-tests-0123456789';
     const wrong = await post({}, { 'X-Admin-Token': 'admin-token-for-tests-0123456788' });

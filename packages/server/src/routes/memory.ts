@@ -10,7 +10,7 @@
  *
  * Endpoints:
  *   POST  /api/memory/forget    — DELETE by filters (any combo of archetype/
- *                                  gameId/kind); omit all = wipe everything
+ *                                  gameId/kind); only an explicit {} requests the full authorized scope
  *   GET   /api/memory/stats     — count by archetype; for the upcoming
  *                                  settings UI to show "you have N memories"
  *
@@ -22,6 +22,7 @@
  */
 
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { getPool, ensureSchema } from '../services/pgvectorClient';
 import { clearEmbeddingCache } from '../services/memoryEmbedder';
 import { logger } from '../utils/logger';
@@ -31,21 +32,31 @@ const memLog = logger.child({ route: 'memory' });
 
 export const memoryRoutes = new Hono();
 
-interface ForgetBody {
-  /** Limit deletion to memories belonging to this personality archetype. */
-  archetype?: string;
-  /** Limit deletion to memories sourced from a specific gameId. */
-  gameId?: string;
-  /** Limit deletion to a specific kind (event/belief/relationship). */
-  kind?: string;
-  /** v5.8.2 hook — limit to memories about a specific human userId.
-   *  v6.162: only honoured for admin requests; self-service uses X-User-Id. */
-  targetUserId?: string;
-  /** When true, also clears the in-process embedding LRU cache.
-   *  Mostly for testing — production deletes don't need it (cache
-   *  keys on text content, not memory rows). */
-  clearCache?: boolean;
+// Only an explicit {} can request the documented unfiltered deletion.
+// Unknown keys and malformed filters must never silently widen the operation.
+const scope = z.string().min(1).refine(v => v.trim() === v);
+const ForgetBody = z.object({
+  archetype: scope.optional(),
+  gameId: scope.optional(),
+  kind: z.enum(['event', 'belief', 'relationship']).optional(),
+  targetUserId: scope.optional(),
+  clearCache: z.boolean().optional(),
+}).strict().refine(v => Object.keys(v).length === 0 || Object.keys(v).some(k => k !== 'clearCache'));
+
+async function storageReady(): Promise<boolean> {
+  try {
+    await ensureSchema();
+    return true;
+  } catch {
+    memLog.warn('memory store unavailable');
+    return false;
+  }
 }
+
+memoryRoutes.use('*', async (c, next) => {
+  c.header('Cache-Control', 'no-store');
+  await next();
+});
 
 /** 常量时间比较,避免按响应时间逐字符猜 token。 */
 export function adminTokenMatches(given: string | undefined, expected: string | undefined): boolean {
@@ -58,22 +69,17 @@ export function adminTokenMatches(given: string | undefined, expected: string | 
 const USER_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 memoryRoutes.post('/forget', async (c) => {
-  let body: ForgetBody;
-  try {
-    body = await c.req.json() as ForgetBody;
-  } catch {
-    body = {};
-  }
-
   const isAdmin = adminTokenMatches(c.req.header('x-admin-token'), process.env.MEMORY_ADMIN_TOKEN);
-  if (!isAdmin) {
-    const selfId = c.req.header('x-user-id')?.trim() ?? '';
-    if (!USER_ID_RE.test(selfId)) {
-      return c.json({ error: 'forbidden', detail: 'bulk forget requires X-Admin-Token; self-service requires X-User-Id' }, 403);
-    }
-    body = { ...body, targetUserId: selfId };
+  const selfId = c.req.header('x-user-id')?.trim() ?? '';
+  if (!isAdmin && !USER_ID_RE.test(selfId)) {
+    return c.json({ error: 'forbidden', detail: 'bulk forget requires X-Admin-Token; self-service requires X-User-Id' }, 403);
   }
-  await ensureSchema();
+  const parsed = ForgetBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success || new URL(c.req.url).search) {
+    return c.json({ error: 'invalid forget filters; send a JSON object in the request body' }, 400);
+  }
+  const body = isAdmin ? parsed.data : { ...parsed.data, targetUserId: selfId };
+  if (!await storageReady()) return c.json({ error: 'memory unavailable' }, 503);
 
   const filters: string[] = [];
   const params: unknown[] = [];
@@ -99,7 +105,6 @@ memoryRoutes.post('/forget', async (c) => {
     const { rowCount } = await getPool().query(`DELETE FROM memory_entries ${where}`, params);
     if (body.clearCache) clearEmbeddingCache();
     memLog.info({
-      ...body,
       admin: isAdmin,
       deleted: rowCount,
       scope: filters.length ? 'scoped' : 'GLOBAL_WIPE',
@@ -112,7 +117,7 @@ memoryRoutes.post('/forget', async (c) => {
 });
 
 memoryRoutes.get('/stats', async (c) => {
-  await ensureSchema();
+  if (!await storageReady()) return c.json({ error: 'memory unavailable' }, 503);
   try {
     const { rows: byArchetype } = await getPool().query<{ archetype: string; count: number }>(
       `SELECT agent_archetype AS archetype, count(*)::int AS count
@@ -142,11 +147,11 @@ memoryRoutes.get('/stats', async (c) => {
  *  same composite signal recallMemories uses) and capped at 5 per
  *  archetype to keep payload light. */
 memoryRoutes.get('/beliefs', async (c) => {
-  await ensureSchema();
   const userId = c.req.query('userId');
   if (!userId || userId.length < 8 || userId.length > 64) {
     return c.json({ error: 'userId query param required (8-64 chars)' }, 400);
   }
+  if (!await storageReady()) return c.json({ error: 'memory unavailable' }, 503);
   try {
     const { rows } = await getPool().query<{
       agent_archetype: string;

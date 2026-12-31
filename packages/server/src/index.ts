@@ -28,7 +28,8 @@ import { dailyChallengeRoutes } from './routes/dailyChallenge';
 import { fortuneRoutes } from './routes/fortune';
 import { memoryRoutes } from './routes/memory';
 import { weeklyRoutes } from './routes/weekly';
-import { statsRoutes, initStatsPersistence } from './routes/stats';
+import { shutdown as closeDatabase } from './services/pgvectorClient';
+import { statsRoutes, initStatsPersistence, stopStatsPersistence } from './routes/stats';
 import { banweiRoutes } from './routes/banwei';
 import { leaderboardRoutes } from './routes/leaderboard';
 import { hotQuotesRoutes } from './routes/hotQuotes';
@@ -219,54 +220,85 @@ const listenHost = resolveListenHost(process.env, isHosted());
 const exposure = keyExposureWarning({ listenHost, hosted: isHosted(), keyMode: keyMode(), serverChatAvailable: serverChatAvailable() });
 if (exposure) logger.warn({ listenHost }, exposure);
 
-// HTTP server
-const mainServer = serve({ fetch: app.fetch, port, hostname: listenHost }, () => {
-  logger.info({ port, singlePort, listenHost }, 'HTTP server listening');
-});
+async function start(): Promise<void> {
+  await initStatsPersistence();
+  // HTTP server
+  const mainServer = serve({ fetch: app.fetch, port, hostname: listenHost }, () => {
+    logger.info({ port, singlePort, listenHost }, 'HTTP server listening');
+  });
 
-// v6.33 P5 — load persisted spectator counters + arm 60s flush timer.
-initStatsPersistence();
+  // v6.13 — sweep OG cache directory at boot + every hour, dropping files
+  // older than 7 days. Keeps the disk bounded as stats invalidations
+  // rotate cache keys over time. Cheap (dozens of files).
+  sweepOgCache(7).then((r) => logger.info(r, 'og cache swept at boot'));
+  const sweepTimer = setInterval(() => {
+    sweepOgCache(7).then((r) => logger.info(r, 'og cache hourly sweep'));
+  }, 60 * 60 * 1000);
 
-// v6.13 — sweep OG cache directory at boot + every hour, dropping files
-// older than 7 days. Keeps the disk bounded as stats invalidations
-// rotate cache keys over time. Cheap (dozens of files).
-sweepOgCache(7).then((r) => logger.info(r, 'og cache swept at boot'));
-setInterval(() => {
-  sweepOgCache(7).then((r) => logger.info(r, 'og cache hourly sweep'));
-}, 60 * 60 * 1000);
+  // WebSocket server — separate port in local dev, same server in single-port mode.
+  const httpServer: HttpServer = singlePort ? (mainServer as HttpServer) : createServer();
+  const io = new SocketServer(httpServer, {
+    // v6.162 — 握手按与 HTTP 相同的 Origin 规则放行(见 utils/originGuard)。
+    ...socketOriginOptions(),
+    maxHttpBufferSize: 10e6,
+    pingInterval: 30000,
+    pingTimeout: 120000, // 2 min timeout - AI speech generation can take 30-60s
+  });
 
-// WebSocket server — separate port in local dev, same server in single-port mode.
-const httpServer: HttpServer = singlePort ? (mainServer as HttpServer) : createServer();
-const io = new SocketServer(httpServer, {
-  // v6.162 — 握手按与 HTTP 相同的 Origin 规则放行(见 utils/originGuard)。
-  ...socketOriginOptions(),
-  maxHttpBufferSize: 10e6,
-  pingInterval: 30000,
-  pingTimeout: 120000, // 2 min timeout - AI speech generation can take 30-60s
-});
+  // v6.167 BYOK — 握手 auth.byok → socket.data.byok(所有 socket 模块共用)。
+  attachSocketByok(io);
+  setupSocketHandler(io);
+  // v0.9.3 — PvP room (worker vs human-HR) layered onto the same io
+  // instance. Uses `room:*` event namespace to stay clearly separate
+  // from `game:*` events that the main social-deduction engine owns.
+  setupFiredRoomHandler(io);
+  // v1.4.1 — squad mode (2-4 friends, LLM director writes 5-act sitcom)
+  setupSquadHandler(io);
 
-// v6.167 BYOK — 握手 auth.byok → socket.data.byok(所有 socket 模块共用)。
-attachSocketByok(io);
-setupSocketHandler(io);
-// v0.9.3 — PvP room (worker vs human-HR) layered onto the same io
-// instance. Uses `room:*` event namespace to stay clearly separate
-// from `game:*` events that the main social-deduction engine owns.
-setupFiredRoomHandler(io);
-// v1.4.1 — squad mode (2-4 friends, LLM director writes 5-act sitcom)
-setupSquadHandler(io);
-
-if (!singlePort) {
-  // v6.169.5 — WebSocket 服务器与 HTTP 服务器绑定相同地址
-  if (listenHost) {
-    httpServer.listen(wsPort, listenHost, () => {
-      logger.info({ wsPort, listenHost }, 'WebSocket server listening');
-    });
-  } else {
-    httpServer.listen(wsPort, () => {
-      logger.info({ wsPort }, 'WebSocket server listening');
-    });
+  if (!singlePort) {
+    // v6.169.5 — WebSocket 服务器与 HTTP 服务器绑定相同地址
+    if (listenHost) {
+      httpServer.listen(wsPort, listenHost, () => {
+        logger.info({ wsPort, listenHost }, 'WebSocket server listening');
+      });
+    } else {
+      httpServer.listen(wsPort, () => {
+        logger.info({ wsPort }, 'WebSocket server listening');
+      });
+    }
   }
+
+  let stopping = false;
+  async function stop() {
+    if (stopping) return;
+    stopping = true;
+    clearInterval(sweepTimer);
+    const deadline = setTimeout(() => {
+      logger.error('shutdown timed out');
+      process.exit(1);
+    }, 8000);
+    try {
+      // io.close() also closes its HTTP listener. Dual-port mode has one more.
+      const httpClosed = singlePort ? Promise.resolve() : new Promise<void>((resolve) => {
+        mainServer.close(() => resolve());
+      });
+      await Promise.all([io.close(), httpClosed]);
+      const [saved] = await Promise.all([stopStatsPersistence(), closeDatabase()]);
+      clearTimeout(deadline);
+      process.exit(saved ? 0 : 1);
+    } catch {
+      logger.error('shutdown failed');
+      process.exit(1);
+    }
+  }
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
 }
+
+start().catch((err) => {
+  logger.fatal({ err }, 'startup failed');
+  process.exit(1);
+});
 
 // Unhandled rejections / uncaught exceptions — log and don't silently die.
 process.on('unhandledRejection', (reason) => {
