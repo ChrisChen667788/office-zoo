@@ -129,42 +129,7 @@ export async function ensureSchema(): Promise<void> {
         _vectorTypeRegistered = true;
       }
 
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS memory_entries (
-          id                BIGSERIAL PRIMARY KEY,
-          agent_archetype   TEXT NOT NULL,
-          target_user_id    TEXT,
-          target_player_id  TEXT,
-          source_game_id    TEXT,
-          source_round      INT,
-          ts                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          kind              TEXT NOT NULL,
-          content           TEXT NOT NULL,
-          embedding         VECTOR(1536),
-          importance        REAL NOT NULL DEFAULT 0.5,
-          decay_ts          TIMESTAMPTZ
-        )
-      `);
-
-      // Composite covering index for the dominant recall query shape:
-      // "memories that THIS agent has about THIS player, by kind".
-      // ~95% of recall traffic hits this index per RFC §3.2.
-      await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_mem_agent_target
-          ON memory_entries (agent_archetype, target_user_id, kind)
-      `);
-
-      // HNSW vector index for cosine-distance search. m=16 / ef_construction=64
-      // is the pgvector default sweet spot for ≤1M rows.
-      // Note: HNSW builds slower than IVFFlat but query latency is the
-      // priority for memory recall (it runs inline on every speech).
-      await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_mem_embedding
-          ON memory_entries
-          USING hnsw (embedding vector_cosine_ops)
-          WITH (m = 16, ef_construction = 64)
-      `);
-
+      await installMemorySchema(client);
       _schemaInitialised = true;
     } finally {
       client.release();
@@ -187,4 +152,63 @@ export async function shutdown(): Promise<void> {
     _schemaInitialised = false;
     _vectorTypeRegistered = false;
   }
+}
+
+/** Run after the vector extension is ready. Safe to repeat on existing stores. */
+export async function installMemorySchema(client: { query(sql: string): Promise<unknown> }): Promise<void> {
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS memory_entries (
+      id                BIGSERIAL PRIMARY KEY,
+      agent_archetype   TEXT NOT NULL,
+      target_user_id    TEXT,
+      target_player_id  TEXT,
+      source_game_id    TEXT,
+      source_round      INT,
+      ts                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      kind              TEXT NOT NULL,
+      content           TEXT NOT NULL,
+      embedding         VECTOR(1536),
+      importance        REAL NOT NULL DEFAULT 0.5,
+      decay_ts          TIMESTAMPTZ,
+      reflection_done   BOOLEAN NOT NULL DEFAULT FALSE
+    )
+  `);
+
+  // Composite covering index for the dominant recall query shape:
+  // "memories that THIS agent has about THIS player, by kind".
+  // ~95% of recall traffic hits this index per RFC §3.2.
+  await client.query(`
+    CREATE INDEX IF NOT EXISTS idx_mem_agent_target
+      ON memory_entries (agent_archetype, target_user_id, kind)
+  `);
+
+  // HNSW vector index for cosine-distance search. m=16 / ef_construction=64
+  // is the pgvector default sweet spot for ≤1M rows.
+  // Note: HNSW builds slower than IVFFlat but query latency is the
+  // priority for memory recall (it runs inline on every speech).
+  await client.query(`
+    CREATE INDEX IF NOT EXISTS idx_mem_embedding
+      ON memory_entries
+      USING hnsw (embedding vector_cosine_ops)
+      WITH (m = 16, ef_construction = 64)
+  `);
+
+  // On an old database only, preserve the former per-viewer watermark once.
+  // ALTER and backfill run together. Current events never rely on clock order.
+  await client.query(`
+    DO $migration$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'memory_entries'::regclass AND attname = 'reflection_done' AND NOT attisdropped)
+      THEN
+        ALTER TABLE memory_entries ADD COLUMN reflection_done BOOLEAN NOT NULL DEFAULT FALSE;
+        UPDATE memory_entries e SET reflection_done = TRUE
+          WHERE e.kind = 'event' AND EXISTS (
+            SELECT 1 FROM memory_entries b WHERE b.agent_archetype = e.agent_archetype
+            AND b.target_user_id IS NOT DISTINCT FROM e.target_user_id
+            AND b.kind = 'belief' AND (b.ts, b.id) > (e.ts, e.id)
+          );
+      END IF;
+    EXCEPTION WHEN duplicate_column THEN NULL;
+    END $migration$`);
 }

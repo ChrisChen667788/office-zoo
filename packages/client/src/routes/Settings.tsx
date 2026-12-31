@@ -1,3 +1,4 @@
+import AiNoticeBar from '../components/AiNoticeBar';
 import Glyph from '../components/ui/Glyph';
 /**
  * Settings — v5.8.2 minimum-viable settings surface.
@@ -17,11 +18,7 @@ import Glyph from '../components/ui/Glyph';
  *   - Per-archetype: drop one personality at a time.
  *
  * Server endpoints:
- *   GET  /api/memory/stats  → total + by-archetype counts (NOTE: this
- *                              is global stats in v5.8.1; v5.8.2 should
- *                              add ?userId= filter for accuracy here.
- *                              Until then the UI shows what the AI
- *                              MAY know about you, possibly overstating.)
+ *   GET  /api/memory/stats → counts scoped by X-User-Id
  *   POST /api/memory/forget → {targetUserId, archetype?} delete scoped
  */
 
@@ -33,6 +30,7 @@ import EventPill from '../components/EventPill';
 import ModelSettingsPanel from '../components/byok/ModelSettingsPanel';
 
 interface MemoryStats {
+  userId: string;
   total: number;
   byArchetype: Array<{ archetype: string; count: number }>;
 }
@@ -69,8 +67,15 @@ function archetypeLabel(id: string): string {
 }
 
 export default function Settings() {
-  const section = useLocation().hash || '#model';
+  const hash = useLocation().hash;
+  const section = hash || '#model';
   const navigate = useNavigate();
+  useEffect(() => {
+    if (!['#weekly', '#model', '#memory'].includes(hash)) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  }, [hash]);
   const myId = useMemo(() => getUserId(), []);
   const [stats, setStats] = useState<MemoryStats | null>(null);
   const [beliefs, setBeliefs] = useState<BeliefBundle | null>(null);
@@ -83,7 +88,7 @@ export default function Settings() {
   useEffect(() => {
     const ctrl = new AbortController();
     const read = async (url: string) => {
-      const r = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+      const r = await fetch(url, { headers: { 'X-User-Id': myId }, signal: ctrl.signal, cache: 'no-store' });
       if (!r.ok) throw new Error();
       return r.json();
     };
@@ -92,8 +97,9 @@ export default function Settings() {
     setBeliefs(null);
     const failed = () => { if (!ctrl.signal.aborted) setUnavailable(true); };
     read('/api/memory/stats').then((d: MemoryStats) => {
-      if (!Number.isSafeInteger(d?.total) || d.total < 0 || !Array.isArray(d.byArchetype) ||
-          !d.byArchetype.every(row => typeof row?.archetype === 'string' && Number.isSafeInteger(row.count))) throw new Error();
+      if (d?.userId !== myId || !Number.isSafeInteger(d.total) || d.total < 0 || !Array.isArray(d.byArchetype) ||
+          !d.byArchetype.every(row => typeof row?.archetype === 'string' && Number.isSafeInteger(row.count) && row.count >= 0) ||
+          d.byArchetype.reduce((sum,row) => sum + row.count, 0) !== d.total) throw new Error();
       if (!ctrl.signal.aborted) setStats(d);
     }).catch(failed);
     read(`/api/memory/beliefs?userId=${encodeURIComponent(myId)}`).then((d: BeliefBundle) => {
@@ -134,7 +140,7 @@ export default function Settings() {
 
   return (
     <div className="oz-page oz-prefs">
-      <header><button onClick={()=>navigate('/')}><Glyph name="back"/> 返回大厅</button></header>
+      <header><button onClick={()=>navigate('/')}><Glyph name="back"/> 返回大厅</button><AiNoticeBar inline /></header>
       <main>
         <h1>设置</h1>
         <nav className="oz-tabs" aria-label="设置分区">
@@ -142,7 +148,7 @@ export default function Settings() {
             <a key={href} href={href} aria-current={section===href?'location':undefined}>{label}</a>)}
         </nav>
         {/* v6.167 — BYOK:配置你自己的模型 key */}
-        <section className="mt-4 mb-8" id="model">
+        <section tabIndex={-1} className="mt-4 mb-8" id="model">
           <h2 className="text-base font-black text-white/95 mb-1">模型与声音</h2>
           <p className="text-[11px] text-white/55 leading-relaxed mb-4">
             使用自己的模型生成台词、对话或剧本时，费用由对应的服务商收取。
@@ -152,7 +158,7 @@ export default function Settings() {
           </div>
         </section>
 
-        <section id="memory" className="mt-4">
+        <section tabIndex={-1} id="memory" className="mt-4">
           <h2 className="text-base font-black text-white/95 mb-1">AI 同事记忆</h2>
           <p className="text-[11px] text-white/55 leading-relaxed mb-4">
             经典局里的 AI 同事可能记住之前的互动。你可以按人格清除记忆，或全部清空。
@@ -162,7 +168,7 @@ export default function Settings() {
             部分记忆暂时无法读取。请检查记忆服务或网络连接。
             <button className="oz-reload" disabled={!!busy} onClick={() => refresh(n => n + 1)}>重新读取记忆</button>
           </div>}
-          {/* Global summary */}
+          {/* Personal summary */}
           <div className="rounded-2xl p-4 mb-4"
             style={{
               background: 'rgba(176,134,255,0.08)',
@@ -170,7 +176,7 @@ export default function Settings() {
             }}>
             <div className="flex items-baseline justify-between mb-1">
               <span className="text-[10px] tracking-[0.22em] uppercase" style={{ color: '#b086ff' }}>
-                ✦ 总记忆条数
+                与我有关的记忆
               </span>
               <span className="text-[10px] text-white/45 tabular-nums">
                 {stats && `来自 ${stats.byArchetype.length} 种人格`}
@@ -181,7 +187,7 @@ export default function Settings() {
               {stats ? stats.total : unavailable ? '暂不可用' : '…'}
             </div>
             <div className="text-[10px] text-white/40 mt-1">
-              此处显示全库数量。下方的清空操作只针对当前用户。
+              只统计当前浏览器身份下的记录。清空不会影响其他玩家。
             </div>
           </div>
 
@@ -217,15 +223,14 @@ export default function Settings() {
                 ))}
               </div>
               <p className="text-[10px] text-white/40 mt-2 leading-relaxed">
-                这些是 AI 在跨局反思后形成的高层判断 (每 5 轮一次)。
-                影响他们下一局怎么对你 — 你救过他他记得, 你坑过他他更记得。
+                这些判断来自过往对局，可能影响同事下一局对你的态度。
               </p>
             </div>
           )}
           {beliefs && beliefs.archetypes.length === 0 && stats && stats.total > 0 && (
             <div className="mb-5 text-center text-[11px] text-white/45 py-4 rounded-xl"
               style={{ background: 'rgba(255,255,255,0.03)', border: '1px dashed rgba(255,255,255,0.15)' }}>
-              💭 反思尚未触发 — 需要在一场经典模式玩到第 5 轮才会形成 belief
+              已有互动记录，同事暂时还没形成判断。
             </div>
           )}
 
@@ -287,7 +292,7 @@ export default function Settings() {
             </div>
             <p className="text-xs text-white/70 mb-3 leading-relaxed">
               清空 <span className="font-bold text-white/95">所有人格</span> 对你的记忆。
-              下次进游戏, 所有 AI 同事都会重新认识你, 从零开始。
+              清空后，正在生成的旧判断也会作废。
             </p>
             {confirmKey === '__ALL__' ? (
               <div className="flex gap-2">
@@ -371,7 +376,7 @@ function WeeklyPrefsForget({ userId }: { userId: string }) {
   };
 
   if (!prefs || prefs.total === 0) return (
-    <section id="weekly" className="mt-8">
+    <section tabIndex={-1} id="weekly" className="mt-8">
       <h2>周报风格偏好</h2>
       {failed ? <div role="alert" className="oz-pref-alert">
         暂时无法读取偏好。<button className="oz-reload" onClick={() => setRetry(n => n + 1)}>重试读取偏好</button>
@@ -380,7 +385,7 @@ function WeeklyPrefsForget({ userId }: { userId: string }) {
   );
 
   return (
-    <section id="weekly" className="mt-8">
+    <section tabIndex={-1} id="weekly" className="mt-8">
       <h2 className="text-base font-black text-white/95 mb-1">周报风格偏好</h2>
       <p className="text-[11px] text-white/55 leading-relaxed mb-4">
         点赞达到 3 次后，生成周报时会优先考虑你点赞最多的风格。

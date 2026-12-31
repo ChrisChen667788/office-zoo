@@ -7,8 +7,8 @@
  *   1. After 5 rounds, reflection triggers and writes 3-5 beliefs
  *   2. Beliefs surface in recall above events with same query (× 1.5
  *      importance boost)
- *   3. Trigger by event-count (>10 events) works even before round 5
- *   4. Cache hits on repeat call with same event set (no extra LLM)
+ *   3. Trigger by event-count (>=10 events) works even before round 5
+ *   4. Already processed event sets are skipped (no extra LLM)
  *   5. cleanup
  */
 
@@ -23,7 +23,7 @@ dotenv.config();
 
 import { writeMemoryBatch } from '../src/services/memoryWrite';
 import { recallMemories } from '../src/services/memoryRecall';
-import { maybeReflect, clearReflectionCache } from '../src/services/reflectionLoop';
+import { maybeReflect } from '../src/services/reflectionLoop';
 import { getPool, shutdown } from '../src/services/pgvectorClient';
 
 let pass = 0, fail = 0;
@@ -38,7 +38,6 @@ const GAME  = 'game-reflect-probe';
 
 async function main() {
   console.log('═══ v5.9.0 reflection probe ═══\n');
-  clearReflectionCache();
 
   // Step 1 — seed 12 events spanning 4 rounds (NOT yet at round-5 trigger,
   // but DOES exceed event-count trigger of 10)
@@ -93,24 +92,12 @@ async function main() {
     top?.kind === 'belief',
     top ? `top kind=${top.kind} score=${top.score.toFixed(3)}` : 'no hits');
 
-  // Step 4 — cache hit on repeat call
-  console.log('\n4. Repeat maybeReflect should hit cache (no new LLM call)...');
+  console.log('\n4. Repeat after a committed batch should skip generation...');
   const r2 = await maybeReflect({
     agentArchetype: ARCHE, targetUserId: USER,
     sourceGameId: GAME, currentRound: 4,
   });
-  // After step 2 we wrote beliefs (advances the watermark), so pullUnreflectedEvents
-  // returns 0 → trigger=false. That's the EXPECTED behaviour — no event means no
-  // reflection needed. Cache only matters when we DO trigger and the input matches.
-  step('  no re-trigger (watermark advanced)', r2.triggered === false,
-    `reason: ${r2.reason}`);
-
-  // Step 4b — actually test cache: write 2 more events + force re-trigger
-  // by passing a round multiple of 5 (round trigger), then verify cacheHit
-  // would happen for a hypothetical re-fire of the SAME event-set.
-  // (Skipped here because re-creating the exact same event-set requires
-  // synchronising IDs, which is fragile. The cacheHit field is exposed
-  // for production monitoring instead.)
+  step('  no re-trigger (source rows already processed)', !r2.triggered, r2.reason ?? '');
 
   // Step 5 — cleanup
   await getPool().query(`DELETE FROM memory_entries WHERE agent_archetype = $1`, [ARCHE]);

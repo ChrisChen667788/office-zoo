@@ -92,6 +92,8 @@ function RouteInfo() {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
+  const inlineNotice = /^\/(settings|weekly\/me)\/?$/i.test(pathname);
   return (
     <>
     <Suspense fallback={<RouteFallback />}>
@@ -190,7 +192,7 @@ export default function App() {
         ratchet). Distinct from game/AchievementToast which is in-round. */}
     <AchievementUnlockToast />
     {/* v6.164 — 全站 AI 生成内容声明(不挡点击)。 */}
-    <AiNoticeBar />
+    {!inlineNotice && <AiNoticeBar />}
     {/* v6.167 — BYOK:模型设置弹窗 + key 被拒 / 欠费提示 */}
     <ModelSetupHost />
     </>

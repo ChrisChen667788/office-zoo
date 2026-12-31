@@ -675,3 +675,11 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
 .oz-manage summary{line-height:44px;cursor:pointer;font-size:15px;color:#92e6cf}
 .oz-manage button,.oz-choice button,.oz-company{overflow-wrap:anywhere;max-width:100%}
 .oz-manage summary:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+
+#root .oz-notice-inline[data-ai-label=notice]{display:inline-flex;position:static;max-width:100%;border-radius:8px;font-size:12px;line-height:18px;padding:4px 9px}
+.oz-prefs>header{flex-wrap:wrap;padding-block:8px}
+.oz-prefs section:focus-visible{outline:2px solid var(--warm);outline-offset:4px}
+.oz-weekly-me button{min-height:44px;min-width:44px}
+.oz-weekly-me button:focus-visible{outline:3px solid #ffe7ab;outline-offset:3px}
+#root .oz-weekly-me :is(.text-xs,.text-\[10px\]){font-size:14px;line-height:1.55}
+#root .oz-weekly-me :is(.text-white\/40,.text-white\/45,.text-white\/55,.text-white\/65){color:#e2deed}

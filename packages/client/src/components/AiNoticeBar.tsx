@@ -6,11 +6,11 @@
  */
 import { useT } from '../utils/i18n';
 
-export default function AiNoticeBar() {
+export default function AiNoticeBar({ inline = false }: { inline?: boolean } = {}) {
   const { t } = useT();
   return (
     <div
-      className="fixed left-1.5 bottom-1.5 z-[60] rounded-full px-2 py-0.5 text-[10px] leading-4"
+      className={inline ? "oz-notice-inline" : "fixed left-1.5 bottom-1.5 z-[60] rounded-full px-2 py-0.5 text-[10px] leading-4"}
       style={{
         pointerEvents: 'none',
         background: 'rgba(5,5,16,0.62)',

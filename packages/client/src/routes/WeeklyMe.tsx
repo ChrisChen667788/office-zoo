@@ -1,3 +1,4 @@
+import AiNoticeBar from '../components/AiNoticeBar';
 /**
  * WeeklyMe — v6.6 周报风格偏好可视化页 (route /weekly/me).
  *
@@ -9,7 +10,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { readPreferences } from '../utils/weeklyPreferences';
 import { getUserId } from '../utils/userId';
 import EventPill from '../components/EventPill';
@@ -48,6 +49,7 @@ const STYLE_META = {
 
 export default function WeeklyMe() {
   const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
   const myId = useMemo(() => getUserId(), []);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export default function WeeklyMe() {
   const max = prefs ? Math.max(prefs.counts.alibaba, prefs.counts.pua, prefs.counts.posh, prefs.counts.direct, 1) : 1;
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden"
+    <div className="oz-weekly-me relative min-h-screen overflow-x-hidden"
       style={{
         background:
           'radial-gradient(ellipse at 25% 18%, rgba(176,134,255,0.30) 0%, transparent 45%),' +
@@ -84,6 +86,7 @@ export default function WeeklyMe() {
         <span className="w-12" />
       </header>
 
+      <div className="flex justify-center"><AiNoticeBar inline /></div>
       <main className="max-w-md mx-auto px-4 md:px-6 pb-16">
         {err && (
           <div className="oz-pref-alert" role="alert">{err}<button className="oz-reload" onClick={() => setRetry(n => n + 1)}>重试</button></div>
@@ -119,7 +122,7 @@ export default function WeeklyMe() {
                 border: '1px solid rgba(255,215,0,0.42)',
               }}>
               <div className="text-[10px] tracking-[0.22em] uppercase mb-1.5" style={{ color: '#FFD58A' }}>
-                ✦ 总累积点赞
+                累计点赞
               </div>
               <div className="flex items-baseline gap-3">
                 <div className="text-3xl font-black text-white tabular-nums"
@@ -128,8 +131,8 @@ export default function WeeklyMe() {
                 </div>
                 <div className="text-xs text-white/65">
                   {prefs.dominantLabel
-                    ? <>主导风格 · <span className="font-bold text-white/95">{prefs.dominantLabel}</span> 已 armed ⚡</>
-                    : <>还需 {Math.max(0, 3 - prefs.total)} 次点赞触发 boost</>}
+                    ? <>主导风格 · <span className="font-bold text-white/95">{prefs.dominantLabel}</span> 已启用</>
+                    : <>还需 {Math.max(0, 3 - prefs.total)} 次点赞启用偏好</>}
                 </div>
               </div>
               {/* v6.6.2 — 近 30 天最爱榜. 当跟 all-time dominant 不同时
@@ -167,7 +170,7 @@ export default function WeeklyMe() {
 
             {/* 4 个 style 横向 bar */}
             <h3 className="text-[11px] uppercase tracking-[0.22em] text-white/55 mb-3 font-bold">
-              4 风格点赞分布
+              各风格点赞数
             </h3>
             <div className="space-y-3">
               {(['alibaba','pua','posh','direct'] as const).map((s) => {
@@ -192,7 +195,7 @@ export default function WeeklyMe() {
                             background: 'linear-gradient(90deg, #FFD700, #FFA947)',
                             color: '#1a0d35', letterSpacing: '0.12em',
                           }}>
-                          ⚡ DOMINANT
+                          优先
                         </span>
                       )}
                       <span className="ml-auto text-sm font-black tabular-nums" style={{ color: isDom ? meta.color : 'rgba(255,255,255,0.65)' }}>
@@ -203,9 +206,9 @@ export default function WeeklyMe() {
                     <div className="h-2 rounded-full overflow-hidden"
                       style={{ background: 'rgba(0,0,0,0.28)' }}>
                       <motion.div
-                        initial={{ width: 0 }}
+                        initial={reduceMotion ? false : { width: 0 }}
                         animate={{ width: `${pct}%` }}
-                        transition={{ delay: 0.15, duration: 0.7, ease: 'easeOut' }}
+                        transition={reduceMotion ? { duration: 0 } : { delay: 0.1, duration: 0.4, ease: 'easeOut' }}
                         className="h-full rounded-full"
                         style={{ background: meta.color }} />
                     </div>
@@ -227,13 +230,13 @@ export default function WeeklyMe() {
                   color: '#1a0d35',
                   boxShadow: '0 6px 22px rgba(255,215,0,0.32)',
                 }}>
-                📤 把我的偏好曲线导出 PNG · 一键发圈
+                预览并导出偏好卡片
               </button>
             )}
 
             <div className="text-center text-[10px] text-white/40 mt-6 leading-relaxed">
-              共 {prefs.total} 次点赞 · 主导风格阈值 ≥ 3<br/>
-              清空偏好? <button onClick={() => navigate('/settings')} className="text-white/70 hover:text-white/95 underline decoration-dotted underline-offset-2">去 ⚙️ Settings</button>
+              共 {prefs.total} 次点赞 · 点赞满 3 次启用偏好<br/>
+              <button onClick={() => navigate('/settings#weekly')} className="text-white/70 hover:text-white/95 underline decoration-dotted underline-offset-2">管理周报偏好</button>
             </div>
           </>
         )}
@@ -299,7 +302,7 @@ function TrendChart({ events }: { events: LikeEvent[] }) {
         </h3>
         <div className="text-center py-6 text-white/45 text-xs rounded-xl"
           style={{ background: 'rgba(255,255,255,0.03)', border: '1px dashed rgba(255,255,255,0.15)' }}>
-          📭 还没有时间戳记录的点赞 — v6.6.1 起开始记录, 多点几次就会有折线
+          过去的点赞没有记录日期。下次点赞后，这里会显示变化。
         </div>
       </div>
     );

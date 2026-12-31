@@ -20,9 +20,12 @@ const queries: Array<{ sql: string; params: unknown[] }> = [];
 vi.mock('../../services/pgvectorClient', () => ({
   ensureSchema: vi.fn(async () => {}),
   getPool: () => ({
-    query: vi.fn(async (sql: string, params: unknown[] = []) => {
-      queries.push({ sql, params });
-      return { rowCount: 3, rows: [] };
+    connect: async () => ({
+      release: vi.fn(),
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        if (sql.startsWith('DELETE')) queries.push({ sql, params });
+        return { rowCount: 3, rows: [] };
+      }),
     }),
   }),
 }));

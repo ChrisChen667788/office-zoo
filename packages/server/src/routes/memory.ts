@@ -11,8 +11,7 @@
  * Endpoints:
  *   POST  /api/memory/forget    — DELETE by filters (any combo of archetype/
  *                                  gameId/kind); only an explicit {} requests the full authorized scope
- *   GET   /api/memory/stats     — count by archetype; for the upcoming
- *                                  settings UI to show "you have N memories"
+ *   GET   /api/memory/stats     — counts scoped to X-User-Id if provided; no header keeps the legacy aggregate
  *
  * Auth(v6.162 起;此前完全无鉴权,任何人一个请求就能清空所有角色的跨局记忆):
  *  - 自助删除:只能删请求头 X-User-Id 对应的那个人的记忆(请求体里的 targetUserId 被忽略),
@@ -102,7 +101,22 @@ memoryRoutes.post('/forget', async (c) => {
   const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
 
   try {
-    const { rowCount } = await getPool().query(`DELETE FROM memory_entries ${where}`, params);
+    // A DELETE already waiting on an in-flight reflection could otherwise
+    // miss newly committed beliefs in its old snapshot. Take a write barrier
+    // before the delete statement. No model call runs while this lock is held.
+    const client = await getPool().connect();
+    let rowCount: number | null;
+    try {
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query('LOCK TABLE memory_entries IN SHARE ROW EXCLUSIVE MODE');
+      ({ rowCount } = await client.query(`DELETE FROM memory_entries ${where}`, params));
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
     if (body.clearCache) clearEmbeddingCache();
     memLog.info({
       admin: isAdmin,
@@ -117,19 +131,22 @@ memoryRoutes.post('/forget', async (c) => {
 });
 
 memoryRoutes.get('/stats', async (c) => {
+  const viewer = c.req.header('x-user-id');
+  if (viewer !== undefined && !USER_ID_RE.test(viewer)) return c.json({ error: 'invalid viewer' }, 400);
+  c.header('Vary', 'X-User-Id', { append: true });
   if (!await storageReady()) return c.json({ error: 'memory unavailable' }, 503);
   try {
     const { rows: byArchetype } = await getPool().query<{ archetype: string; count: number }>(
       `SELECT agent_archetype AS archetype, count(*)::int AS count
          FROM memory_entries
+         ${viewer ? 'WHERE target_user_id = $1' : ''}
         GROUP BY agent_archetype
         ORDER BY count DESC`,
-    );
-    const { rows: totalRows } = await getPool().query<{ total: number }>(
-      `SELECT count(*)::int AS total FROM memory_entries`,
+      viewer ? [viewer] : [],
     );
     return c.json({
-      total: totalRows[0]?.total ?? 0,
+      ...(viewer ? { userId: viewer } : {}),
+      total: byArchetype.reduce((n, row) => n + row.count, 0),
       byArchetype,
     });
   } catch (err) {

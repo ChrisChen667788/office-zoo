@@ -25,7 +25,9 @@ async function main() {
       const errors = [],
         sent = [],
         received = [];
-      await ctx.route('**/*', (r) => (new URL(r.request().url()).origin === base ? r.continue() : r.abort()));
+      await ctx.route('**/*', (r) =>
+        new URL(r.request().url()).origin === base ? r.continue() : r.abort(),
+      );
       const p = await ctx.newPage();
       p.setDefaultTimeout(16000);
       p.on('pageerror', (e) => errors.push(e.message));
@@ -41,7 +43,10 @@ async function main() {
       });
       const shot = async (n, fullPage = false) => {
         await p.screenshot({ path: path.join(out, engine + '-' + width + '-' + n + '.png'), fullPage });
-        assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'width ' + n);
+        assert(
+          await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+          'width ' + n,
+        );
       };
       const btn = (name) => p.getByRole('button', { name });
       const press = (loc) => (width < 500 ? loc.tap() : loc.press('Enter'));
@@ -66,7 +71,13 @@ async function main() {
         await p.route('**/api/memory/stats', (r) =>
           r.fulfill({
             status: memoryFail ? 503 : 200,
-            json: memoryFail ? {} : { total: 6, byArchetype: [{ archetype: 'introvert', count: 6 }] },
+            json: memoryFail
+              ? {}
+              : {
+                  userId: r.request().headers()['x-user-id'],
+                  total: 6,
+                  byArchetype: [{ archetype: 'introvert', count: 6 }],
+                },
           }),
         );
         await p.route('**/api/memory/beliefs?*', (r) =>
@@ -105,6 +116,16 @@ async function main() {
           .first()
           .waitFor();
         await shot('prefs-restored', true);
+        const label = p.locator('[data-ai-label="notice"]');
+        assert.equal(await label.count(), 1);
+        assert.equal(await label.evaluate((el) => getComputedStyle(el).position), 'static');
+        await press(btn('管理周报偏好'));
+        await p.locator('#weekly:focus').waitFor();
+        await btn(/^清空周报风格偏好$/).waitFor();
+        assert.equal(await label.count(), 1);
+        assert.equal(await label.evaluate((el) => getComputedStyle(el).position), 'static');
+        await shot('manage', true);
+        assert.equal(deletes, 3);
         console.log(
           width,
           'PASS settings 503, invalid payload, refused DELETE, incomplete confirmation, successful retry, trend recovery',
@@ -183,7 +204,10 @@ async function main() {
         await shot('share');
         await press(btn('用预设台词开局'));
         await p.waitForURL(/\/classic\//);
-        await press(btn(/^查看在职名单/));
+        // Navigation can complete before the first socket snapshot. Unlike tap,
+        // keyboard press will not wait for a disabled button to become enabled.
+        await p.locator('.oz-roster-open:enabled').waitFor();
+        await press(btn(/^查看在职名单，6 人在职，共 6 人/));
         await p.locator('.oz-rollcall li').first().waitFor();
         const text = await p.locator('.oz-rollcall').innerText();
         for (const n of data.npcs) assert(text.includes(n.name), n.name);
@@ -193,7 +217,8 @@ async function main() {
         await p.waitForURL(/\/immersive\/(?!new)[a-zA-Z0-9_-]+$/);
         const id = p.url().split('/').pop();
         const count = (k) => sent.filter((m) => m[0] === k && m[1] === id).length;
-        const created = () => sent.filter((m) => m[0] === 'game:create' && m[1].mode === 'immersive').length;
+        const created = () =>
+          sent.filter((m) => m[0] === 'game:create' && m[1].mode === 'immersive').length;
         const wait = async (check) => {
           for (let i = 0; i < 150 && !check(); i++) await p.waitForTimeout(150);
           assert(check(), String(check));

@@ -103,7 +103,7 @@ function drawHeader(ctx: CanvasRenderingContext2D) {
   ctx.textAlign = 'right';
   ctx.font = `600 16px ${SANS}`;
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.fillText('v6.6 · 周报生成器', W - PAD, 60);
+  ctx.fillText('周报生成器', W - PAD, 60);
 }
 
 function drawSummary(ctx: CanvasRenderingContext2D, data: TrendShareCardData, y: number): number {
@@ -125,7 +125,7 @@ function drawSummary(ctx: CanvasRenderingContext2D, data: TrendShareCardData, y:
   if (data.dominantLabel) {
     ctx.font = `700 18px ${SANS}`;
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText('主导风格 ⚡ armed', boxX + 28, y + 138);
+    ctx.fillText('优先使用的风格', boxX + 28, y + 138);
     ctx.font = `900 22px ${SANS}`;
     const meta = data.dominantStyle ? STYLE_META[data.dominantStyle] : null;
     if (meta) {
