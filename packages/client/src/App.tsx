@@ -1,3 +1,4 @@
+import Readthrough from './components/talkshow/Readthrough';
 import { lazy, Suspense, useLayoutEffect } from 'react';
 import { useT } from './utils/i18n';
 import { Routes, Route, Link, useLocation, useNavigationType } from 'react-router-dom';
@@ -13,6 +14,9 @@ import ModelSetupHost from './components/byok/ModelSetupHost';
 // v6.92 — 路由级代码分包:除首屏 Landing 外全部 React.lazy。原来所有路由静态 import
 // 进同一个 ~1.3MB 主 chunk,首屏全量下载(含只在分享/动画用到的 html2canvas / lottie)。
 // 改 lazy 后各路由(及其重依赖)按需拉,主包大幅瘦身、首屏更快。
+const FirstShow = import.meta.env.VITE_OZ_FIRST_SHOW === '1'
+  ? lazy(() => import('./first-show/FirstShow'))
+  : null;
 const Classic = lazy(() => import('./routes/Classic'));
 const Immersive = lazy(() => import('./routes/Immersive'));
 const Result = lazy(() => import('./routes/Result'));
@@ -116,6 +120,8 @@ export default function App() {
       {/* v0.9.3 — PvP room (worker vs human-HR). roomId="new" + ?scenarioId
           spawns a fresh room; existing rooms join via ?role=worker|hr. */}
       <Route path="/fired/room/:roomId" element={<FiredRoom />} />
+      {import.meta.env.VITE_OZ_READTHROUGH === '1' && <Route path="/talkshow/read" element={<Readthrough/>} />}
+      {FirstShow && <Route path="/talkshow/first" element={<ErrorBoundary><FirstShow exit={() => window.location.assign('/talkshow')} /></ErrorBoundary>} />}
       <Route path="/talkshow" element={<Talkshow />} />
       {/* v6.1 — UGC 段子投稿 + 月度精选展示。Lives ABOVE /talkshow
           isn't needed (different segment); flat route. */}

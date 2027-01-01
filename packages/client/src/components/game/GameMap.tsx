@@ -48,7 +48,12 @@ const COMPANY_COLOR: Record<'a' | 'b', string> = { a: '#4c9eff', b: '#ff8a3d' };
 const LOGICAL_W = 1000;
 const LOGICAL_H = 700;
 
+import type { MapFailure } from './mapHealth';
+
 interface GameMapProps {
+  light?: boolean;
+  onFailure?: (code: MapFailure) => void;
+  onPaint?: (time: number) => void;
   players: PlayerInfo[];
   avatarUrls?: Record<string, string>;
   /** Highlight + pulse the currently-speaking player. */
@@ -731,8 +736,8 @@ function drawOffice(ctx: CanvasRenderingContext2D, tSec: number) {
   }
 }
 
-export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = null, ghostVotes = {}, hotNames = [], onPositions, focusId, lens }: GameMapProps) {
-  const reduced = useReducedMotion();
+export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = null, ghostVotes = {}, hotNames = [], onPositions, focusId, lens, light = false, onFailure, onPaint }: GameMapProps) {
+  const reduced = useReducedMotion() || light;
   const markers = useRef(new Map<string, Marker>());
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const backdrop = useRef<HTMLCanvasElement | null>(null);
@@ -893,12 +898,13 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) { onFailure?.('no-context'); return; }
+    if (ctx.isContextLost?.()) { onFailure?.('context-lost'); return; }
 
     // Keep one logical pixel for the lens, but a 390px screen at 2x does
     // not need a 1800px backing store. Use small buckets during resizes.
     const scale = (window.devicePixelRatio || 1) * displayWidth.current / CANVAS_W;
-    const dpr = Math.min(2, Math.max(1, Math.ceil(scale * 2) / 2));
+    const dpr = light ? 1 : Math.min(2, Math.max(1, Math.ceil(scale * 2) / 2));
     // Assigning either backing dimension clears the entire drawing state.
     if (canvas.width !== Math.floor(CANVAS_W*dpr)) canvas.width = CANVAS_W*dpr;
     if (canvas.height !== Math.floor(CANVAS_H*dpr)) canvas.height = CANVAS_H*dpr;
@@ -1411,7 +1417,23 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
       ctx.stroke();
       ctx.restore();
     }
-  }, [players, avatarUrls, currentSpeakerId, focusId, lens, reduced]);
+  }, [players, avatarUrls, currentSpeakerId, focusId, lens, reduced, light, onFailure]);
+
+  useEffect(() => {
+    const el = canvasRef.current;
+    const lost = () => onFailure?.('context-lost');
+    el?.addEventListener('contextlost', lost);
+    return () => el?.removeEventListener('contextlost', lost);
+  }, [onFailure]);
+
+  const paint = useCallback(() => {
+    try {
+      drawFrame();
+    } catch (error) {
+      if (!onFailure) throw error;
+      onFailure('draw-failed');
+    }
+  }, [drawFrame, onFailure]);
 
   // RAF loop — drives the lerp + pulse animations. Re-uses `drawFrame` which
   // re-reads playersRef.current internally, so we don't need to add it as a
@@ -1423,8 +1445,14 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
   // particle every FOOTPRINT_INTERVAL_PX of travel.
   useEffect(() => {
     let rafId = 0;
+    let lastPaint = -Infinity;
     const tick = () => {
       const now = performance.now();
+      if (light && now - lastPaint < 1000 / 24) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      lastPaint = now;
       // 1) Per-player dead-reckoning step (skip when no v0.5 ticks yet)
       if (realtimeMode.current) {
         for (const [id, rs] of reckonState.current) {
@@ -1473,19 +1501,20 @@ export default function GameMap({ players, avatarUrls = {}, currentSpeakerId = n
           footprints.current.shift();
         }
       }
-      drawFrame();
+      paint();
+      if (!document.hidden) onPaint?.(now);
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [drawFrame]);
+  }, [paint, light, onPaint]);
 
   // Re-draw on window resize (RAF loop will continue but we want immediate)
   useEffect(() => {
-    const handleResize = () => drawFrame();
+    const handleResize = () => paint();
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [drawFrame]);
+  }, [paint]);
 
   return (
     // v6.25 P2 — gamemap-canvas-responsive class adds CSS aspect-ratio

@@ -1,0 +1,31 @@
+.ozFirst .oz-gesture {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+  border-block: 1px solid #57747a;
+  padding-block: 6px;
+  color: #ade4d9;
+  font-size: 14px;
+}
+.ozFirst .oz-gesture button {
+  min-height: 44px;
+  padding: 6px 10px;
+  border-color: #658185;
+  font-size: 14px;
+}
+.ozFirst .oz-gesture button[aria-disabled='true'] {
+  color: #c2d5d8;
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+.ozFirst .oz-gesture + .ozStack {
+  margin-top: 10px;
+}
+.ozFirst .oz-gesture button:focus-visible {
+  outline: 3px solid #ffcd8e;
+  outline-offset: 2px;
+}

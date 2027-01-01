@@ -239,3 +239,39 @@
   .oz-classic .oz-reader-bar {gap:4px;padding-inline:10px 4px}
   .oz-classic .oz-reader-bar button {padding-inline:5px}
 }
+.oz-featured{display:flex;flex-direction:column;justify-content:space-between;text-align:left;gap:12px;padding:18px;background:linear-gradient(135deg,#301f31,#1d1d30);border:1px solid #965a79;border-radius:var(--surface);overflow-wrap:anywhere}
+.oz-featured>span{display:flex;gap:6px;align-items:center;color:var(--rose);font-size:14px;width:100%}
+.oz-featured span span{margin-left:auto}
+.oz-featured strong{font-size:17px}
+.oz-featured:hover{border-color:var(--rose)}
+
+/* WebKit's menu list can ignore min-height and shrink to 23px.
+   Keep native picker semantics and the system indicator in forced colors. */
+#root select:not([multiple],[size],.oz-lang select) {
+  min-block-size: var(--tap);
+}
+@media (forced-colors: none) {
+  #root select:not([multiple],[size],.oz-lang select) {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-inline-end: 30px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' stroke='%23c5ccda' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 9px center !important;
+    text-overflow: ellipsis;
+  }
+  #root .pack-row select.desk-field:first-of-type {
+    padding-inline: 7px 23px !important;
+    background-position: right 5px center !important;
+  }
+}
+/* The transparent language picker must stay inside its 44px globe button. */
+#root .oz-lang select {
+  overflow: hidden;
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+}

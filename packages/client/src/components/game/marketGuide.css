@@ -1,0 +1,122 @@
+.oz-market-entry,
+.oz-market-side button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #506281;
+  background: #17243a;
+  color: #ecf1ff;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.oz-market-entry:focus-visible,
+.oz-market-side button:focus-visible {
+  outline: 3px solid #ffe2a6;
+  outline-offset: 2px;
+}
+.oz-market-sheet {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  color: #edf2fd;
+}
+.oz-market-content {
+  padding: 16px clamp(14px, 4vw, 24px) 22px;
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-weight: 450;
+}
+.oz-market-content p {
+  margin: 0 0 14px;
+  color: #c3cfe4;
+}
+.oz-market-content > p:last-child {
+  margin: 14px 0 0;
+}
+.oz-market-side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.oz-market-side button {
+  font-size: inherit;
+  font-weight: 650;
+}
+.oz-market-content [data-side='a'] {
+  --team: #94caff;
+}
+.oz-market-content [data-side='b'] {
+  --team: #ffbe8b;
+}
+.oz-market-side [aria-pressed='true'] {
+  color: #0a1320;
+  background: var(--team);
+  border-color: var(--team);
+}
+.oz-market-content section {
+  background: #101929;
+  border-radius: 16px;
+  border: 1px solid #364563;
+  padding: 16px;
+  margin-top: 15px;
+}
+.oz-market-content h3 {
+  font-size: 1.25rem;
+  margin: 0 0 15px;
+}
+.oz-market-line {
+  margin: 0 0 16px;
+}
+.oz-market-line > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: #c3cfe4;
+}
+.oz-market-line b,
+.oz-market-line strong {
+  color: var(--team);
+}
+.oz-market-line strong {
+  margin-left: auto;
+}
+.oz-market-line > div:last-child {
+  background: #30425c;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.oz-market-line i {
+  background: var(--team);
+  display: block;
+  height: 10px;
+}
+.oz-market-line[data-side='b'] i {
+  background: repeating-linear-gradient(120deg, #ffbe8b 0 5px, #98552d 5px 8px);
+}
+.oz-market-board .oz-dual-meter {
+  background: repeating-linear-gradient(120deg, #ffbe8b 0 5px, #98552d 5px 8px);
+}
+@media (max-width: 480px) {
+  .oz-dual-balance.oz-market-board {
+    gap: 7px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+}
+@media (forced-colors: active) {
+  .oz-market-side [aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+  .oz-market-line i {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .oz-market-line > div:last-child {
+    outline: 1px solid CanvasText;
+  }
+}

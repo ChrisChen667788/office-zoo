@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file: blob:">
+<title>停顿试映 · OFFICE ZOO</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171b;color:#f4efe7;font:16px/1.65 system-ui,sans-serif}
+main{max-width:660px;margin:auto;padding:clamp(18px,6vw,54px) clamp(16px,4vw,28px)}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{font-size:.875rem;letter-spacing:.08em;color:#94dace} header b{letter-spacing:.15em;color:#ffd294}
+h1{font-size:clamp(1.75rem,6vw,2.5rem);letter-spacing:.02em;line-height:1.22;margin:36px 0 14px}
+p{color:#c1cdd2;margin:0 0 22px}section{background:#17242a;padding:clamp(15px,4vw,26px);border:1px solid #39525b;border-radius:22px}
+button{cursor:pointer;border:1px solid #637781;border-radius:13px;background:#20323b;color:inherit;min-height:48px;font:inherit;font-weight:600;padding:9px 15px}
+button:hover{border-color:#fbd196}button:disabled{cursor:default;opacity:.58}button:focus-visible{outline:3px solid #82e1da;outline-offset:4px}
+button[aria-pressed=true],#pick:not(:disabled){background:#ffd294;color:#19232a;border-color:#ffd294}
+#group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#group button{font-size:1.35rem;min-height:88px;padding:12px 0}
+small{font-size:.875rem;display:block;font-weight:500}#message{min-height:3.3em;margin:18px 0 10px;color:#edf9f7}
+#mark{width:100%;margin-top:14px;min-height:52px;border-color:#7bc7ba;color:#a5e7d9}
+#marks{display:grid;gap:8px;margin-top:12px}#marks button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;font-size:.93rem}
+#marks button b{color:#a5e7d9;font-variant-numeric:tabular-nums}
+#pick{width:100%;margin:20px 0 12px}#reveal{color:#ffd294;margin:8px 0 20px}
+footer{margin-top:24px;color:#b9c6cb;font-size:.9375rem}#stop,#reset{flex:auto}
+@media(forced-colors:active){[aria-pressed=true]{outline:3px solid Highlight}}
+</style>
+<main>
+<header><b>OFFICE ZOO</b>声音工作室</header>
+<h1>这句之后，等多久？</h1>
+<p>同一遍表演，只改了两句话之间的停顿。哪一段最像是两个人当面说话？</p>
+<section aria-label="试听三段">
+<div id="group"></div>
+<p role="status" id="message">选一段试听。每次都从同一句开始。</p>
+<button id="mark" disabled>记下第一次想插话的时刻</button>
+<div id="marks" aria-label="本轮标记" role="group"></div>
+<div class="row"><button id="stop">停止</button><button id="reset">重新盲听</button></div>
+<button id="pick" disabled>听完三段再选择</button>
+<div id="reveal" hidden tabindex="-1"></div>
+<small>按 1、2、3 试听，M 标记，Esc 停止。每段只记第一次，不打断播放。</small>
+</section>
+<footer>切到后台会停播。只在本页比较，关闭后清空。不会上传试听记录。</footer>
+</main>
+<script>
+'use strict';
+const takes=/*DATA*/[];
+const $=id=>document.getElementById(id),heard=new Set();
+let source=null,selected=-1,locked=false;
+const marks=new Map();
+function paintMarks(){
+ $('marks').replaceChildren();
+ for(const [i,at] of marks){
+   const b=document.createElement('button'),t=document.createElement('b');
+   b.textContent=labels[i]+' · 从标记前半秒回听';
+   t.textContent=at.toFixed(2)+' 秒';
+   b.append(t);b.onclick=()=>play(i,Math.max(0,at-.5));
+   $('marks').append(b);
+ }
+}
+function mark(){
+ const a=source;
+ if(!a||a.paused||a.seeking||a.ended||a.readyState<2||!Number.isFinite(a.currentTime)||
+   document.hidden||locked||marks.has(selected))return;
+ marks.set(selected,a.currentTime);
+ paintMarks();
+ $('message').textContent='已标记 '+labels[selected]+'。可从前半秒回听。';
+ draw();
+}
+$('mark').onclick=mark;
+const labels=['A','B','C'];
+const buttons=labels.map((label,i)=>{
+ const b=document.createElement('button');
+ b.onclick=()=>play(i);
+ $('group').append(b);
+ return b;
+});
+function draw(){
+ buttons.forEach((btn,i)=>{
+  btn.setAttribute('aria-pressed',String(i===selected));
+  btn.innerHTML=labels[i]+'<small>'+(i===selected&&source?'播放中':heard.has(i)?'已听完':'试听')+'</small>';
+ });
+ $('mark').disabled=locked||!source||source.paused||marks.has(selected);
+ $('mark').textContent=marks.has(selected)?'已记下 '+labels[selected]+' 的时刻':'记下第一次想插话的时刻';
+ $('pick').disabled=heard.size!==3||selected<0||locked;
+ $('pick').textContent=locked?'已选择，重新盲听可撤销':heard.size!==3?'听完三段再选择':'选 '+labels[selected]+'，查看停顿';
+}
+function stop(note){
+ if(source){const a=source;source=null;a.onplaying=a.onended=a.onloadedmetadata=a.onerror=null;a.pause();a.removeAttribute('src');a.load();}
+ if(note)$('message').textContent=note;
+ draw();
+}
+function play(i,from=null){
+ if(document.hidden)return;
+ stop();selected=i;
+ const a=source=new Audio(takes[i].name+'.wav');
+ $('message').textContent='正在播放 '+labels[i]+'。';
+ draw();
+ const fail=()=>{if(a===source)stop('这段未能播放。请检查同目录下的音频，再点一次重试。')};
+ a.onerror=fail;
+ a.onplaying=()=>{if(a!==source||document.hidden){a.pause();return}draw()};
+ a.onended=()=>{if(a!==source||!a.ended)return;
+ if(from!==null){stop(labels[i]+' 标记回听结束。');return}
+ heard.add(i);stop(labels[i]+' 已听完。'+(heard.size===3?'再点任一段可回听并改选。':'还剩 '+(3-heard.size)+' 段。'))};
+ function start(){
+  if(a!==source||document.hidden)return;
+  try {
+   if(from!==null)a.currentTime=from;
+   a.play().catch(fail);
+  }catch{fail()}
+ }
+ if(from===null)start();else {a.onloadedmetadata=start;a.load()}
+}
+$('stop').onclick=()=>stop('声音已停。点任一段可从头听。');
+$('pick').onclick=()=>{
+ if(locked||selected<0||heard.size!==3)return;
+ locked=true;
+ stop('已选 '+labels[selected]+'。仍可回听。');
+ $('reveal').textContent='你的选择为 '+labels[selected]+'。'+takes.map((t,i)=>labels[i]+' 停顿 '+t.pause+' 毫秒').join('，')+'。';
+ $('reveal').hidden=false;$('reveal').focus();
+};
+function reset(){
+ stop('选一段试听。每次都从同一句开始。');heard.clear();marks.clear();paintMarks();locked=false;selected=-1;
+ $('reveal').hidden=true;$('reveal').textContent='';
+ for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[takes[i],takes[j]]=[takes[j],takes[i]];}
+ draw();
+}
+$('reset').onclick=()=>{reset();buttons[0].focus()};
+document.addEventListener('keydown',e=>{
+ if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+ if(e.key.toLowerCase()==='m')mark();
+ if(e.key==='Escape')stop('声音已停。');
+ if(/^[123]$/.test(e.key)){buttons[+e.key-1].focus();play(+e.key-1)}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&source)stop('已停播。点任一段重新听。')});
+window.addEventListener('pagehide',()=>stop());
+reset();
+</script></html>

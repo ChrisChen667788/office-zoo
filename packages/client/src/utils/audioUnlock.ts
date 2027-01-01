@@ -314,6 +314,7 @@ export function isAudioUnlocked(): boolean {
 // primary CTA. idempotent — the handlers auto-remove after a successful unlock.
 if (typeof window !== 'undefined') {
   const handler = () => {
+    if (document.querySelector('.oz-home[data-lite="true"],.oz-classic[data-lite="true"]')) return;
     primeAudio();
     if (unlocked) {
       window.removeEventListener('pointerdown', handler);

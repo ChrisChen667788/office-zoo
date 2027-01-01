@@ -1,5 +1,6 @@
+import {ReadingCard,rehearsal} from '../components/talkshow/ReadingCard';
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useSocket, useSocketEvent } from '../hooks/useSocket';
 import RulesModal, { shouldAutoShowRules, markRulesSeen } from '../components/onboarding/RulesModal';
@@ -62,6 +63,14 @@ const MODES = ['fired','classic','immersive','talkshow','dual'].map((key) => ({
 
 export default function Landing() {
   const navigate = useNavigate();
+  const {search}=useLocation();
+  const lite=new URLSearchParams(search).get('lite')==='1';
+  const [setup, setSetup] = useState(false);
+  const changeMode=()=>{
+    const query = new URLSearchParams(search);
+    if(lite) query.delete('lite'); else query.set('lite','1');
+    navigate({pathname:'/',search:query.toString()},{replace:true});
+  };
   // v1.2.0 — i18n. `t()` for translations, `locale` re-renders on toggle.
   const { t, locale } = useT();
   const features = useFeatures();
@@ -79,17 +88,18 @@ export default function Landing() {
   const modelLabel = {unconfigured:'未配置',unchecked:'待检测',pass:'检测通过',warn:'部分可用',fail:'检测失败',server:'服务器配置'}[modelStatus];
   const [sampleId, setSampleId] = useState<string | null>(null);
   useEffect(() => {
-    if (!needsKey || sampleId) return;
+    if (lite || !needsKey || sampleId) return;
     fetch('/api/replay/samples').then((r) => (r.ok ? r.json() : null))
       .then((j: { samples?: Array<{ gameId: string }> } | null) => setSampleId(j?.samples?.[0]?.gameId ?? null))
       .catch(() => {});
-  }, [needsKey, sampleId]);
+  }, [needsKey, sampleId,lite]);
 
   // v1.4.0 — daily drama. Server returns personalized "today's drama"
   // when the user has a quiz profile; null otherwise (we keep the legacy
   // "你是哪种打工人?" hero CTA in that case).
   const [daily, setDaily] = useState<DailyDrama | null>(null);
   useEffect(() => {
+    if(lite) return;
     fetch('/api/daily/me', { headers: { 'X-User-Id': getUserId() } })
       .then((r) => r.ok ? r.json() : null)
       .then((d: { drama: DailyDrama | null } | null) => {
@@ -103,7 +113,7 @@ export default function Landing() {
     // v6.18 P2 — also warm the weekly-dominant cache so the small "本周
     // dominant" chip in PersonaCard header reads sync (no fetch latency).
     prefetchWeeklyLeaders();
-  }, []);
+  }, [lite]);
 
   // v1.5.0 — share-card modal. Daily card's 📤 button toggles this with
   // a preview-mode payload (no result block — Landing doesn't know
@@ -157,6 +167,7 @@ export default function Landing() {
   }, []);
   // v6.169 — 默认选中裁了么(与第一张卡一致)
   const [mode, setMode] = useState<GameMode>('fired');
+  const [testimony, setTestimony] = useState(false);
   const [audienceTopics, setAudienceTopics] = useState(false);
   const [playerCount, setPlayerCount] = useState<number>(8);
   const [isCreating, setIsCreating] = useState(false);
@@ -174,6 +185,7 @@ export default function Landing() {
   const [sharedFailed, setSharedFailed] = useState(false);
   const [sharedRetry, setSharedRetry] = useState(0);
   useEffect(() => {
+    if (lite && !setup) return;
     const ctrl = new AbortController();
     fetch('/api/company-pack/mine', { signal: ctrl.signal, headers: { 'X-User-Id': getUserId() } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
@@ -186,7 +198,7 @@ export default function Landing() {
       })
       .catch(() => { if (!ctrl.signal.aborted) setMineFailed(true); });
     return () => ctrl.abort();
-  }, [mineRetry]);
+  }, [mineRetry, lite, lite && setup]);
 
   useEffect(() => {
     const shared = new URLSearchParams(window.location.search).get('pack');
@@ -222,7 +234,7 @@ export default function Landing() {
     pendingModeRef.current = null;
   });
 
-  useSocketEvent<{ gameId: string }>('game:created', ({ gameId }) => {
+  useSocketEvent<{ gameId: string; textOnly?:boolean }>('game:created', ({ gameId,textOnly }) => {
     setIsCreating(false);
     // Landing creates classic + dual games here (immersive/fired/talkshow
     // short-circuit in handleStart). Honour whatever mode was requested at
@@ -234,7 +246,7 @@ export default function Landing() {
     if (requested === 'immersive') {
       navigate(`/immersive/${gameId}`);
     } else {
-      navigate(`/classic/${gameId}`, { state: { presetGame: pendingTrial.current ? gameId : null } });
+      navigate(`/classic/${gameId}`+(lite && requested==='classic'?'?lite=1':''), { state: { textOnly:!!textOnly, presetGame: pendingTrial.current ? gameId : null } });
     }
   });
 
@@ -250,12 +262,13 @@ export default function Landing() {
     const localTable = presetOnly && (target === 'classic' || target === 'immersive' || target === 'dual');
     if (target !== 'talkshow' && !localTable && !requireModel(`landing:${target}`)) return;
     if (target !== mode) setMode(target);
-    primeAudio();            // unlock <audio> playback now, while we have a gesture
+    if(!lite || target!=='classic') primeAudio();            // unlock <audio> playback now, while we have a gesture
     if (target === 'fired')     { navigate('/fired'); return; }
     if (target === 'talkshow')  { navigate('/talkshow'); return; }
     if (target === 'immersive') { navigate('/immersive/new'); return; }
     pendingModeRef.current = target;
     pendingTrial.current = localTable;
+    setTestimony(false);
     setAudienceTopics(false);
     setIsCreating(true);
     // v5.8.2 — userId enables per-spectator chunky-style memory in
@@ -275,7 +288,7 @@ export default function Landing() {
     // day) still tags the leaderboard correctly. Best-effort + async:
     // reads the quiz profile, maps to archetype tribe, caches to
     // localStorage. BanweiIndexCard reads these on its next POST.
-    void (async () => {
+    if(!lite) void (async () => {
       try {
         const r = await fetch('/api/quiz/me', { headers: { 'X-User-Id': getUserId() } });
         if (!r.ok) return;
@@ -291,22 +304,23 @@ export default function Landing() {
     socket.emit('game:create', {
       // v6.86 — 双公司锁 4+4=8(server 也会强制),其余模式用用户选的人数。
       playerCount: target === 'dual' ? 8 : quickTable ? 6 : playerCount,
+      ...(lite && target==='classic'?{textOnly:true}:{}),
       mode: target, userId: getUserId(),
       ...(packId ? { companyPackId: packId } : {}),
+      ...(!quickTable && target === 'classic' && !packId && testimony ? { testimony: true } : {}),
       ...(!quickTable && target === 'classic' && !packId && audienceTopics ? { audienceTopics: true } : {}),
       // v6.156 — 透传 UI locale 到服务端,由 server 决定 AI 说话语言
       locale: gameLocaleFromUiLocale(getLocale()),
     });
-  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks, presetOnly, audienceTopics]);
+  }, [isCreating, mode, playerCount, navigate, socket, companyPackId, companyPacks, presetOnly, audienceTopics, testimony,lite]);
 
   const [newVisitor, setNewVisitor] = useState(shouldAutoShowRules)
-  const [setup, setSetup] = useState(false)
   const [error, setError] = useState('')
   const zh = locale === 'zh-CN'
   const tr = (cn:string,en:string,ja:string,ko:string) => ({'zh-CN':cn,'en-US':en,'ja-JP':ja,'ko-KR':ko})[locale]
   const info = {
     fired: '跟 HR 过招，谈妥离职补偿。',
-    classic: '听同事发言，找出潜伏的资本家。',
+    classic: lite?'对照六席发言，找出说谎的人。':'听同事发言，找出潜伏的资本家。',
     immersive: '戴上耳机，旁听一场办公室密谈。',
     talkshow: '把今天的窝火，留给台上的人。',
     dual: '两家公司抢市场，挖人也得防内鬼。',
@@ -330,11 +344,11 @@ export default function Landing() {
   }, [isCreating]);
   const startMode = (key:GameMode) => {
     setError('')
-    if (key==='classic') {setAudienceTopics(false);setSetup(true);return}
+    if (key==='classic') {setTestimony(false);setAudienceTopics(false);setSetup(true);return}
     handleStart(key)
   }
   return (
-    <div className="oz-home">
+    <div className="oz-home" data-lite={lite}>
       {preferences && <Sheet title={tr('偏好设置','Preferences','環境設定','환경 설정')} onClose={()=>setPreferences(false)}>
         <div className="oz-quick-prefs">
           <label><Glyph name="globe"/>Language
@@ -347,7 +361,7 @@ export default function Landing() {
         </div>
       </Sheet>}
       <header className="oz-top">
-        <div className="oz-brand"><img src="/brand-logo.png" alt="" width="40" height="40"/>OFFICE ZOO</div>
+        <div className="oz-brand">{!lite&&<img src="/brand-logo.png" alt="" width="40" height="40"/>}OFFICE ZOO</div>
         <nav aria-label="快捷入口">
           <button onClick={()=>navigate('/squad/new')} aria-label="好友攒局" title="好友攒局"><Glyph name="people"/><span>好友攒局</span></button>
           <button onClick={openRules} title={t('header.howToPlay')} aria-label={t('header.howToPlay')}><Glyph name="book"/><span>{t('header.howToPlay')}</span></button>
@@ -362,11 +376,16 @@ export default function Landing() {
       </header>
       {!presetOnly && <ModelStatusBanner source="landing" />}
       <main>
+        <div className="oz-data-choice">
+          <button type="button" data-testid="lite-switch" disabled={isCreating} aria-pressed={lite} onClick={changeMode}>
+          <Glyph name="book" size={16}/>{lite?tr('轻量模式 · 恢复标准','Lite · Restore standard','軽量 · 標準に戻す','경량 · 표준으로'):tr('弱网？切换轻量模式','Slow network? Try Lite','軽量モード','경량 모드')}</button>
+          {lite&&<span role="status">{tr('省去大厅插画，经典局全桌读字幕。','No lobby art. Classic rooms use captions only.','挿絵なし。通常卓は字幕のみ。','로비 이미지 없이 클래식은 자막만 표시합니다.')}</span>}
+        </div>
         <section className="oz-hero">
           {presetOnly ? <div className="oz-lead oz-trial">
             <div className="oz-kicker"><i/>{tr('经典局　/　预设台词','CLASSIC　/　SCRIPTED','クラシック　/　台本あり','클래식　/　대본 모드')}</div>
             <h1>{tr('谁在说谎？','Who’s bluffing?','嘘をついているのは？','누가 거짓말을 할까?')}</h1>
-            <p>{tr('六位同事，六套说辞。\n听他们发言，找出藏在工位里的资本家。','Six coworkers. Six alibis.\nListen in and spot the capitalist.','同僚は六人。話を聞いて、資本家を見抜こう。','동료 여섯 명의 이야기를 듣고 자본가를 찾아보세요.')}</p>
+            <p>{lite?tr('六位同事，六套说辞。\n对照时间和地点，找出对不上的那一句。','Six accounts. Compare times and places. Which line doesn’t fit?','六人の証言。時間と場所を照らし合わせよう。','여섯 명의 증언. 시간과 장소를 비교해 보세요.'):tr('六位同事，六套说辞。\n听他们发言，找出藏在工位里的资本家。','Six coworkers. Six alibis.\nListen in and spot the capitalist.','同僚は六人。話を聞いて、資本家を見抜こう。','동료 여섯 명의 이야기를 듣고 자본가를 찾아보세요.')}</p>
             <div className="oz-actions">
               <button className="oz-main" data-testid="quickstart-classic" disabled={!connected || isCreating}
                 onClick={()=>{setError('');handleStart('classic', true)}}>
@@ -396,6 +415,7 @@ export default function Landing() {
           </div>}
         </section>
 
+        {rehearsal && zh && window.location.search==='?preview=readthrough' && <ReadingCard source="home"/>}
         <section aria-labelledby="oz-modes">
           <div className="oz-title"><h2 id="oz-modes">{tr('选择玩法','Game modes','モードを選択','모드 선택')}</h2>
             {newVisitor?<button onClick={openRules} className="oz-help"><Glyph name="book" size={16}/>{tr('第一次来？看玩法','How to play','遊び方','플레이 방법')}</button>:
@@ -406,7 +426,7 @@ export default function Landing() {
               const opening=isCreating && pendingModeRef.current===spec.key
               return <button key={spec.key} data-mode-enter={spec.key} disabled={isCreating || (spec.key==='dual'&&waiting)}
                 className="oz-mode" onClick={()=>startMode(spec.key)}>
-                <span aria-hidden className="oz-collectible" style={{backgroundPosition:(index%3)*50+'% '+Math.floor(index/3)*100+'%'}}/>
+                {!lite&&<span aria-hidden className="oz-collectible" style={{backgroundPosition:(index%3)*50+'% '+Math.floor(index/3)*100+'%'}}/>}
                 <strong>{t(spec.titleKey)}</strong>
                 <span className="oz-summary">{spec.key === 'dual' && presetOnly
                   ? tr('4 对 4 抢市场，使用预设台词。','4 vs 4 · Scripted dialogue','4 対 4 ・ 台本あり','4 대 4 · 대본 모드')
@@ -423,11 +443,11 @@ export default function Landing() {
         </div>
         <div id="oz-extras" className="oz-extras">{tools.slice(0,moreOpen?tools.length:4).map(([icon,name,path])=>
           <button key={path} onClick={()=>navigate(path)}><Glyph name={icon}/>{name}<Glyph name="right" size={15}/></button>)}</div>
-        <div className="oz-daily">
+        {!lite&&<div className="oz-daily">
           <DailyRatSpotlight/>
           {daily && <DailyDramaCard drama={daily} onJump={()=>navigate(daily.cta.href)} onRetake={()=>navigate('/quiz')} onShare={()=>openShareForDaily(daily)}/>}
           <UgcHighlightsCarousel/>
-        </div>
+        </div>}
         <footer><button onClick={openRules}>规则手册</button>
           {features.b2b && <button onClick={()=>navigate('/b2b')}>企业版</button>}
           {features.payments && <button onClick={()=>navigate('/premium')}>Premium</button>}
@@ -441,7 +461,7 @@ export default function Landing() {
           <h3>公司主题包</h3>
           <div className="oz-choice" role="group" aria-label="公司主题包"><button disabled={isCreating} aria-pressed={!companyPackId} onClick={()=>setCompanyPackId(null)}>默认阵容</button>
             {companyPacks?.map(p=><button disabled={isCreating||p.npcs.length<playerCount} key={p.packId} aria-pressed={companyPackId===p.packId} onClick={()=>setCompanyPackId(p.packId)}>{p.name} · {p.npcs.length} 人</button>)}
-            <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}>＋ 创建主题包</button></div>
+            <button disabled={isCreating} onClick={()=>navigate('/company-pack/edit')}><Glyph name="plus" size={16}/>创建主题包</button></div>
           {ownedIds.length > 0 && <details className="oz-manage">
             <summary>管理我的主题包</summary>
             {companyPacks?.filter(p => ownedIds.includes(p.packId)).map(p =>
@@ -456,6 +476,12 @@ export default function Landing() {
             aria-checked={audienceTopics} disabled={isCreating} aria-label="本局公开提问"
             aria-describedby="oz-audience-info" onClick={() => setAudienceTopics(v => !v)}>
             <span>本局公开提问<small id="oz-audience-info">嘉宾发言全桌可见。轮到角色时，导演每分钟最多选两题。角色按本局记录回答，模型只接收固定问题和该角色的回答。</small></span>
+            <i aria-hidden="true" />
+          </button>}
+          {zh && !companyPackId && <button type="button" className="oz-public-toggle" role="switch"
+            aria-checked={testimony} disabled={isCreating} aria-label="证词局" aria-describedby="oz-testimony-info"
+            onClick={() => setTestimony(v => !v)}>
+            <span>证词局<small id="oz-testimony-info">每席一条开局线索，按顺序发言，封票后统一揭晓。逐席生成会增加等待时间。</small></span>
             <i aria-hidden="true" />
           </button>}
           {(invalid||error) && <p role="alert">{invalid?'主题包人数不足，请调整员工人数或改用默认阵容。':error}</p>}

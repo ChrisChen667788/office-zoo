@@ -4,6 +4,14 @@
 
 **English**　You voted her out last game. She remembers. OFFICE ZOO is a social deduction game set in a fictional office. Follow AI coworkers, compare their stories or take a seat and cast your own vote.
 
+## 主分支新素材 · Main branch capture kit
+
+[查看实录、原图与复测条件](FIELD-NOTES.md) · [蓝页疑案](../assets/after-hours/case.mp4) · [晚班车](../assets/after-hours/bus.mp4) · [双稿排练](../assets/after-hours/stage.mp4) · [轻量开局](../assets/after-hours/switch.mp4)
+
+四段均为 Chrome 本地操作录屏，1440 × 900、H.264、无声。前 3 段标注「离线试读」，第 4 段标注「主分支 · 预设台词」。窄屏为浏览器模拟，账单为合成数据。下方的《哪一票？》为剧情演绎，另有稳定版游戏图。请保留各自说明。
+
+For editorial use, label the first three clips “offline reader preview” and the last one “main branch, preset dialogue”. Portrait views use simulated touch. The older coffee short is a dramatization.
+
 ## 《哪一票？》 · Which One?
 
 [12 秒双语短片](../assets/coffee/which-one.mp4) · [无声 GIF 选段](../assets/coffee/which-one.gif) · [中文封面](../assets/coffee/night.jpg) · [English cover](../assets/coffee/night-en.jpg)

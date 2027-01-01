@@ -97,6 +97,20 @@ afterEach(async () => {
 });
 
 describe('保存并检测', () => {
+  it('连接通过但实际正文为空，不能自动保存或宣告通过', async () => {
+    checkReply = () => ({ status: 200, body: { ok: true, capability: report('pass', { roleplay: { status: 'error', reason: 'empty' } }) } });
+    const { Panel, byok } = await fresh();
+    await render(Panel);
+    await type('byok-key', 'demo-fixture-000000');
+    await click('byok-check');
+    expect(byok.getByok()).toBeNull();
+    expect(q('offline-diagnosis')!.textContent).toContain('空正文');
+    expect(q('capability-result')!.getAttribute('data-overall')).toBe('incomplete');
+    await click('repair-field');
+    expect(document.activeElement).toBe(q('byok-model'));
+    expect(checkCalls).toBe(1);
+  });
+
   it('key 错(连通没过):不保存,说明原因', async () => {
     checkReply = () => ({ status: 502, body: { ok: false, reason: 'key_rejected', capability: report('incomplete', { connect: { status: 'error', reason: 'key_rejected' } }) } });
     const { Panel, byok } = await fresh();

@@ -1,0 +1,158 @@
+.ozFirst .ozShell .ozViewKey {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 7px 10px;
+  font-size: 14px;
+  gap: 5px;
+  border-radius: 12px;
+}
+.ozFirst .ozShell .ozViewKey svg {
+  color: #ffcd8e;
+}
+.ozFirst .ozViewSheet {
+  width: min(424px, calc(100vw - 28px));
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #101d25;
+  border-radius: 22px;
+  box-shadow: 0 22px 60px #0008;
+  margin: auto;
+  padding: 20px;
+  color: #f4f3ee;
+  line-height: 1.55;
+  border: 1px solid #41545e;
+  overflow-wrap: anywhere;
+}
+.ozFirst .ozViewSheet::backdrop {
+  background: #03080dc9;
+}
+.ozFirst .ozViewHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.ozFirst .ozViewSheet h2 {
+  font-size: 21px;
+  margin: 0;
+}
+.ozFirst .ozViewSheet p {
+  color: #bdc9ce;
+  margin: 9px 0;
+  font-size: 14px;
+}
+.ozFirst .ozViewSheet [role='group'] {
+  display: grid;
+  gap: 9px;
+  margin: 20px 0;
+}
+.ozFirst .ozViewSheet [role='group'] button {
+  display: grid;
+  grid-template-columns: auto 1fr 18px;
+  text-align: left;
+  align-items: center;
+  min-height: 60px;
+  padding: 10px 14px;
+  gap: 12px;
+  background: #15242f;
+}
+.ozFirst .ozViewSheet button[aria-pressed='true'] {
+  background: #183932;
+  border-color: #98d9c8;
+  color: #c3fae9;
+}
+.ozFirst .ozViewSheet button span {
+  font-size: 14px;
+  font-weight: 400;
+}
+.ozFirst .ozViewSheet button i {
+  font-weight: 700;
+  font-style: normal;
+}
+.ozFirst .ozViewSheet button.ozViewSample {
+  justify-content: center;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.ozFirst .ozViewReport {
+  color: #ffd090;
+  font-size: 14px;
+}
+.ozFirst .ozFallback {
+  margin: 6px 0 10px;
+  color: #ffcd8e;
+  font-size: 14px;
+}
+.ozFirst .ozShell .ozHero[data-view='reader'] {
+  min-height: auto;
+  background: linear-gradient(140deg, #12212b, #0f1921);
+  border: 1px solid #283944;
+  --cover: 0px;
+}
+.ozFirst .ozShell .ozHero[data-view='reader']:before,
+.ozFirst .ozHero[data-view='reader'] .ozWindow {
+  display: none;
+}
+.ozFirst .ozShell .ozHero[data-view='reader'] .ozSheet {
+  padding: clamp(18px, 4vw, 44px);
+  margin: auto;
+  width: min(100%, 820px);
+  columns: auto;
+}
+.ozFirst .ozShell .ozHero[data-view='reader'] .ozOver {
+  margin-top: 0;
+}
+.ozFirst .ozShell .ozHero[data-view='reader'] blockquote {
+  min-height: 3.6em;
+}
+.ozFirst .ozShell .ozHero:not([data-view='film']) .ozBars i {
+  animation: none;
+}
+@media (max-width: 460px) {
+  .ozFirst .ozShell header .ozWord {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .ozFirst .ozShell .ozHeadActions :is(.ozViewKey, .ozCover) {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .ozFirst .ozShell .ozViewSheet {
+    padding: 16px;
+  }
+}
+@media (max-width: 355px) {
+  .ozFirst .ozShell header .ozWord > svg {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .ozFirst .ozViewSheet button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+.ozFirst .ozViewLive {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ozFirst .ozFallback {
+  display: flex;
+  gap: 6px 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: #1a242c;
+  border-inline-start: 3px solid #ffc480;
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+.ozFirst .ozFallback button {
+  min-height: 44px;
+  border-color: #9a846b;
+  color: #ffddae;
+}

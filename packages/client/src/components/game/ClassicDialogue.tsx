@@ -1,3 +1,7 @@
+import {seatLabel,seatNumber} from './ballotChoices';
+import CompareQuotes from './CompareQuotes';
+import {useT} from '../../utils/i18n';
+import {roomText} from './relationshipModel';
 import {
   memo,
   useCallback,
@@ -49,6 +53,7 @@ export function citedIndex(history: SpeechItem[], before: number, ref: Evidence)
 export type DialogueHandle = { showQuote: (player: string, text: string) => void };
 type Props = {
   trial?: boolean;
+  textOnly?:boolean;
   gameId?: string;
   suspicion: Record<string, number>;
   onSuspect: (id: string) => void;
@@ -57,6 +62,7 @@ type Props = {
 
 const Line = memo(function Line({
   speech,
+  seat,
   index,
   player,
   leak,
@@ -64,6 +70,7 @@ const Line = memo(function Line({
   cite,
 }: {
   speech: SpeechItem;
+  seat: string;
   index: number;
   player?: GamePlayer;
   leak?: string;
@@ -82,7 +89,7 @@ const Line = memo(function Line({
     >
       <div className="oz-speech-row-by">
         <PersonaCard asSheet playerName={speech.playerName} personality={player?.personality}>
-          <span data-team={speech.team}>{speech.playerName}</span>
+          <span data-team={speech.team}>{seat && <span className="oz-seat-tag">{seat} · </span>}{speech.playerName}</span>
           <Glyph name="right" size={14} />
         </PersonaCard>
         {(speech.isHuman ?? (player?.controller === 'human')) && <span>真人</span>}
@@ -101,25 +108,30 @@ const Line = memo(function Line({
         </span>
       )}
       {speech.evidence?.map((item, i) => (
+        <span key={i}>
         <button
           type="button"
           className="oz-speech-row-cite"
-          key={i}
           title={item.refToTextSnippet}
           onClick={() => cite(index, item)}
         >
           <Glyph name="quote" size={16} />
           引用 {item.refToPlayerName}
         </button>
+        {import.meta.env.VITE_OZ_EVIDENCE === '1' && <CompareQuotes index={index} reference={i}/>}
+        </span>
       ))}
     </article>
   );
 });
 
 export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
-  { gameId, trial, suspicion, onSuspect, quotes },
+  { gameId, trial,textOnly, suspicion, onSuspect, quotes },
   handle,
 ) {
+  const locale=useT().locale;
+  const {t:dialogueT}=useMemo(()=>roomText(locale),[locale]);
+  const heading=dialogueT('现场发言','Live chat','発言','실시간 발언');
   const players = usePlayers(),
     history = useSpeechHistory(),
     preview = useSpeechPreview();
@@ -184,6 +196,7 @@ export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
           <Line
             key={index}
             speech={s}
+            seat={seatLabel(dialogueT,seatNumber(players,s.playerId))}
             index={index}
             player={players.find((p) => p.id === s.playerId)}
             highlight={index === highlight}
@@ -192,13 +205,13 @@ export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
           />
         );
       });
-  }, [history, players, highlight, cite, quotes]);
+  }, [history, players, highlight, cite, quotes, dialogueT]);
   return (
-    <section className="oz-dialogue" aria-label="现场发言">
+    <section className="oz-dialogue" aria-label={heading}>
       <div className="oz-reader-bar">
-        <h2>现场发言</h2>
+        <h2>{textOnly?dialogueT('发言 · 仅字幕','Captions only','字幕のみ','자막만'):heading}</h2>
         <AiGeneratedBadge />
-        {trial && <span className="oz-trial-badge">预设台词</span>}
+        {trial && <span className="oz-trial-badge">{dialogueT('预设台词','Scripted','台本あり','대본')}</span>}
         {reader.paused ? (
           <button type="button" className="oz-reader-jump" onClick={reader.resume}>
             <Glyph name="jumpUp" size={16} />
@@ -236,7 +249,7 @@ export default forwardRef<DialogueHandle, Props>(function ClassicDialogue(
       >
         {preview && (
           <div data-testid="live-speech" className="oz-live-line">
-            <div role="status">{players.find((p) => p.id === preview.playerId)?.name} · 正在发言</div>
+            <div role="status" aria-atomic="true">{seatLabel(dialogueT,seatNumber(players,preview.playerId))} {players.find((p) => p.id === preview.playerId)?.name} · {dialogueT('正在发言','Speaking','発言中','발언 중')}</div>
             <span aria-live="off">{preview.text}</span>
           </div>
         )}

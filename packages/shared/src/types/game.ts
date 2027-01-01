@@ -218,6 +218,7 @@ export interface GameState {
 export interface GameConfig {
   /** Only regular Chinese classic tables with an explicit audience opt-in. */
   audienceTopics?: boolean;
+  testimony?: boolean;
   playerCount: number;
   mapId: string;
   discussionTime: number;
@@ -264,6 +265,8 @@ export interface GameResult {
 }
 
 export interface GameEvent {
+  /** Only the publicly eliminated seat on a resolved vote. Older histories lack this field. */
+  eliminatedSeatId?: string;
   round: number;
   phase: GamePhase;
   type: string;

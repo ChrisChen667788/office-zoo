@@ -35,6 +35,8 @@ export interface SquadHistoryEntry {
   /** Original room id at end-time. Lets the user / client deeplink back
    *  while the room is still in the 30-min post-ended TTL window. */
   roomId: string;
+  round?: number;
+  source?: 'model'|'preset'|'fallback';
   /** Unix ms when the room ended. */
   endedAt: number;
   /** Cached member roster — display names + archetypes, so the history
@@ -81,16 +83,13 @@ async function persist(state: StoreShape): Promise<void> {
   await writeJsonAtomic(DATA_FILE, state);
 }
 
-/** Append the same entry to every member's history. Idempotent — if a
- *  user already has an entry for this roomId, skip (handles the case
- *  where the squad handler's "ended" transition fires twice from a
- *  race + a manual squad:rerun). */
+/** Deduplicate a repeated end event, not the next performance in this room. */
 export async function recordSquadEnd(entry: SquadHistoryEntry): Promise<void> {
   const s = await ensureLoaded();
   for (const m of entry.members) {
     if (!s.byUser[m.userId]) s.byUser[m.userId] = [];
     const list = s.byUser[m.userId];
-    if (list.some((e) => e.roomId === entry.roomId)) continue;
+    if (list.some((e) => e.roomId === entry.roomId && (e.round ?? 1) === (entry.round ?? 1))) continue;
     list.unshift(entry); // newest first
     if (list.length > MAX_PER_USER) list.length = MAX_PER_USER;
   }

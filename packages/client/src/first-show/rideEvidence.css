@@ -1,0 +1,36 @@
+.ozFirst .ozBus .ozEvidence {
+  margin-block: 10px 12px;
+  border-block: 1px solid #557071;
+}
+.ozFirst .ozEvidence button {
+  background: none;
+  color: #b2e7d9;
+  border: none;
+  padding: 6px 0;
+  min-height: 46px;
+}
+.ozFirst .ozEvidence dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 14px;
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.ozFirst .ozEvidence dt {
+  color: #ffcf95;
+  font-weight: 600;
+}
+.ozFirst .ozEvidence dd {
+  margin: 0;
+  color: #e1eaee;
+}
+@media (max-width: 370px) {
+  .ozFirst .ozEvidence dl {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .ozFirst .ozEvidence dd + dt {
+    margin-top: 6px;
+  }
+}

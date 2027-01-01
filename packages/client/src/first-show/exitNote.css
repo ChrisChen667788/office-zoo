@@ -1,0 +1,156 @@
+.ozFirst .ozBus .ozNoteOpen {
+  margin-inline-start: 6px;
+  margin-block: 6px;
+  background: none;
+  color: var(--dim);
+}
+.ozFirst .ozBus .ozExitNote {
+  width: min(408px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 26px);
+  color: #eef7fa;
+  background: #121e27;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 1px solid #53727b;
+  border-radius: 20px;
+  text-align: start;
+}
+.ozFirst .ozExitNote::backdrop {
+  background: #03090ee0;
+}
+.ozFirst .ozExitNote h2 {
+  margin: 0;
+  font-size: 1.24rem;
+  line-height: 1.45;
+}
+.ozFirst .ozBus .ozExitNote p {
+  margin: 10px 0;
+  color: #c0d0db;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+.ozFirst .ozExitNote fieldset {
+  margin: 14px 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--outline);
+  min-width: 0;
+  padding: 0 0 6px;
+}
+.ozFirst .ozExitNote legend {
+  font-weight: 650;
+  padding: 0;
+}
+.ozFirst .ozExitNote label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  min-height: 46px;
+  padding: 4px;
+  line-height: 1.45;
+}
+.ozFirst .ozExitNote input {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--y);
+}
+.ozFirst .ozExitNote .ozNotePreview {
+  margin-block: 8px;
+  padding: 12px;
+  background: #0a141b;
+  border-radius: 10px;
+  color: var(--g);
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ozFirst .ozNoteActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ozFirst .ozNoteActions button {
+  flex: 1 0 max-content;
+  max-width: 100%;
+  min-height: 46px;
+}
+.ozFirst .ozNoteActions button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+@media (max-width: 400px) {
+  .ozFirst .ozBus .ozNoteOpen {
+    margin-inline-start: 0;
+  }
+}
+@media (max-height: 700px) {
+  .ozFirst .ozBus .ozExitNote p {
+    margin-block: 6px;
+    line-height: 1.45;
+  }
+  .ozFirst .ozBus .ozExitNote fieldset {
+    margin-block: 8px 0;
+  }
+}
+.ozFirst .ozBus .ozOver:has(.ozBoundaries) {
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.ozFirst .ozBus .ozBoundaries {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.ozFirst .ozBus .ozBoundaries button {
+  padding: 6px 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.ozFirst .ozBus .ozBoundaries button:last-child {
+  border: 1px solid #80909a;
+  color: #f2f4f4;
+  background: #10212bed;
+}
+.ozFirst .ozShell main.ozM1:has(.ozBus[data-left]) {
+  min-height: min(65svh,520px);
+  background: linear-gradient(125deg,#15272e,#101c23);
+  align-items: center;
+}
+.ozFirst .ozShell main.ozM1:has(.ozBus[data-left])::before {
+  display: none;
+}
+.ozFirst .ozShell main.ozM1.ozHero .ozBus[data-left] {
+  width: min(100%,550px);
+  margin: auto;
+  padding: clamp(20px,5vw,50px);
+}
+.ozFirst .ozShell main.ozM1 .ozBus[data-left] .ozOver {margin:0 0 10px}
+.ozFirst .ozShell .ozBus .ozExitHint {
+  font-size: 14px;
+  color: #b8cbd3;
+  line-height: 1.7;
+  margin-block: 10px 22px;
+}
+.ozFirst .ozBus .ozExitActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ozFirst .ozBus .ozExitActions button {
+  border-color: #68828d;
+  background: #11212a;
+  color: #e3ecef;
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .ozFirst .ozShell main.ozM1:has(.ozBus[data-left]) {min-height: auto}
+  .ozFirst .ozShell main.ozM1.ozHero .ozBus[data-left] {padding-block: 34px}
+}
+@media (max-width: 360px) {
+  .ozFirst .ozBus .ozExitActions > button {width: 100%}
+}

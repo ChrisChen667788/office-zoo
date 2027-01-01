@@ -795,6 +795,7 @@ export class BaseAgent {
       /** Prewritten director cue for one speaker, never audience text. */
       audienceQuestion?: string;
       audienceFacts?: string;
+      observation?: { prompt: string; line: string };
       /** v6.83 — 观众筹码买的「聚光灯」:true = 这轮该鼠加戏(多讲 + 上情绪)。
        *  Engine 取走即消费,一次性。 */
       spotlight?: boolean;
@@ -834,9 +835,9 @@ export class BaseAgent {
       try {
         // v5.8.2 — when we know the spectator, narrow recall to memories
         // tagged with THEIR user_id (chunky-style). Anonymous spectators
-        // can only recall entries without a spectator ID.
+        // fall through to anonymous records in this language only.
         const recalled = await recallMemories({
-          agentArchetype: this.personality,
+          agentArchetype: this.personality, locale: this.locale,
           targetUserId: this.spectatorUserId ?? undefined,
           query: context,
           k: 4,
@@ -848,13 +849,13 @@ export class BaseAgent {
           (m) => m.sourceGameId !== opts.gameId && m.score >= 0.45,
         );
         if (fromOtherGames.length > 0) {
-          // v6.156 — skip cross-game memory in non-zh games: the stored
-          // memory content is Chinese (from prior zh games) and would violate
-          // the no-CJK contract for EN/JA/KO prompts.
           if (this.locale === 'zh') {
             memoryBlock = `\n\n【你跨局的相关记忆 — 你是 ${this.personality} 这个人格,以下是你在之前游戏里的经历】\n${fromOtherGames
               .map((m) => `- ${m.content}`)
               .join('\n')}\n请把这些过往经历自然融入发言, 比如"上次那个 ..." 或 "我之前就吃过 ... 的亏" — 但不要原话照搬, 要像真人回忆一样自然.`;
+          } else {
+            const header = {en:'Earlier rounds',ja:'過去のラウンド',ko:'지난 라운드'}[this.locale];
+            memoryBlock = '\n\n[' + header + ']\n' + fromOtherGames.map(m => '- ' + m.content).join('\n');
           }
           agentLog.debug({
             agent: this.playerName, personality: this.personality,
@@ -967,7 +968,9 @@ export class BaseAgent {
       leakedBlock,
       humanBlock,
       spotlightBlock,
-      roleIntelBlock: this.roleIntelBlock(),
+      roleIntelBlock: this.roleIntelBlock() + (opts?.observation
+        ? '\n\n【你的工位图记录】' + opts.observation.prompt +
+          ' 发言时用自己的话提及或质疑这条记录，追问已公开的说法。起始位置不能证明之后的行踪。' : ''),
       priorSpeeches: priorSpeeches ?? [],
       bigtechTerms,
       bigtechSentence,
@@ -1003,12 +1006,12 @@ export class BaseAgent {
         },
         'LLM speech failed — using fallback',
       );
-      return this.fallbackSpeech();
+      return opts?.observation?.line ?? this.fallbackSpeech();
     }
     const line = sanitizeSpeech(res.text);
     if (line) return line;
     opts?.preview?.retract?.();
-    return this.fallbackSpeech();
+    return opts?.observation?.line ?? this.fallbackSpeech();
   }
 
   /**

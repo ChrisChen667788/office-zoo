@@ -1,0 +1,106 @@
+.ozFirst .oz-actor-ticket {
+  margin: 14px 0 6px;
+  color: #1b302e;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #fcf4dd, #ebdfc2);
+  box-shadow: 0 6px 22px #0002;
+  padding: 0 14px 8px;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.58;
+}
+.oz-actor-ticket .oz-stub,
+.oz-actor-ticket .oz-ticket-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: #42564e;
+}
+.oz-actor-ticket .oz-stub {
+  border-bottom: 1px dashed #817964;
+  padding: 8px 0;
+  letter-spacing: 0.04em;
+}
+.oz-actor-ticket .oz-stub strong {
+  font:
+    700 22px/1.4 ui-monospace,
+    monospace;
+  color: #18423b;
+  letter-spacing: -0.02em;
+}
+.oz-actor-ticket .oz-ticket-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ozFirst .oz-actor-ticket button {
+  padding: 6px;
+  color: #264740;
+  background: transparent;
+  border: 1px solid #697667;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  box-shadow: none;
+}
+.ozFirst .oz-actor-ticket button[aria-pressed='true'] {
+  color: #fff;
+  background: #214e47;
+  border-color: #214e47;
+}
+.ozFirst .oz-actor-ticket button:focus-visible {
+  outline: 3px solid #204f56;
+  outline-offset: 2px;
+}
+.ozFirst .oz-actor-ticket .oz-ticket-copy {
+  margin: 13px 0;
+  min-height: 4.7em;
+}
+.ozFirst .oz-actor-ticket .oz-ticket-copy p {
+  margin: 0;
+  color: #1b302e;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.ozFirst .oz-actor-ticket .oz-ticket-copy strong {
+  display: block;
+  color: #314c46;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.ozFirst .oz-actor-ticket .oz-ticket-foot button {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.oz-actor-ticket .oz-ticket-foot {
+  border-top: 1px dashed #817964;
+  padding-top: 4px;
+}
+@media (forced-colors: active) {
+  .ozFirst .oz-actor-ticket {
+    border: 1px solid CanvasText;
+  }
+  .ozFirst .oz-actor-ticket button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+}
+
+.ozFirst .oz-actor-ticket .oz-ticket-copy small {
+  display: block;
+  color: #344c46;
+  font-size: 14px;
+  margin-top: 6px;
+}
+.ozFirst .oz-actor-ticket button:enabled:hover {
+  color: #fff;
+  background: #183f39;
+}
+.ozFirst .oz-actor-ticket {
+  scroll-margin-block: 12px 68px;
+}

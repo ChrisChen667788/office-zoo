@@ -1,0 +1,51 @@
+.ozFirst .ozBus .oz-turn-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #a4e3d4;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 550;
+  padding: 5px 0;
+}
+.ozFirst .ozBus .oz-turn-note svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.ozFirst .ozBus .oz-turn-note[data-voice='waiting'],
+.ozFirst .ozBus .oz-turn-note[data-voice='interrupted'] {
+  color: #ffcd8e;
+}
+.ozFirst .ozBus .oz-turn-note + blockquote {
+  margin-top: 6px;
+}
+.ozFirst .ozBus .ozSpeaker + .oz-turn-note {
+  padding-top: 3px;
+}
+@media (max-height: 510px) and (min-width: 801px) {
+  .ozFirst .ozBus .oz-turn-note {
+    padding-block: 1px;
+  }
+  .ozFirst .ozBus:has(.oz-turn-note) .ozSpeaker {
+    margin-top: 2px;
+  }
+}
+.ozFirst .ozBus .ozWeather {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+.ozFirst .ozBus .ozWeather > span {
+  margin-inline-end: auto;
+  line-height: 1.55;
+}
+.ozFirst .ozBus .ozWeather button {
+  min-height: 44px;
+  gap: 5px;
+}
+@media (max-width: 460px) {
+  .ozFirst .ozBus .ozWeather > span {
+    flex-basis: 100%;
+  }
+}

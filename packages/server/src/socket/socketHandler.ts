@@ -1,3 +1,4 @@
+import { deliverGuest, checkGuestReceipt } from './guestReceipts';
 import type { SpeechDelta, SpeechRetraction } from '@furball/shared';
 import { Server as SocketServer, Socket } from 'socket.io';
 import { z } from 'zod';
@@ -36,7 +37,9 @@ const GameCreateSchema = z.object({
   // Supported player counts — match ROLE_PRESETS in shared/src/data.
   playerCount: z.number().int().min(4).max(20),
   mode: z.string().max(32).optional(),
+  textOnly: z.boolean().optional(),
   audienceTopics: z.boolean().optional(),
+  testimony: z.boolean().optional(),
   // v5.8.2 — spectator's X-User-Id, optional for back-compat (older
   // clients that haven't been updated still create games successfully,
   // they just don't accumulate per-user memory). Length cap mirrors
@@ -143,6 +146,7 @@ export function publicStateSnapshot(engine: GameEngine) {
  * 序列化下发给任何客户端,引擎销毁即被回收。开局与所有对局事件都在这份上下文里执行,
  * 引擎由此发起的模型 / 语音调用(含后台的 fire-and-forget)都用它。
  */
+const textRooms = new WeakSet<GameEngine>();
 const gameAi = new WeakMap<GameEngine, AiContext>();
 
 export function gameAiContext(engine: GameEngine): AiContext {
@@ -192,7 +196,7 @@ export function setupSocketHandler(io: SocketServer) {
     const onGame = (event: string, handler: (...args: unknown[]) => unknown) => {
       socket.on(event, (...args: unknown[]) => {
         const eng = currentGameId ? games.get(currentGameId) : undefined;
-        return runWithAi(eng ? gameAiContext(eng) : { byok: socketByok(socket) }, () => handler(...args));
+        return runWithAi(eng ? gameAiContext(eng) : { byokError: socket.data.byokError, byok: socketByok(socket) }, () => handler(...args));
       });
     };
     // v6.29 P5 — PSYWAR per-socket abuse guard. Rolling 60s window cap +
@@ -228,6 +232,8 @@ export function setupSocketHandler(io: SocketServer) {
         {
           playerCount: config.playerCount,
           companyPackId: config.companyPackId,
+          ...(config.testimony && config.mode === 'classic' && config.locale === 'zh' && !config.companyPackId
+            ? { testimony: true } : {}),
           ...(config.audienceTopics && config.mode === 'classic' && config.locale === 'zh' && !config.companyPackId
             ? { audienceTopics: true } : {}),
           // v6.156 — 游戏语言(客户端传 locale,缺省 'zh')
@@ -240,11 +246,13 @@ export function setupSocketHandler(io: SocketServer) {
         config.mode === 'classic',
       );
       const gameId = engine.state.id;
+      if (config.mode==='classic' && config.textOnly) textRooms.add(engine);
       games.set(gameId, engine);
       currentGameId = gameId;
       // 访客的 key 被拒 / 欠费:每种原因只通知房间一次,前端弹提示(发言仍走兜底台词,对局不中断)。
       const notified = new Set<AiFailReason>();
       gameAi.set(engine, {
+        usageMode: 'game',
         byok,
         onFailure: (reason) => {
           if (notified.has(reason)) return;
@@ -254,7 +262,7 @@ export function setupSocketHandler(io: SocketServer) {
       });
 
       socket.join(gameId);
-      socket.emit('game:created', { gameId });
+      socket.emit('game:created', { gameId, ...(textRooms.has(engine)?{textOnly:true}:{}) });
       socket.emit('game:state', engine.getSerializedState());
 
       // Push ALL cached avatars to the new client immediately. We deliberately
@@ -264,7 +272,7 @@ export function setupSocketHandler(io: SocketServer) {
       // every player would render as an emoji. Pushing all 23 wastes ~4 KB of
       // socket frames but guarantees instant role-art hydration once roles
       // get assigned a few hundred ms later.
-      const cached = getAllCachedAvatars();
+      const cached = textRooms.has(engine) ? {} : getAllCachedAvatars();
       for (const [role, url] of Object.entries(cached)) {
         socket.emit('game:avatar_ready', { role, team: '', url });
       }
@@ -295,6 +303,9 @@ export function setupSocketHandler(io: SocketServer) {
         socket.emit('game:error', { message: 'Game not found' });
         return;
       }
+      // Reload and legacy clients may send another start, including during
+      // the first async pack fetch. Don't repeat avatar or provider work.
+      if (!engine.canStart()) return;
       const glog = gameLogger(gameId);
       const aiCtx = gameAiContext(engine);
       if (!aiCtx.byok && keyMode() === 'byok') {
@@ -307,7 +318,7 @@ export function setupSocketHandler(io: SocketServer) {
       runWithAi(aiCtx, () => {
       // Start avatar generation in background
       const roles = [...new Set(engine.state.players.map(p => p.role))];
-      generateAllAvatarsInBackground(io, gameId, roles);
+      if (!textRooms.has(engine)) generateAllAvatarsInBackground(io, gameId, roles);
 
       // Run the game
       glog.info({ sid: socket.id }, 'starting game');
@@ -349,10 +360,11 @@ export function setupSocketHandler(io: SocketServer) {
 
       currentGameId = gameId;
       socket.join(gameId);
+      if (textRooms.has(engine)) socket.emit('game:text_only',{gameId});
       socket.emit('game:state', publicStateSnapshot(engine));
 
       // Send any already-generated avatars
-      const avatars = getAllCachedAvatars();
+      const avatars = textRooms.has(engine) ? {} : getAllCachedAvatars();
       for (const [role, url] of Object.entries(avatars)) {
         socket.emit('game:avatar_ready', { role, team: '', url });
       }
@@ -424,11 +436,24 @@ export function setupSocketHandler(io: SocketServer) {
 
     // 场边发言:须已认领角色;限流(6 条/分钟/连接);engine 每轮每角色再兜一道 cap。
     const humanSpeechTimes: number[] = [];
+    const checks: number[] = [];
+    onGame('game:check_guest', (raw: unknown, reply: unknown) => {
+      if (typeof reply !== 'function') return;
+      const now = Date.now();
+      while (checks.length && now - checks[0] >= 60000) checks.shift();
+      if (checks.length >= 12) return reply('busy');
+      checks.push(now);
+      const data = raw as { gameId?: unknown; round?: unknown; receipt?: unknown } | null;
+      const room = currentGameId && games.get(currentGameId);
+      if (!room || !data || data.gameId !== currentGameId) return reply('unknown');
+      return reply(checkGuestReceipt(room, room.state.round, data.receipt, data.round));
+    });
+
     onGame('game:human_speech', (raw: unknown) => {
       if (!currentGameId) return;
       const engine = games.get(currentGameId);
       if (!engine) return;
-      const data = raw as { gameId?: unknown; receipt?: unknown } | null;
+      const data = raw as { gameId?: unknown; receipt?: unknown; round?: unknown; role?: unknown } | null;
       if (data?.gameId !== undefined && data.gameId !== currentGameId) return;
       const receipt = typeof data?.receipt === 'string' && /^[a-zA-Z0-9_-]{1,72}$/.test(data.receipt)
         ? { gameId: currentGameId, receipt: data.receipt } : {};
@@ -438,15 +463,22 @@ export function setupSocketHandler(io: SocketServer) {
         socket.emit('game:human_speech_result', { ...receipt, ok: false, reason: 'no_role' });
         return;
       }
-      const now = Date.now();
-      while (humanSpeechTimes.length > 0 && humanSpeechTimes[0] < now - 60_000) humanSpeechTimes.shift();
-      if (humanSpeechTimes.length >= 6) {
-        socket.emit('game:human_speech_result', { ...receipt, ok: false, reason: 'rate_limited' });
+      const round = engine.state.round;
+      if ((data?.round !== undefined && data.round !== round) ||
+          (data?.role !== undefined && data.role !== role) ||
+          (data?.receipt !== undefined && !receipt.receipt)) {
+        socket.emit('game:human_speech_result', { ...receipt, ok: false, reason: 'stale_turn' });
         return;
       }
       const text = typeof (raw as { text?: unknown })?.text === 'string' ? (raw as { text: string }).text : '';
-      const r = engine.pushHumanSpeech(role, text);
-      if (r.accepted) humanSpeechTimes.push(now);
+      const r = deliverGuest(engine, round, role, receipt.receipt, text, () => {
+        const now = Date.now();
+        while (humanSpeechTimes.length > 0 && humanSpeechTimes[0] < now - 60_000) humanSpeechTimes.shift();
+        if (humanSpeechTimes.length >= 6) return { accepted: false, reason: 'rate_limited' };
+        const result = engine.pushHumanSpeech(role, text);
+        if (result.accepted) humanSpeechTimes.push(now);
+        return result;
+      });
       socket.emit('game:human_speech_result', { ...receipt, ok: r.accepted, reason: r.reason });
     });
 
@@ -505,6 +537,9 @@ export function setupSocketHandler(io: SocketServer) {
           role: player.role,
           team: player.team,
           teammates: [],
+          gameId: currentGameId,
+          observation: engine.seatObservation(playerId)?.text,
+          round: engine.state.round,
         });
       }
       socket.emit('game:claim_seat_result', { ok: r.ok, reason: r.reason });
@@ -551,16 +586,26 @@ export function setupSocketHandler(io: SocketServer) {
       if (!currentGameId) return;
       const engine = games.get(currentGameId);
       if (!engine) return;
+      const request = raw as { targetId?:unknown; ticket?:unknown; round?:unknown } | undefined;
+      const ticket = typeof request?.ticket === 'string' && /^\d{1,10}-\d{1,10}$/.test(request.ticket)
+        ? request.ticket : undefined;
+      const reply = (ok:boolean, reason?:string) => socket.emit('game:seat_vote_result', {
+        ok,reason,...(ticket ? { ticket, round:typeof request?.round === 'number' ? request.round : undefined } : {})
+      });
+      if (request?.round !== undefined && request.round !== engine.state.round) {
+        reply(false, 'wrong_phase');
+        return;
+      }
       const claims = seatClaims.get(currentGameId) ?? {};
       const playerId = seatOfUser(claims, socket.id);
       if (!playerId) {
-        socket.emit('game:seat_vote_result', { ok: false, reason: 'no_seat' });
+        reply(false, 'no_seat');
         return;
       }
       const targetId = typeof (raw as { targetId?: unknown })?.targetId === 'string'
         ? (raw as { targetId: string }).targetId : '';
       const r = engine.pushSeatVote(playerId, targetId);
-      socket.emit('game:seat_vote_result', { ok: r.accepted, reason: r.reason });
+      reply(r.accepted, r.reason);
     });
 
     // v6.25 P1 — psy-war leak submission. Client (GhostChatPanel 战术 @)
@@ -847,6 +892,7 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
           })),
         );
         room.emit('game:speech', {
+          ...(textRooms.has(engine) ? {textOnly:true} : {}),
           playerId: item.playerId,
           playerName: item.playerName,
           text: item.text,
@@ -895,7 +941,10 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
         // duration in seconds, modulo a tiny ID3 header overhead. Add 800ms
         // tail buffer so audio doesn't get cut off at the last syllable.
         let waitTime = 3000;
-        try {
+        if (textRooms.has(engine)) {
+          // Text is already public in game:speech. Do not request synthesis or trigger a device fallback.
+          waitTime = Math.min(18000,Math.max(4000,Array.from(item.text).length*185+1000));
+        } else try {
           const audioBuffer = await generateTTSAudio(item.text, item.role);
           if (audioBuffer?.length) {
             const base64 = audioBuffer.toString('base64');
@@ -1013,6 +1062,11 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
     }
   });
 
+  engine.on('seat_observation', (data: { playerId: string }) => {
+    const holder = holderOfSeat(seatClaims.get(gameId) ?? {}, data.playerId);
+    if (holder) io.to(holder).emit('game:seat_observation', data);
+  });
+
   // seat_intel:私发给席位持有者
   engine.on('seat_intel', (data: { playerId: string; text: string }) => {
     const claims = seatClaims.get(gameId) ?? {};
@@ -1054,6 +1108,8 @@ function setupEngineListeners(io: SocketServer, gameId: string, engine: GameEngi
 
   engine.on('vote_result', (data) => {
     io.to(gameId).emit('game:vote_result', {
+      gameId, round: engine.state.round,
+      playerName: engine.state.players.find(p => p.id === data.eliminated)?.name,
       votes: data.votes,
       ghostVotes: data.ghostVotes || {},
       eliminated: data.eliminated,

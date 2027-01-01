@@ -1,3 +1,4 @@
+import { currentAttempt } from '../usage/meter';
 import { streamText } from 'ai';
 import type { LanguageModelV2 } from '@ai-sdk/provider';
 import { stripThinkTags } from './thinkingOff';
@@ -68,6 +69,7 @@ async function readOpening(
     signal.throwIfAborted();
     if (part.type === 'error') throw part.error;
     if (part.type === 'finish') {
+      currentAttempt()?.tokens(part.totalUsage);
       finish = part.finishReason === 'stop';
     }
     if (part.type !== 'text-delta') continue;
@@ -76,6 +78,7 @@ async function readOpening(
     const prefix = transcript(raw).slice(0, 420).replace(/[\uD800-\uDBFF]$/, '');
     if (prefix && prefix !== previous) {
       preview.publish(prefix);
+      currentAttempt()?.first();
       previous = prefix;
     }
   }

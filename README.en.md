@@ -21,6 +21,25 @@ The film dramatizes the rules. The screenshots below show the game itself. [Medi
 
 </details>
 
+## You have two checks. Where do you spend the second?
+
+The last bus stop has vanished from a file. Three coworkers give statements. Only the person who swapped the page is lying. Jian Ning is missing from the break-room footage. **Would you vote for her on that evidence?**
+
+[![The Blue Page. Read the statements and check one person on one camera. Play the 13-second capture.](assets/after-hours/case-statements.jpg)](assets/after-hours/case.mp4)
+
+[Watch the case](assets/after-hours/case.mp4) · [Compare the two possible outcomes](assets/after-hours/case-fork.jpg) · [Build the offline reader](docs/FIELD-NOTES.md#离线试读) · [26 screenshots, 3 GIFs and 4 recordings](docs/FIELD-NOTES.md)
+
+**Main branch preview.** You can submit “insufficient evidence.” Keep your first observation, compare what a sighting or a miss would tell you, then replay that decision on the same deal. A retry stays separate from a fresh round.
+
+| Try this | What to look for |
+| --- | --- |
+| [Lite lobby](assets/after-hours/switch.mp4) | Same six-seat trial, fewer illustrations and a text-only classic table. In five local Chrome runs per mode, median lobby response bodies fell **48.2%** from 1.44 MB to 0.75 MB. [Method and raw data](docs/FIELD-NOTES.md#大厅实测) |
+| [Play a part with friends](assets/after-hours/cue390.jpg) | Invite 2–4 people. Rejoin after a disconnect, read the recap or play again with the same cast. |
+| [The Late Bus](assets/after-hours/bus.mp4) | Read the back of Zhou Yu’s badge. Inspect the form, count riders together or take a quiet ride. |
+| [Rehearse a punchline](assets/after-hours/stage.mp4) | Jump to a line, write two versions of a beat and export your choice without changing the source. |
+
+The lobby, classic table and rooms run in the regular main build. The case, bus story and rehearsal are separate Chinese-language offline previews without voice tracks. Captured on desktop Chrome with touch emulation for the narrow layouts. [v6.171.5 remains the stable release](https://github.com/ChrisChen667788/office-zoo/releases/tag/v6.171.5).
+
 ## Take Ruby’s seat
 
 Everyone is arguing about who’s been slacking off. Ruby gets the floor. A player types, **“You said you never went into the meeting room. Who brought the coffee?”**

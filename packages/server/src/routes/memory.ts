@@ -83,8 +83,9 @@ memoryRoutes.post('/forget', async (c) => {
   const filters: string[] = [];
   const params: unknown[] = [];
   if (body.archetype) {
-    filters.push(`agent_archetype = $${params.length + 1}`);
-    params.push(body.archetype);
+    // Forget the character across all languages, including legacy Chinese records.
+    filters.push('agent_archetype = ANY($' + (params.length + 1) + '::text[])');
+    params.push(['', '@en', '@ja', '@ko'].map(suffix => body.archetype + suffix));
   }
   if (body.gameId) {
     filters.push(`source_game_id = $${params.length + 1}`);

@@ -38,6 +38,9 @@ export interface RelationEdge {
   lastKind: RelationKind;
   lastGameId: string;
   lastTs: number;
+  /** Old records have no round. Zero means the end of the game. */
+  lastRound?: number;
+  lastDelta?: number;
 }
 
 export interface RelationGraph {
@@ -86,6 +89,7 @@ export function applyEvent(graph: RelationGraph, ev: RelationEvent): RelationGra
         holderId, aboutId, score,
         count: (prev?.count ?? 0) + 1,
         lastKind: ev.kind, lastGameId: ev.gameId, lastTs: ev.ts,
+        lastRound: ev.round, lastDelta: score - (prev?.score ?? 0),
       },
     },
   };

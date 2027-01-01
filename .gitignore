@@ -88,3 +88,7 @@ assets/screenshots/08-premium.png
 # v6.46 — one-off verification preview renders (not README-referenced).
 # Kept locally as session evidence, regenerated on demand; not tracked.
 assets/screenshots/*-preview.png
+
+# Rights-controlled rehearsal recordings stay on the review machine
+/packages/client/src/first-show/art/*.mp3
+/packages/client/src/first-show/art/*.wav

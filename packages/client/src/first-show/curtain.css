@@ -1,0 +1,92 @@
+.ozFirst .ozShell[hidden] {
+  display: none !important;
+}
+.ozFirst .ozCurtain {
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  min-height: 100svh;
+  margin: auto;
+  padding: 24px;
+  max-width: 490px;
+  text-align: center;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.ozFirst .ozCurtain > svg {
+  margin: auto;
+  width: 34px;
+  height: 34px;
+  color: var(--y);
+}
+.ozFirst .ozCurtain h1 {
+  font-size: 26px;
+  line-height: 1.35;
+  margin: 4px 0;
+}
+.ozFirst .ozCurtain p {
+  color: var(--dim);
+  margin: 0 0 6px;
+}
+.ozFirst .ozCurtain button {
+  min-height: 48px;
+}
+.ozFirst .ozShell .ozCover {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 14px;
+  color: #e5eff4;
+  background: #14222b;
+  white-space: normal;
+}
+.ozFirst .ozShell .ozCover svg {
+  width: 18px;
+  height: 18px;
+  color: #a4e3d4;
+  flex-shrink: 0;
+}
+.ozFirst .ozShell .ozHeadActions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 800px) {
+  .ozFirst .ozShell .ozWord span {
+    display: none;
+  }
+  .ozFirst .ozShell .ozWord {
+    font-size: 15px;
+  }
+  .ozFirst .ozShell .ozWord > svg {
+    width: 21px;
+  }
+  .ozFirst .ozShell header:has(.ozHeadActions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+  }
+  .ozFirst .ozShell header nav {
+    order: 3;
+    flex: 1 0 100%;
+    margin-top: 0;
+  }
+  .ozFirst .ozShell .ozHeadActions {
+    margin-left: auto;
+  }
+}
+.ozFirst .ozCurtain .ozCurtainHelp {
+  font-size: 14px;
+  color: #b5c6d0;
+  margin: 0;
+}
+.ozFirst .ozCurtain h1:focus-visible {
+  outline: 2px solid #8ed7c9;
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+@media (pointer: coarse) {
+  .ozFirst .ozCurtain .ozCurtainHelp {display: none}
+}

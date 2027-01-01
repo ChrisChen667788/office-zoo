@@ -115,7 +115,7 @@ export default function BanweiWrapped() {
     }}>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open} onClick={() => setOpen((v) => !v)}
         style={{
           width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           background: 'transparent', border: 'none', cursor: 'pointer',
@@ -126,7 +126,7 @@ export default function BanweiWrapped() {
           <div style={{
             fontSize: 10, fontWeight: 900, letterSpacing: '0.2em',
             color: '#B086FF', textTransform: 'uppercase', marginBottom: 4,
-          }}>🎁 BANWEI WRAPPED · 班味年终回顾</div>
+          }}>班味年终回顾</div>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
             你这一年到底有多班味? 点开看战报 →
           </div>

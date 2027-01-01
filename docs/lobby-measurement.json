@@ -1,0 +1,77 @@
+{
+  "chrome": "159.0.8154.113",
+  "rows": [
+    {
+      "i": 0,
+      "lite": false,
+      "count": 17,
+      "bytes": 1440991
+    },
+    {
+      "i": 0,
+      "lite": true,
+      "count": 7,
+      "bytes": 746164
+    },
+    {
+      "i": 1,
+      "lite": true,
+      "count": 7,
+      "bytes": 746164
+    },
+    {
+      "i": 1,
+      "lite": false,
+      "count": 17,
+      "bytes": 1440975
+    },
+    {
+      "i": 2,
+      "lite": false,
+      "count": 17,
+      "bytes": 1440991
+    },
+    {
+      "i": 2,
+      "lite": true,
+      "count": 7,
+      "bytes": 746164
+    },
+    {
+      "i": 3,
+      "lite": true,
+      "count": 7,
+      "bytes": 746164
+    },
+    {
+      "i": 3,
+      "lite": false,
+      "count": 17,
+      "bytes": 1441009
+    },
+    {
+      "i": 4,
+      "lite": false,
+      "count": 17,
+      "bytes": 1440983
+    },
+    {
+      "i": 4,
+      "lite": true,
+      "count": 7,
+      "bytes": 746164
+    }
+  ],
+  "median": [
+    {
+      "lite": false,
+      "bytes": 1440991,
+      "count": 17
+    },
+    {
+      "lite": true,
+      "bytes": 746164,
+      "count": 7
+    }
+  ]
+}

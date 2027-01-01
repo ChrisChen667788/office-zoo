@@ -1,0 +1,44 @@
+.history-title,
+.history-team h3 {
+  font-weight: 680;
+  font-size: 19px;
+  text-wrap: pretty;
+}
+.history-team,
+.history-award,
+.history-row {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+}
+.history-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.history-row span {
+  flex: none;
+  color: var(--copy);
+  font-variant-numeric: tabular-nums;
+}
+.history-team {
+  display: grid;
+  gap: 12px;
+}
+.history-award b,
+.history-prize {
+  color: var(--warm);
+}
+.history-award p {
+  margin-top: 4px;
+  color: var(--copy);
+  line-height: 1.7;
+}
+.oz-workspace .desk-line button:has(small) {
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-block: 7px;
+}
+.oz-workspace .desk-line button small {
+  color: var(--subtle);
+}

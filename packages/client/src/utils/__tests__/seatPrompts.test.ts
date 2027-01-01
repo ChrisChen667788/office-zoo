@@ -92,3 +92,28 @@ describe('提交回执与超时提示', () => {
     expect(s.speech?.round).toBe(1);
   });
 });
+
+describe('核对投票与回执',()=>{
+ const sent:SeatPromptAction={type:'send_vote',ticket:'1-1'}
+ it('只接受未结束的同轮同次回执',()=>{
+  const state=run(vote(1),sent)
+  expect(r(state,{type:'send_vote',ticket:'1-2'})).toBe(state)
+  expect(r(state,{type:'vote_reply',ticket:'1-2',ok:true})).toBe(state)
+  expect(r(state,{type:'vote_reply',round:2,ticket:'1-1',ok:true})).toBe(state)
+  const accepted=r(state,{type:'vote_reply',round:1,ticket:'1-1',ok:true})
+  expect(accepted.vote?.submitted).toBe(true)
+  expect(r(accepted,{type:'vote_reply',ok:false})).toBe(accepted)
+ })
+ it('拒绝后可重新选择，迟到的第一次回执不能确认第二次',()=>{
+  const second=run(vote(1),sent,{type:'vote_reply',ok:false,reason:'invalid_target'},{type:'send_vote',ticket:'1-2'})
+  expect(r(second,{type:'vote_reply',ticket:'1-1',ok:true})).toBe(second)
+  expect(r(second,{type:'vote_reply',ticket:'1-2',ok:true}).vote?.submitted).toBe(true)
+ })
+ it('旧服务无编号的回执仅在已发送时生效',()=>{
+  const ok:SeatPromptAction={type:'vote_reply',ok:true}
+  expect(run(vote(1),ok).vote?.submitted).toBe(false)
+  expect(run(vote(1),sent,ok).vote?.submitted).toBe(true)
+  expect(run(vote(1),sent,{type:'sync_round',round:2},ok).vote).toBeNull()
+  expect(run(vote(1),sent,{type:'timeout',kind:'vote'},ok).vote).toBeNull()
+ })
+})

@@ -1,0 +1,120 @@
+.oz-receipt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  color: #d7e6f8;
+  background: #161e30;
+  border-radius: 14px;
+  border: 1px solid #526582;
+  padding: 0 5px;
+}
+.oz-receipt > span {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.oz-receipt > button,
+.oz-check-sheet main button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 10px;
+  color: #ade2ff;
+  font-weight: 650;
+  font-size: 14px;
+  line-height: 1.45;
+  border-radius: 10px;
+  min-height: 44px;
+}
+.oz-receipt > button + button,
+.oz-check-sheet main button {
+  background: #293b53;
+}
+.oz-receipt button:focus-visible {
+  outline: 2px solid #ffd49e;
+  outline-offset: -2px;
+}
+.oz-receipt button[aria-disabled='true'],
+.oz-check-sheet main button:disabled {
+  color: #b1bccd;
+  cursor: default;
+}
+.oz-check-sheet {
+  color: #eff4ff;
+  text-align: left;
+  background: #161e30;
+  overflow-wrap: anywhere;
+}
+.oz-check-sheet main {
+  padding: 18px 20px;
+  line-height: 1.6;
+  font-size: 15px;
+}
+.oz-check-sheet strong {
+  font-size: 18px;
+  color: #ffce93;
+}
+.oz-check-sheet main p {
+  color: #d1dced;
+  margin: 8px 0 16px;
+}
+.oz-check-sheet ol {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.oz-check-sheet li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 12px;
+  border-bottom: 1px solid #40506a;
+  padding: 8px 0;
+}
+.oz-check-sheet li small {
+  color: #b6cbe7;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.oz-check-sheet footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.oz-check-sheet main footer button:first-child {
+  background: #a8deff;
+  color: #142037;
+}
+/* Give a restored receipt its own row. The log remains scrollable above it. */
+.oz-classic > .oz-receipt {
+  z-index: 15;
+  flex: none;
+  align-self: center;
+  margin: 4px 0;
+  max-width: calc(100vw - 24px);
+  justify-content: center;
+}
+.oz-classic:has(.oz-guest-compose) > .oz-receipt {
+  margin-block: 0 4px;
+}
+.oz-classic:has(> .oz-receipt) .oz-phase-tip {
+  display: none;
+}
+.oz-classic:has(> .oz-guest .oz-guest-compose) {
+  padding-bottom: var(--foot);
+}
+.oz-classic > .oz-guest:has(.oz-guest-compose) {
+  position: relative !important;
+  flex: none;
+  align-self: center;
+  bottom: auto !important;
+  left: auto !important;
+  transform: none !important;
+}
+@media (max-width: 600px) {
+  .oz-check-sheet main { padding: 14px; }
+}

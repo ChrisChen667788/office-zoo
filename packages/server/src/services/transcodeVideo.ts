@@ -1,48 +1,38 @@
-/**
- * transcodeVideo — wrap ffmpeg as a child process for server-side video
- * format conversion.
- *
- * v0.4.0 use case: client renders the share video with `MediaRecorder`,
- * which on Chrome / Firefox produces webm. Some platforms (especially
- * 微信 / 抖音 desktop) reject webm uploads. We pipe the webm through ffmpeg
- * to produce an h.264 mp4 the user can drop into any platform.
- *
- * Why ffmpeg as a child process and not `fluent-ffmpeg`:
- *   - One less npm dep to install
- *   - The fluent wrapper hides the underlying process — when ffmpeg is
- *     missing on the host we want to surface that loudly, not silently
- *   - Direct stdin/stdout piping is simpler than fluent's stream API for
- *     "in → out" transcodes
- *
- * Operational notes:
- *   - Requires ffmpeg installed on the host (`brew install ffmpeg` /
- *     `apt-get install ffmpeg`). The boot probe at first call surfaces
- *     this clearly so deploy environments without ffmpeg fail fast.
- *   - We cap input size at 50 MB to avoid memory blow-ups on a public
- *     endpoint. A 30 s 1080p webm at 4 Mbps is ~15 MB, so 50 is generous.
- *   - 60 s wall-clock cap on the ffmpeg run — single source of latency
- *     guarantee for the client UX.
- */
-import { spawn } from 'child_process';
-import { promisify } from 'util';
-import { exec as execCb } from 'child_process';
+/** Classic share export. Never interpolate input into a shell, path, filter or URL. */
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, writeFile, readFile, stat, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const exec = promisify(execCb);
-
+const exec = promisify(execFile);
 export const MAX_INPUT_BYTES = 50 * 1024 * 1024;
-const FFMPEG_TIMEOUT_MS = 60_000;
+const MAX_OUTPUT = 64 * 1024 * 1024;
+const MAX_JOBS = 2;
+let active = 0;
+let probe: Promise<boolean> | undefined;
+export async function isFfmpegAvailable() {
+  if (process.env.OFFICE_ZOO_DISABLE_TRANSCODE === '1') return false;
+  return (probe ??= exec('ffmpeg', ['-hide_banner', '-encoders'], { timeout: 4000 }).then(
+    ({ stdout }) => /\blibx264\b/.test(stdout) && /\baac\b/.test(stdout),
+    () => false,
+  ));
+}
 
-/** Memoised availability probe — runs `ffmpeg -version` once per process. */
-let ffmpegAvailable: boolean | null = null;
-export async function isFfmpegAvailable(): Promise<boolean> {
-  if (ffmpegAvailable !== null) return ffmpegAvailable;
-  try {
-    await exec('ffmpeg -version', { timeout: 4000 });
-    ffmpegAvailable = true;
-  } catch {
-    ffmpegAvailable = false;
-  }
-  return ffmpegAvailable;
+export function videoContainer(b: Buffer) {
+  if (
+    b.length >= 12 &&
+    b.readUInt32BE(0) === 0x1a45dfa3 &&
+    b.subarray(0, Math.min(256, b.length)).includes('webm')
+  )
+    return 'matroska';
+  if (
+    b.length >= 12 &&
+    b.toString('ascii', 4, 8) === 'ftyp' &&
+    /^(isom|iso[2-9]|mp4[12]|avc1|M4V |qt  )$/.test(b.toString('ascii', 8, 12))
+  )
+    return 'mov';
+  return null;
 }
 
 export interface TranscodeResult {
@@ -52,82 +42,199 @@ export interface TranscodeResult {
 }
 export interface TranscodeError {
   ok: false;
-  reason: 'no-ffmpeg' | 'too-large' | 'ffmpeg-failed' | 'timeout';
+  reason:
+    'no-ffmpeg' | 'too-large' | 'ffmpeg-failed' | 'timeout' | 'busy' | 'cancelled' | 'unsupported';
   message: string;
 }
+function error(reason: TranscodeError['reason'], message: string): TranscodeError {
+  return { ok: false, reason, message };
+}
+const cancelled = () => error('cancelled', 'Conversion cancelled');
 
-/**
- * Pipe a webm/mp4/whatever video through ffmpeg, return an h.264 mp4 buffer.
- * Cross-platform mp4 (yuv420p + faststart) so it plays in WeChat / 抖音 /
- * Twitter desktop without re-encoding.
- */
+// MediaRecorder WebM streams often omit container duration. Measure video
+// packets, not the late audio track. Bound the scan and avoid decoding frames.
+// FFmpeg -shortest with an endless apad can flush extra padded AAC packets.
+export function stageSpan(packetList: string): number | null {
+  let start = Infinity;
+  let last = -Infinity;
+  let previous = -Infinity;
+  let tail = 0;
+  for (const raw of packetList.split('\n')) {
+    if (!raw.trim()) continue;
+    const [pts, duration] = raw.split(',');
+    if (!/^-?\d+([.]\d+)?$/.test(pts)) return null;
+    const t = Number(pts);
+    start = Math.min(start, t);
+    if (t > last) {
+      previous = last;
+      last = t;
+      tail = Number(duration);
+    } else if (t < last) previous = Math.max(previous, t);
+  }
+  if (!Number.isFinite(start)) return null;
+  if (!Number.isFinite(tail) || tail <= 0) tail = last - previous;
+  const span = last - start + tail;
+  return Number.isFinite(span) && span > 0 && span <= 86400 ? span : null;
+}
+
+async function stageLength(file: string, signal?: AbortSignal) {
+  const { stdout } = await exec(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-protocol_whitelist',
+      'file',
+      '-f',
+      'matroska',
+      '-select_streams',
+      'v:0',
+      '-show_packets',
+      '-show_entries',
+      'packet=pts_time,duration_time',
+      '-of',
+      'csv=p=0',
+      '-i',
+      file,
+    ],
+    { timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, signal },
+  );
+  return stageSpan(stdout);
+}
+
 export async function transcodeToMp4(
   inputBytes: Buffer,
+  signal?: AbortSignal,
+  stageRecording = false,
 ): Promise<TranscodeResult | TranscodeError> {
-  if (inputBytes.length > MAX_INPUT_BYTES) {
-    return { ok: false, reason: 'too-large', message: `input exceeds ${MAX_INPUT_BYTES} bytes` };
-  }
-  if (!(await isFfmpegAvailable())) {
-    return {
-      ok: false, reason: 'no-ffmpeg',
-      message: 'ffmpeg not installed on server. Install via `brew install ffmpeg` or `apt-get install ffmpeg`.',
-    };
-  }
-
-  return await new Promise<TranscodeResult | TranscodeError>((resolve) => {
-    // -i pipe:0   read input from stdin
-    // -c:v libx264 + -profile:v baseline + yuv420p   maximum browser/mobile compat
-    // -movflags +faststart   moov atom at the front so streaming starts immediately
-    // -preset veryfast   trade some compression for lower CPU (we run on tight budget)
-    // -crf 23   visually lossless-ish for our brand canvas content
-    // -an   no audio (v0.3.x has no audio overlay yet; v0.3.2 adds optional)
-    // -f mp4 pipe:1  output mp4 stream to stdout
-    const args = [
-      '-hide_banner', '-loglevel', 'warning',
-      '-i', 'pipe:0',
-      '-c:v', 'libx264',
-      '-profile:v', 'baseline',
-      '-pix_fmt', 'yuv420p',
-      '-movflags', '+faststart',
-      '-preset', 'veryfast',
-      '-crf', '23',
-      '-an',
-      '-f', 'mp4',
-      'pipe:1',
-    ];
-    const ff = spawn('ffmpeg', args);
-
-    const outChunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    let done = false;
-    const timer = setTimeout(() => {
-      if (done) return;
-      done = true;
-      try { ff.kill('SIGKILL'); } catch { /* noop */ }
-      resolve({ ok: false, reason: 'timeout', message: `ffmpeg exceeded ${FFMPEG_TIMEOUT_MS}ms` });
-    }, FFMPEG_TIMEOUT_MS);
-
-    ff.stdout.on('data', (c) => outChunks.push(c));
-    ff.stderr.on('data', (c) => errChunks.push(c));
-    ff.on('error', (err) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      resolve({ ok: false, reason: 'ffmpeg-failed', message: (err as Error).message });
-    });
-    ff.on('close', (code) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (code !== 0) {
-        const stderr = Buffer.concat(errChunks).toString('utf8').slice(0, 300);
-        resolve({ ok: false, reason: 'ffmpeg-failed', message: `exit ${code}: ${stderr}` });
-        return;
+  if (signal?.aborted) return cancelled();
+  if (inputBytes.length > MAX_INPUT_BYTES) return error('too-large', 'Input exceeds 50 MiB');
+  const format = videoContainer(inputBytes);
+  if (!format) return error('unsupported', 'Expected a WebM or MP4 video');
+  if (active >= MAX_JOBS) return error('busy', 'Conversion busy. Please try again shortly.');
+  active++;
+  let dir: string | undefined;
+  try {
+    if (!(await isFfmpegAvailable())) return error('no-ffmpeg', 'The MP4 encoder is unavailable');
+    if (signal?.aborted) return cancelled();
+    dir = await mkdtemp(join(tmpdir(), 'office-zoo-export-'));
+    const input = join(dir, 'source'),
+      output = join(dir, 'clip.mp4');
+    await writeFile(input, inputBytes, { mode: 0o600, flag: 'wx', signal });
+    const stage = stageRecording && format === 'matroska';
+    let span: number | null = null;
+    if (stage) {
+      try {
+        span = await stageLength(input, signal);
+      } catch (e) {
+        if (signal?.aborted) return cancelled();
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT')
+          return error('no-ffmpeg', 'Stage export requires ffprobe');
       }
-      resolve({ ok: true, buffer: Buffer.concat(outChunks), mimeType: 'video/mp4' });
+      if (!span) return error('ffmpeg-failed', 'Cannot verify stage timing');
+    }
+    // Ordinary MP4 needs seekable output for the second pass. Never use -an:
+    // keep one optional audio stream, but do not fabricate sound for silent cards.
+    const args = [
+      '-nostdin',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-n',
+      '-protocol_whitelist',
+      'file',
+      '-threads',
+      '2',
+      '-max_pixels',
+      '8388608',
+      '-f',
+      format,
+      ...(format === 'mov' ? ['-enable_drefs', '0', '-use_absolute_path', '0'] : []),
+      '-i',
+      input,
+      '-map',
+      '0:v:0',
+      '-map',
+      '0:a:0?',
+      '-map_metadata',
+      '-1',
+      '-map_chapters',
+      '-1',
+      '-sn',
+      '-dn',
+      '-vf',
+      (stage ? 'setpts=PTS-STARTPTS,' : '') + 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
+      '-c:v',
+      'libx264',
+      '-profile:v',
+      'baseline',
+      '-pix_fmt',
+      'yuv420p',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '23',
+      '-threads',
+      '2',
+      // Stage audio already includes the intro. Some browsers timestamp the
+      // first packet late under load. Start at zero, preserve gaps within
+      // the stream and extend silence to the end of the picture, if needed.
+      ...(span
+        ? [
+            '-af',
+            'asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0:min_hard_comp=0.03,' +
+              'apad,atrim=end=' +
+              span.toFixed(6),
+          ]
+        : []),
+      '-c:a',
+      'aac',
+      '-ar',
+      '48000',
+      '-ac',
+      '2',
+      '-b:a',
+      '128k',
+      '-movflags',
+      '+faststart',
+      '-fs',
+      String(MAX_OUTPUT),
+      '-f',
+      'mp4',
+      output,
+    ];
+    // Wait for close, even on abort, before removing the temporary directory.
+    const state = await new Promise<'ok' | 'failed' | 'timeout' | 'cancelled'>((resolve) => {
+      let why: 'timeout' | 'cancelled' | undefined;
+      const child = execFile('ffmpeg', args, { maxBuffer: 65536, killSignal: 'SIGKILL' }, (e) => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
+        resolve(why ?? (e ? 'failed' : 'ok'));
+      });
+      function stop(reason: 'timeout' | 'cancelled') {
+        why ??= reason;
+        child.kill('SIGKILL');
+      }
+      const abort = () => stop('cancelled');
+      const timer = setTimeout(() => stop('timeout'), 60000);
+      signal?.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted) abort();
     });
-
-    // Pipe input via stdin then close stdin so ffmpeg knows EOF.
-    ff.stdin.end(inputBytes);
-  });
+    if (signal?.aborted || state === 'cancelled') return cancelled();
+    if (state === 'timeout') return error('timeout', 'Conversion exceeded 60 seconds');
+    if (state !== 'ok') return error('ffmpeg-failed', 'Video could not be decoded or encoded');
+    const size = (await stat(output)).size;
+    if (size >= MAX_OUTPUT) return error('too-large', 'Output exceeded 64 MiB');
+    if (!size) return error('ffmpeg-failed', 'Empty video');
+    const buffer = await readFile(output, { signal });
+    return { ok: true, buffer, mimeType: 'video/mp4' };
+  } catch {
+    return signal?.aborted ? cancelled() : error('ffmpeg-failed', 'Could not create the video');
+  } finally {
+    if (dir)
+      await rm(dir, { recursive: true, force: true, maxRetries: 2 }).catch(() =>
+        console.warn('[share] temporary export cleanup failed'),
+      );
+    active--;
+  }
 }

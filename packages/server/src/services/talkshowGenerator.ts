@@ -22,7 +22,8 @@ import type {
   TalkshowScript, TalkshowPersona, TalkshowTag,
 } from '@furball/shared';
 import { mintUserScriptId } from './scriptStore';
-import { chatModel } from '../utils/aiClient';
+import { guarded } from '../usage/meter';
+import { chatModel, currentByok } from '../utils/aiClient';
 
 const PERSONA_HINTS: Record<TalkshowPersona, string> = {
   shaonv:    '20 多岁刚入职的女生,语气可爱但带点无奈,偶尔吐槽老板',
@@ -70,6 +71,18 @@ const TITLE_SYSTEM_PROMPT = `你是短视频文案手,给一段脱口秀写一�
 - 一行,一行就够`;
 
 
+// Only the finite, public persona/tag combinations may be reused. Keep
+// the user topic after the common prefix, outside the cache and system role.
+const publicPrefixes = new Map<string, string>();
+export function publicScriptPrefix(persona: TalkshowPersona, tag: TalkshowTag): string {
+  if (!Object.hasOwn(PERSONA_HINTS, persona) || !Object.hasOwn(TAG_HINTS, tag)) return SCRIPT_SYSTEM_PROMPT;
+  const key = persona + '/' + tag;
+  if (!publicPrefixes.has(key)) {
+    publicPrefixes.set(key, SCRIPT_SYSTEM_PROMPT + '\n话题分类:' + TAG_HINTS[tag] + '\n叙述者人设:' + PERSONA_HINTS[persona]);
+  }
+  return publicPrefixes.get(key)!;
+}
+
 export interface GenerateInput {
   topic: string;
   persona: TalkshowPersona;
@@ -91,10 +104,11 @@ export async function generateTalkshowScript(
     `话题分类:${tagHint}\n` +
     `叙述者人设:${personaHint}\n\n` +
     `请按上述要求写一段 100-220 字的脱口秀段子,直接出正文。`;
+  const usePrefix = guarded() && !currentByok() && process.env.OFFICE_ZOO_PUBLIC_PREFIX === '1';
   const bodyRes = await callLLMWithTimeout('CHAT_REPLY', {
     model,
-    system: SCRIPT_SYSTEM_PROMPT,
-    prompt: bodyPrompt,
+    system: usePrefix ? publicScriptPrefix(input.persona, input.tag) : SCRIPT_SYSTEM_PROMPT,
+    prompt: usePrefix ? '主题:' + input.topic + '\n请按上述要求写一段 100-220 字的脱口秀段子,直接出正文。' : bodyPrompt,
     // ~220 汉字 × 1.5 token/char ≈ 330,留点 buffer
     maxOutputTokens: 480,
     temperature: 1.0,
@@ -108,7 +122,7 @@ export async function generateTalkshowScript(
   const titlePrompt =
     `下面这段脱口秀,请给一个不超过 22 字的爆款标题,直接出标题:\n\n${body}`;
   const titleRes = await callLLMWithTimeout('SUGGESTIONS', {
-    model,
+    model: guarded() && !currentByok() ? chatModel('fast', process.env.OPENAI_MODEL ?? 'gpt-4o-mini') : model,
     system: TITLE_SYSTEM_PROMPT,
     prompt: titlePrompt,
     maxOutputTokens: 60,

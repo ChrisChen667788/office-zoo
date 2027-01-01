@@ -1,3 +1,5 @@
+import { roundNote } from '../services/memoryScope';
+import { collectObservations, testimonyTable, TestimonyDirector, mentionStats, type Observation } from './testimony';
 import { nanoid } from 'nanoid';
 import { isHosted } from '../utils/deployProfile';
 import { currentByok, keyMode, serverKeyConfigured } from '../utils/aiClient';
@@ -24,7 +26,7 @@ import {
   roomCenter,
   MAP_W,
   MAP_H,
-  eventsFromVoteResult,
+  eventsFromGameEnd, type RelationEvent,
   resolveVoteWithGrudge,
   emptyGraph,
   type RelationGraph,
@@ -422,6 +424,51 @@ export class GameEngine extends EventEmitter {
   /** v6.125 — Phase C 真人场边发言(已格式化带角色署名)。滑窗 cap 6,走 PSYWAR
    *  同款注入链进 AI 讨论 prompt;每轮每角色限 HUMAN_SPEECH_PER_ROUND_CAP 条防刷屏。 */
   private readonly audience?: AudienceDirector;
+  private readonly testimony: boolean;
+  private observations = new Map<string, Observation>();
+  private readonly director = new TestimonyDirector();
+  // Do not publish a same-team betrayal while the identities are still hidden.
+  private readonly pendingRelations: RelationEvent[] = [];
+  private revealedRound = -1;
+  private ballotResult?: SerializedGameState['ballotResult'];
+  private previousGhostUse = new Set<string>();
+  private sealedGrudges: Array<{ voterName:string; foeName:string; taunt:string }> = [];
+
+  // Only the socket handler that owns this seat can request its current clue.
+  seatObservation(playerId: string) {
+    const p = this.state.players.find(player => player.id === playerId);
+    const clue = this.observations.get(playerId);
+    if (!this.testimony || !clue || this.destroyed || !p?.isAlive || p.controller !== 'human' ||
+        this.state.phase === GamePhase.GAME_OVER || clue.round !== this.state.round) return;
+    return { playerId, text: clue.prompt, round: clue.round, gameId: this.state.id };
+  }
+
+  private prepareStatements() {
+    if (!this.testimony) return;
+    this.observations = collectObservations(this.state.round, this.state.players);
+    for (const id of this.seatHumanIds) {
+      const clue = this.seatObservation(id);
+      if (clue) this.emit('seat_observation', clue);
+    }
+  }
+
+  private beginBallot() {
+    this.previousGhostUse = new Set(this.state.players.filter(p => p.ghostVoteUsed).map(p => p.id));
+    this.sealedGrudges = [];
+    // Clear the previous round before the first phase_change snapshot.
+    this.state.votes = {};
+    this.state.ghostVotes = {};
+  }
+
+  private async revealBallot() {
+    if (this.testimony) {
+      const round = this.state.round;
+      await delay(1350);
+      if (this.destroyed || !this.running || this.state.round !== round) return;
+    }
+    await this.resolveVotes();
+    await delay(this.testimony ? 2350 : 3000);
+  }
   private humanSpeeches: string[] = [];
   private humanSpeechRoundCount = new Map<string, number>(); // `${round}:${role}` → count
 
@@ -480,11 +527,26 @@ export class GameEngine extends EventEmitter {
       ghostVotes: {},
       config: mergedConfig,
     };
+    this.testimony = testimonyTable(mergedConfig, classicPreview);
     if (classicPreview && mergedConfig.audienceTopics && mergedConfig.locale === 'zh' &&
         mergedConfig.mode !== 'dual' && !mergedConfig.companyPackId) {
       this.audience = new AudienceDirector(direction => this.emit('audience_topics', direction));
       this.once('game_over', () => this.audience?.close());
     }
+    this.once('game_over', ({ winner }) => {
+      const batch = this.pendingRelations.splice(0);
+      const winningTeam = winner === WinCondition.CAT_WIN ? Team.CAT
+        : winner === WinCondition.DOG_WIN ? Team.DOG : undefined;
+      if (winningTeam && mergedConfig.mode !== 'dual') {
+        batch.push(...eventsFromGameEnd({
+          gameId: this.state.id, ts: Date.now(),
+          winnerArchs: this.state.players.filter(p => p.team === winningTeam && p.personality).map(p => p.personality!),
+        }));
+      }
+      if (batch.length) void import('../services/relationStore')
+        .then(store => store.ingestRelationEvents(batch))
+        .catch(() => this.log.warn('could not save public relationships'));
+    });
     this.taskManager = new TaskManager(ROOMS);
   }
 
@@ -632,8 +694,12 @@ export class GameEngine extends EventEmitter {
 
   // ---------- Main game loop ----------
 
+  canStart(): boolean {
+    return !this.running && !this.destroyed && this.state.phase === GamePhase.LOBBY;
+  }
+
   async startGame(): Promise<void> {
-    if (this.running) return;
+    if (!this.canStart()) return;
     this.running = true;
 
     // v6.16 P1 — pull this week's character vote leaders (Record<name, personality>)
@@ -725,6 +791,7 @@ export class GameEngine extends EventEmitter {
 
         // FREE_ROAM
         await this.setPhase(GamePhase.FREE_ROAM);
+        this.prepareStatements();
         await this.runFreeRoam();
 
         if (this.checkWin()) break;
@@ -738,13 +805,13 @@ export class GameEngine extends EventEmitter {
         await this.runDiscussion();
 
         // VOTING
+        this.beginBallot();
         await this.setPhase(GamePhase.VOTING);
         await this.runVoting();
 
         // VOTE_RESULT
         await this.setPhase(GamePhase.VOTE_RESULT);
-        await this.resolveVotes();
-        await delay(3000);
+        await this.revealBallot();
 
         if (this.checkWin()) break;
       }
@@ -810,10 +877,13 @@ export class GameEngine extends EventEmitter {
    * otherwise the memory it still references (state, timeline) won't be freed.
    */
   destroy(): void {
+    this.pendingRelations.length = 0;
     if (this.destroyed) return;
     this.destroyed = true;
     this.audience?.close();
     this.speechLifetime.abort();
+    this.observations.clear();
+    this.sealedGrudges = [];
     this.running = false;
 
     // Unblock any awaiter in runDiscussion — otherwise the engine's async
@@ -1202,7 +1272,8 @@ export class GameEngine extends EventEmitter {
   private async runDiscussion(): Promise<void> {
     const alive = this.alivePlayers();
     const dead = this.deadPlayers();
-    const context = this.buildDiscussionContext();
+    const question = this.director.question(this.state.round);
+    const context = this.buildDiscussionContext() + (question ? '\n【导演追问】' + question : '');
 
     // v6.fix — precommittedSpeeches.clear() 已移到主循环 round++ 之后,
     // 在这里清空会导致读取前就清掉 FREE_ROAM 阶段提交的预发言。
@@ -1230,7 +1301,9 @@ export class GameEngine extends EventEmitter {
     // For tiny games (≤3 alive) a single wave is fine — there's not much
     // back-and-forth to lose.
     // ------------------------------------------------------------------
-    const WAVE_COUNT = speakingOrder.length <= 3 ? 1 : 2;
+    // Trial tables allow a reply to the immediately preceding statement.
+    // Other tables keep two parallel waves and their current latency.
+    const WAVE_COUNT = this.testimony ? Math.max(1, speakingOrder.length) : speakingOrder.length <= 3 ? 1 : 2;
     const waveSize = speakingOrder.length > 0
       ? Math.ceil(speakingOrder.length / WAVE_COUNT)
       : 1;
@@ -1328,6 +1401,7 @@ export class GameEngine extends EventEmitter {
               humanSpeeches: this.humanSpeeches,
               // One speaker gets a question. No director input in vote prompts.
               ...this.directorCue(player.id),
+              observation: this.observations.get(player.id),
               // v6.83 — 观众聚光灯:取走即消费(delete 返回 true = 本次加戏)。
               spotlight: this.spotlightIds.delete(player.id),
             });
@@ -1396,6 +1470,7 @@ export class GameEngine extends EventEmitter {
               leakedHints: this.leakedHints,
               humanSpeeches: this.humanSpeeches,
               ...this.directorCue(player.id),
+              observation: this.observations.get(player.id),
               spotlight: false,
             }).catch(() => this.fallbackSpeech(player))
           : this.fallbackSpeech(player);
@@ -1416,6 +1491,9 @@ export class GameEngine extends EventEmitter {
       this.emit('seat_timeout', { playerId: player.id, kind: 'speech' });
     }
 
+    if (this.testimony) {
+      this.log.info({ round: this.state.round, ...mentionStats(speeches, this.observations) }, 'testimony name mentions');
+    }
     // Remember this round's speeches so future rounds can reference them
     this.lastRoundSpeeches = speeches.map((s) => ({ name: s.playerName, text: s.text }));
 
@@ -1601,7 +1679,7 @@ export class GameEngine extends EventEmitter {
           this.addEvent('ghost_vote', `离职员工 ${ghost.name} 发起了劳动仲裁投票!`,
             `Ex-employee ${ghost.name} filed a labor-arbitration vote!`);
           // Real-time signal — single ghost just voted.
-          this.emit('ghost_vote_cast', {
+          if (!this.testimony) this.emit('ghost_vote_cast', {
             ghostId: ghost.id,
             ghostName: ghost.name,
             target,
@@ -1661,6 +1739,10 @@ export class GameEngine extends EventEmitter {
       );
     }
 
+    if (!this.testimony) this.recordSuspicions();
+  }
+
+  private recordSuspicions() {
     // v6.8 — record per-character suspicion tally for PersonaCard stats.
     // Looks up each vote target's character name (lookup-by-id from the
     // alive roster) and bumps their suspicionsReceived counter. Ghost
@@ -1729,7 +1811,7 @@ export class GameEngine extends EventEmitter {
           res.eliminatedPersonality = player.personality;
           const ghostVoters = Object.keys(g.ghostVotes).filter((gid) => g.ghostVotes[gid] === eliminated);
           const ghostSuffix = ghostVoters.length > 0 ? ` (含${ghostVoters.length}票劳动仲裁)` : '';
-          this.addEvent('vote_out', `${tag}${player.name} 被投票开除了${ghostSuffix}! 职位: ${ROLE_REGISTRY[player.role as Role]?.displayNameCN ?? player.role}`);
+          this.addEvent('vote_out', `${tag}${player.name} 被投票开除了${ghostSuffix}! 职位: ${ROLE_REGISTRY[player.role as Role]?.displayNameCN ?? player.role}`, undefined, player.id);
         }
       } else {
         this.addEvent('vote_skip', `${tag}投票平局，无人被开除`);
@@ -1751,6 +1833,18 @@ export class GameEngine extends EventEmitter {
     const primary = results.find((r) => r.eliminated && r.eliminated !== 'skip') ?? results[0];
     const eliminated = primary?.eliminated;
 
+    if (this.testimony) {
+      const ids = [...Object.values(this.state.votes), ...Object.values(this.state.ghostVotes)];
+      const out = this.state.players.find(p => p.id === eliminated);
+      this.ballotResult = {
+        round: this.state.round,
+        name: out?.name,
+        personality: out?.personality,
+        total: ids.filter(id => id !== 'skip').length,
+        support: out ? ids.filter(id => id === out.id).length : 0,
+      };
+    }
+    this.revealedRound = this.state.round;
     this.emit('vote_result', {
       votes: this.state.votes,
       ghostVotes: this.state.ghostVotes,
@@ -1764,6 +1858,14 @@ export class GameEngine extends EventEmitter {
       ...(this.state.config.mode === 'dual' ? { dualEliminations: results } : {}),
     });
 
+    if (this.testimony) {
+      this.director.observe(this.state.round, [
+        ...Object.values(this.state.votes), ...Object.values(this.state.ghostVotes),
+      ], eliminated);
+      this.recordSuspicions();
+      for (const detail of this.sealedGrudges) this.emit('grudge_vote', detail);
+      this.sealedGrudges = [];
+    }
     // v5.8.1 — round-end memory writes. Fire-and-forget; failure must
     // not block the engine tick. We snapshot the data the hook needs
     // BEFORE the void IIFE because the engine state mutates as the
@@ -1815,9 +1917,7 @@ export class GameEngine extends EventEmitter {
       // the module unloaded until the first round-end actually fires.
       const { writeMemoryBatch } = await import('../services/memoryWrite');
       const entries = [];
-      const elimDescriptor = args.eliminated
-        ? `${args.eliminated.name} 被投票开除`
-        : '本轮平票, 没人被开除';
+      const locale = this.state.config.locale ?? 'zh';
       // v5.8.2 — tag every entry with the spectator's userId (null for
       // anonymous games). Future recalls filtered by target_user_id only
       // see memories from games THIS spectator watched.
@@ -1829,12 +1929,12 @@ export class GameEngine extends EventEmitter {
         // they get a higher-importance self-entry below.
         if (args.eliminated && s.id === args.eliminated.id) continue;
         entries.push({
-          agentArchetype: s.personality,
+          agentArchetype: s.personality, locale,
           targetUserId: spectator,
           sourceGameId: args.gameId,
           sourceRound: args.round,
           kind: 'event' as const,
-          content: `在 game ${args.gameId} 第${args.round}轮全员会议, ${elimDescriptor}, 我活了下来`,
+          content: roundNote(locale, args.round, args.eliminated?.name),
           importance: args.eliminated ? 0.5 : 0.6,
           targetPlayerId: args.eliminated?.id ?? null,
         });
@@ -1842,12 +1942,12 @@ export class GameEngine extends EventEmitter {
       // Self-elimination entry — strongest memory signal.
       if (args.eliminated && args.eliminated.personality) {
         entries.push({
-          agentArchetype: args.eliminated.personality,
+          agentArchetype: args.eliminated.personality, locale,
           targetUserId: spectator,
           sourceGameId: args.gameId,
           sourceRound: args.round,
           kind: 'event' as const,
-          content: `在 game ${args.gameId} 第${args.round}轮全员会议, 我被同事们投票开除了`,
+          content: roundNote(locale, args.round, undefined, true),
           importance: 0.9,
         });
       }
@@ -1855,6 +1955,8 @@ export class GameEngine extends EventEmitter {
       await writeMemoryBatch(entries);
       this._log?.debug({ count: entries.length, round: args.round }, 'wrote round memory');
 
+      // The current belief writer produces Chinese text only.
+      if (locale !== 'zh') return;
       // v5.9.0 — reflection trigger. Every ROUND_TRIGGER (=5) rounds, the
       // surviving agents' accumulated event memories get condensed into
       // 3-5 high-level beliefs. We fire reflection per unique personality
@@ -1906,34 +2008,18 @@ export class GameEngine extends EventEmitter {
     players: Array<{ id: string; personality?: string; team?: string }>;
     eliminatedId: string | null;
   }): Promise<void> {
-    try {
-      if (!args.eliminatedId) return; // 平票:这轮不记仇
-      const idToArch = new Map<string, string>();
-      const teamOf: Record<string, string> = {};
-      for (const p of args.players) {
-        if (!p.personality) continue;
-        idToArch.set(p.id, p.personality);
-        if (p.team) teamOf[p.personality] = p.team;
-      }
-      const eliminatedArch = idToArch.get(args.eliminatedId);
-      if (!eliminatedArch) return;
-      // playerId 键的投票 → archetype 键(同局每个 archetype 唯一,1:1 映射)
-      const votes: Record<string, string> = {};
-      for (const [voterId, targetId] of Object.entries(args.votes)) {
-        const va = idToArch.get(voterId);
-        const ta = idToArch.get(targetId);
-        if (va && ta) votes[va] = ta;
-      }
-      const events = eventsFromVoteResult({
-        gameId: args.gameId, round: args.round, ts: Date.now(),
-        votes, eliminatedArch, teamOf,
+    const out = args.players.find(p => p.id === args.eliminatedId);
+    if (!out?.personality) return;
+    // In a 10/12 seat room an archetype can occur more than once. Compare
+    // seat IDs before folding the public result into the archetype graph.
+    const ts = Date.now();
+    for (const voter of args.players) {
+      if (args.votes[voter.id] !== out.id || !voter.personality || voter.personality === out.personality) continue;
+      this.pendingRelations.push({
+        actorId: voter.personality, subjectId: out.personality,
+        kind: voter.team && voter.team === out.team ? 'backstab' : 'voted_out',
+        gameId: args.gameId, round: args.round, ts,
       });
-      if (events.length === 0) return;
-      const { ingestRelationEvents } = await import('../services/relationStore');
-      await ingestRelationEvents(events);
-      this._log?.debug?.({ count: events.length, eliminatedArch, round: args.round }, 'recorded relations');
-    } catch (err) {
-      this._log?.debug?.({ err: (err as Error).message }, 'relation ingest skipped');
     }
   }
 
@@ -2085,9 +2171,7 @@ export class GameEngine extends EventEmitter {
         oldColleagueArchs: oldColleagues,
         gameId: this.state.id, round: this.state.round, ts: Date.now(),
       });
-      void import('../services/relationStore')
-        .then(({ ingestRelationEvents }) => ingestRelationEvents(evs))
-        .catch(() => { /* 关系网锦上添花 */ });
+      this.pendingRelations.push(...evs);
     }
   }
 
@@ -2132,8 +2216,17 @@ export class GameEngine extends EventEmitter {
 
   // ---------- Serialization ----------
 
+  private marketRevision = 0;
   getSerializedState(): SerializedGameState {
+    const sealed = this.testimony && this.revealedRound !== this.state.round &&
+      (this.state.phase === GamePhase.VOTING || this.state.phase === GamePhase.VOTE_RESULT ||
+       this.state.phase === GamePhase.GAME_OVER);
     return {
+      ...(this.testimony ? { testimony: true, ballotSealed: sealed } : {}),
+      ...(this.testimony && this.state.phase === GamePhase.DISCUSSION
+        ? { directorQuestion: this.director.question(this.state.round) } : {}),
+      ...(this.testimony && this.state.phase === GamePhase.VOTE_RESULT && !sealed
+        ? { ballotResult: this.ballotResult } : {}),
       id: this.state.id,
       phase: this.state.phase,
       ...(this.audience ? { audienceTopics: true } : {}),
@@ -2153,7 +2246,7 @@ export class GameEngine extends EventEmitter {
         team: p.team,
         tasksCompleted: p.tasks.filter((t) => t.completed).length,
         totalTasks: p.tasks.length,
-        ghostVoteUsed: p.ghostVoteUsed,
+        ghostVoteUsed: sealed ? this.previousGhostUse.has(p.id) : p.ghostVoteUsed,
         personality: p.personality,
         avatar: p.avatar,
         avatarKey: p.avatarKey,
@@ -2165,11 +2258,11 @@ export class GameEngine extends EventEmitter {
       round: this.state.round,
       taskProgress: this.state.taskProgress,
       winner: this.state.winner,
-      votes: this.state.votes,
-      ghostVotes: this.state.ghostVotes,
+      votes: sealed ? {} : this.state.votes,
+      ghostVotes: sealed ? {} : this.state.ghostVotes,
       // v6.86 — 双公司:模式标记 + 实时市占率(对撞条数据源)
       ...(this.state.config.mode === 'dual'
-        ? { mode: 'dual' as const, market: this.dualMarket() }
+        ? { mode: 'dual' as const, market: this.dualMarket(), marketRevision: ++this.marketRevision }
         : {}),
     };
   }
@@ -2680,13 +2773,15 @@ export class GameEngine extends EventEmitter {
   }
 
   /** descriptionEn:非中文局讨论上下文用(见 buildDiscussionContextFn);中文局与回放只看 description。 */
-  private addEvent(type: string, description: string, descriptionEn?: string): void {
+  private addEvent(type: string, description: string, descriptionEn?: string, eliminatedSeatId?: string): void {
     this.timeline.push({
       round: this.state.round,
       phase: this.state.phase,
       type,
       description,
       ...(descriptionEn ? { descriptionEn } : {}),
+      ...(type === 'vote_out' && this.state.phase === GamePhase.VOTE_RESULT && eliminatedSeatId
+        ? { eliminatedSeatId } : {}),
       timestamp: Date.now(),
     });
   }
@@ -2770,7 +2865,9 @@ export class GameEngine extends EventEmitter {
       this.addEvent('grudge_vote', `🗡️ ${voter.name} 翻旧账改投 ${foeName}:${r.taunt}`);
       // v6.111(审计玩法 F12)— 跨局恩怨是最强留存钩子,但入口(恩怨录按钮)藏得深;
       // 恩怨真发生时推实时事件,客户端给按钮点红,引导用户发现关系网。
-      this.emit('grudge_vote', { voterName: voter.name, foeName, taunt: r.taunt });
+      const detail = { voterName: voter.name, foeName, taunt: r.taunt };
+      if (this.testimony) this.sealedGrudges.push(detail);
+      else this.emit('grudge_vote', detail);
       return foePlayerId;
     } catch {
       return basePickId;

@@ -1,0 +1,66 @@
+.ozFirst .ozFork[open] {
+  padding-bottom: 16px;
+}
+.ozFirst .ozFork label {
+  display: block;
+  font-size: 14px;
+  color: #bccecf;
+}
+.ozFirst .ozFork select,
+.ozFirst .ozFork button {
+  display: block;
+  min-height: 46px;
+  width: 100%;
+  font-size: 16px;
+  line-height: 1.45;
+  margin: 6px 0 12px;
+  border-radius: 12px;
+  padding: 9px 10px;
+  cursor: pointer;
+  white-space: normal;
+}
+.ozFirst .ozFork select {
+  color: #f5ffff;
+  background: #0a1c24;
+  border: 1px solid #64848d;
+  color-scheme: dark;
+}
+.ozFirst .ozFork button {
+  background: #b1ebd6;
+  color: #0b2d28;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.ozFirst .ozFork button:enabled:hover {
+  background: #d1fbea;
+  color: #0b2d28;
+}
+.ozFirst .ozFork :is(select, button):focus-visible {
+  outline: 3px solid #ffcb79;
+  outline-offset: 3px;
+}
+.ozFirst .ozFork .ozPath {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  padding: 11px 0;
+  line-height: 1.55;
+  color: #f3f8fa;
+  border-top: 1px solid #385361;
+  gap: 4px;
+}
+.ozFirst .ozFork strong {
+  color: #a6e5d9;
+}
+.ozFirst .ozFork small {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #b7ccd3;
+}
+.ozFirst .ozFork section p {
+  color: #ffdb9a;
+}
+@media (max-width: 415px) {
+  .ozFirst .ozFork .ozPath {
+    grid-template-columns: 1fr;
+  }
+}

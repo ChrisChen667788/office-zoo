@@ -247,3 +247,16 @@ describe('dual — maybeCrossSmear 商业抹黑', () => {
     expect(dualB.eliminated).toBe(b[0].id);
   });
 });
+
+it('orders successive public dual snapshots including legitimate score losses', () => {
+  const e = dualEngine();
+  const p = e.state.players.find((x) => x.companyId === 'a')!;
+  p.tasks = [{ id: 'change', type: 'short', location: '开放工区', steps: 1, currentStep: 1, completed: true }];
+  const first = e.getSerializedState();
+  p.companyId = 'b';
+  const after = e.getSerializedState();
+  expect(after.marketRevision!).toBeGreaterThan(first.marketRevision!);
+  expect(first.market).toEqual({ a: MARKET_STEP, b: 0 });
+  expect(after.market).toEqual({ a: 0, b: MARKET_STEP });
+  expect(new GameEngine(8).getSerializedState()).not.toHaveProperty('marketRevision');
+});

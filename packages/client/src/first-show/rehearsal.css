@@ -1,0 +1,297 @@
+.ozFirst dialog.ozRehearse {
+  color-scheme: dark;
+  width: min(728px, 96vw);
+  max-width: 96vw;
+  max-height: 93dvh;
+  overflow: auto;
+  scroll-padding-top: 70px;
+  background: #131f2b;
+  border: 1px solid #405262;
+  color: #f4f8fb;
+  border-radius: 20px;
+  box-shadow: 0 22px 88px #0009;
+  text-align: left;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+}
+.ozFirst .ozShell dialog.ozRehearse header {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #131f2b;
+  min-height: 0;
+  padding: 8px 18px;
+  margin: 0;
+  width: auto;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #354351;
+}
+.ozRehearse header h2 {
+  margin: 0;
+  font:
+    700 20px/1.3 system-ui,
+    sans-serif;
+  color: white;
+}
+.ozRehearse .rhBody {
+  padding: 14px 22px 18px;
+  overflow-wrap: anywhere;
+}
+.ozRehearse fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ozFirst .ozRehearse :is(button, select, textarea) {
+  font:
+    550 15px/1.45 system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px 12px;
+  color: #ecf4fa;
+  border-radius: 11px;
+  background: #223344;
+  border: 1px solid #486074;
+  transition: none;
+}
+.ozFirst .ozRehearse button {
+  white-space: nowrap;
+}
+.ozFirst .ozRehearse :is(select, textarea) {
+  width: 100%;
+  font-size: 16px;
+  background: #0e1822;
+}
+.ozFirst .ozRehearse textarea {
+  resize: vertical;
+  display: block;
+  margin: 7px 0;
+  min-height: 76px;
+  max-height: 36dvh;
+}
+.ozFirst .ozRehearse :is(button, select, textarea):focus-visible {
+  outline: 3px solid #ffcd81;
+  outline-offset: 2px;
+}
+.ozFirst .ozRehearse button:enabled:hover {
+  background: #36506a;
+  color: white;
+}
+.ozFirst .ozRehearse :is(button[aria-pressed='true'], button.rhDone:enabled) {
+  background: #9ce6d2;
+  border-color: #9ce6d2;
+  color: #133032;
+}
+.ozFirst .ozRehearse button:disabled {
+  opacity: 0.6;
+}
+.ozRehearse :is(.rhRow, .rhStats, .rhResult, .rhCue, label) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ozRehearse .rhStats {
+  color: #a9e8d8;
+  font-size: 15px;
+}
+.ozRehearse .rhNav {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ozRehearse .rhCue {
+  background: #233242;
+  padding: 14px;
+  border-radius: 13px;
+  border-left: 3px solid #ffce91;
+}
+.ozFirst .ozRehearse p {
+  margin: 3px 0;
+  line-height: 1.5;
+  color: inherit;
+  font-size: 16px;
+  max-width: none;
+}
+.ozRehearse .rhCols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 15px 0;
+}
+.ozRehearse label {
+  color: #ffcf97;
+  font-weight: 650;
+}
+.ozRehearse small,
+.ozFirst .ozRehearse p.rhHelp {
+  font:
+    400 14px/1.5 system-ui,
+    sans-serif;
+  color: #b9c9d7;
+}
+.ozRehearse .rhResult,
+.ozRehearse .rhImport {
+  padding: 10px 12px;
+  background: #153738;
+  color: #bcf7e9;
+  border-radius: 12px;
+}
+.ozRehearse .rhRow {
+  flex-wrap: wrap;
+}
+.ozRehearse .rhLinks {
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+.ozFirst .ozRehearse .rhLinks button {
+  color: #abded8;
+  background: none;
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.ozRehearse .rhFile {
+  margin: 12px 0;
+  padding-top: 14px;
+  border-top: 1px solid #3a4856;
+  justify-content: flex-end;
+}
+.ozFirst .ozRehearse .rhFeedback {
+  color: #ffcc87;
+}
+@media (max-width: 570px) {
+  .ozFirst .ozShell dialog.ozRehearse header {
+    padding: 6px 12px;
+  }
+  .ozRehearse .rhBody {
+    padding: 10px 12px 16px;
+  }
+  .ozRehearse .rhCols {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .ozFirst .ozRehearse :is(button, select, textarea) {
+    padding: 7px;
+  }
+  .ozRehearse .rhNav,
+  .ozRehearse .rhRow {
+    gap: 5px;
+  }
+  .ozRehearse .rhFile button {
+    flex: 1;
+  }
+  .ozRehearse .rhStats {
+    font-size: 14px;
+  }
+  .ozFirst .ozRehearse textarea {
+    min-height: 62px;
+  }
+}
+@media (max-height: 440px) {
+  .ozFirst .ozShell dialog.ozRehearse header {
+    position: static;
+  }
+  .ozFirst dialog.ozRehearse {
+    scroll-padding-top: 6px;
+  }
+}
+
+.ozFirst .ozRehearse header button.oz-icon {
+  width: 44px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+}
+.ozFirst .ozRehearse .rhImport button {
+  margin-top: 6px;
+}
+.ozRehearse .rhUndo {
+  margin: 10px 0;
+  justify-content: flex-end;
+}
+.ozRehearse .rhPreview {
+  max-height: min(36dvh, 320px);
+  overflow: auto;
+  margin: 12px 0;
+  padding: 12px;
+  background: #0d1d27;
+  border-radius: 10px;
+  line-height: 1.55;
+  font-size: 15px;
+}
+.ozRehearse .rhPreview:focus-visible {
+  outline: 3px solid #ffcd81;
+}
+.ozRehearse .rhPreview > div {
+  border-top: 1px solid #36585f;
+  padding-top: 8px;
+  margin-top: 8px;
+  color: #e1eef6;
+}
+.ozRehearse .rhPreview span {
+  color: #a3e7db;
+}
+.ozRehearse .rhBlocked span {
+  color: #ffcd81;
+}
+.ozFirst .ozRehearse .rhImport button {
+  white-space: normal;
+}
+.ozRehearse .rhCut {
+  margin: 10px 0;
+  border: 1px solid #456175;
+  border-radius: 12px;
+  padding: 0 12px 4px;
+}
+.ozRehearse .rhCut summary {
+  cursor: pointer;
+  line-height: 48px;
+  min-height: 48px;
+  font-weight: 650;
+  color: #abead7;
+}
+.ozRehearse .rhCut :is(label, select) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  margin: 6px 0;
+}
+.ozRehearse .rhCut .rhCols {
+  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+  margin: 5px 0;
+  gap: 8px;
+}
+.ozRehearse .rhCover {
+  margin-top: 10px;
+  padding: 14px 18px;
+  background: linear-gradient(125deg, #253a4f, #182935);
+  border-radius: 10px;
+  border-left: 3px solid #ffcc87;
+}
+.ozFirst .ozRehearse .rhCover p {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.ozRehearse .rhCutPreview {
+  overflow: auto;
+  max-height: 22vh;
+  padding: 6px 10px;
+  background: #0d1924;
+  border-radius: 10px;
+}
+.ozRehearse .rhCut :is(summary, .rhCutPreview):focus-visible {
+  outline: 3px solid #ffd08e;
+}
+.ozRehearse .rhCut .rhRow {
+  margin: 10px 0;
+  justify-content: flex-start;
+}

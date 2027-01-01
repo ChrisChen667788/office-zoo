@@ -1,3 +1,5 @@
+import {useT} from '../../utils/i18n';
+import {roomText} from '../game/relationshipModel';
 /**
  * BettingBar — v6.74 — 观众下注盘。把 PredictionBar 的「选谁出局」升级成「押筹码 + 赔率 + 派彩」。
  *
@@ -100,6 +102,7 @@ export default function BettingBar({
   // 每轮押了谁/中没中/赚赔多少。纯本地,换局清空。
   const [history, setHistory] = useState<Array<{ round: number; label: string; won: boolean; delta: number }>>([]);
   const [expanded, setExpanded] = useState(false);
+  const {t:roomLabel}=roomText(useT().locale);
   const trigger = useRef<HTMLButtonElement>(null);
   const [showLb, setShowLb] = useState(false);
   // v6.83 — 干预商店:开关 / 每局限购台账 / 待选目标的道具
@@ -282,7 +285,7 @@ export default function BettingBar({
     <>
     <button ref={trigger} className="oz-predict" aria-controls="oz-market" aria-expanded={expanded}
       onClick={() => setExpanded(v => !v)}>
-      <Glyph name={expanded ? 'close' : 'card'} size={17} />{expanded ? '收起' : '竞猜'}
+      <Glyph name={expanded ? 'close' : 'card'} size={17} />{expanded ? roomLabel('收起','Hide','閉じる','닫기') : roomLabel('竞猜','Picks','予想','예측')}
     </button>
     {!expanded && toast && <div role="status" className="oz-settle">{toast.text}</div>}
     <div id="oz-market" role="region" aria-label="本局竞猜" className="betting-bar" style={card} hidden={!expanded}

@@ -594,7 +594,7 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
     left: 115px !important; transform: none !important; bottom: var(--dock) !important;
   }
   .oz-classic .oz-claim:has(>button:only-child) {
-    left: 231px; right: auto !important; bottom: var(--dock) !important;
+    left: 253px; right: auto !important; bottom: var(--dock) !important;
   }
   .oz-classic .game-layout-row { flex-direction: row; overflow: hidden; }
   .oz-classic .game-layout-row > .game-stage { flex: 1; min-height: 0; padding: 8px 8px 54px; }
@@ -683,3 +683,37 @@ button:not(:disabled),select,summary,[role=button]:not([aria-disabled=true]) {cu
 .oz-weekly-me button:focus-visible{outline:3px solid #ffe7ab;outline-offset:3px}
 #root .oz-weekly-me :is(.text-xs,.text-\[10px\]){font-size:14px;line-height:1.55}
 #root .oz-weekly-me :is(.text-white\/40,.text-white\/45,.text-white\/55,.text-white\/65){color:#e2deed}
+
+/* Keep seat observations readable and the room action in reach on short screens. */
+#root:has(.oz-classic[data-testimony="true"]) .oz-unlock {bottom:auto;top:calc(12px + env(safe-area-inset-top));z-index:95}
+.oz-sheet:has(.oz-setup){scroll-padding-block:76px 84px}
+.oz-setup .oz-main {position:sticky;bottom:10px;z-index:2;box-shadow:0 0 0 10px var(--panel)}
+.oz-setup {padding-bottom:14px}
+@media(max-width:420px) {
+  .oz-sheet .oz-setup{padding:12px 16px 14px}
+  .oz-setup h3{margin-top:12px}
+  .oz-setup .oz-public-toggle{margin:10px 0;padding:10px 12px;gap:12px}
+  .oz-setup .oz-main{margin-top:10px}
+  .oz-setup .oz-public-toggle small{line-height:1.45}
+}
+#root:has(.oz-classic .oz-claim :is(.oz-seat-card,.oz-turn,.oz-turn-receipt,.oz-seat-timeout)) .oz-unlock{
+  bottom:auto;top:calc(12px + env(safe-area-inset-top));z-index:95
+}
+#root:has(.oz-classic .oz-turn) .oz-phase-tip {display:none}
+@media (max-height:520px) {
+  #root:has(.oz-classic :is(.oz-guest-compose,.oz-seat-card,.oz-turn)) .oz-unlock p {display:none}
+  #root:has(.oz-classic :is(.oz-guest-compose,.oz-seat-card,.oz-turn)) .oz-unlock>div {padding:3px 9px}
+}
+
+.oz-data-choice { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; color:#cbdbf1; margin:0 0 10px; font-size:max(14px,.875rem) }
+.oz-data-choice button { display:inline-flex; align-items:center; gap:8px; min-height:48px; border:1px solid #607492; padding:6px 14px; border-radius:14px; color:#d6e7ff; background:#16233b }
+.oz-data-choice button:focus-visible { outline:3px solid #ffda97; outline-offset:2px }
+.oz-data-choice [aria-pressed=true] { background:#bce3ff; color:#102034 }
+.oz-home[data-lite=true] .oz-hero { background:#121c31; align-items:center; min-height:0; padding-block:16px }
+.oz-home[data-lite=true] .oz-hero:before { background:linear-gradient(118deg,#191932,#132e44) }
+.oz-home[data-lite=true] .oz-lead { padding-block:8px }
+.oz-home[data-lite=true] .oz-mode { min-height:0; grid-template-columns:1fr }
+
+.oz-home[data-lite=true] .oz-mode strong, .oz-home[data-lite=true] .oz-mode .oz-summary { grid-column:1; text-align:left; justify-self:start }
+.oz-home[data-lite=true] .oz-mode .oz-mode-action { grid-column:2 }
+.oz-home[data-lite=true] .oz-mode { grid-template-columns:minmax(0,1fr) auto }

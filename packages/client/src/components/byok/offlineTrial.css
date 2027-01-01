@@ -1,0 +1,18 @@
+.oz-trial-open, .oz-trial-body button {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 10px 13px;
+  background: #233148; color: #eef7ff; border: 1px solid #536889; border-radius: var(--control);
+  font-size: 15px; line-height: 1.5; font-weight: 600; text-align: left;
+}
+.oz-trial-open span { color: #a0def4; font-size: 13px; margin-left: auto; font-weight: 500; }
+.oz-trial-body button { justify-content: space-between; }
+.oz-trial-open:hover, .oz-trial-body button:hover { border-color: var(--ring); background: #2a405e; }
+.oz-sheet.oz-trial { width: min(94vw, 540px); scroll-padding: 76px 0 18px; }
+.oz-trial-body { display: grid; gap: 12px; padding: 12px clamp(14px,4vw,24px) 22px; font-size: 16px; line-height: 1.6; color: var(--ink); text-align: left; }
+.oz-trial-body article, .oz-trial-body aside { padding: 12px 15px; border-radius: 14px; background: #222d40; }
+.oz-trial-body article strong { display: flex; justify-content: space-between; color: #97ddf6; }
+.oz-trial-body article:nth-of-type(2) strong { color: #cbbcff; }
+.oz-trial-body time { font: 14px/1.6 ui-monospace, monospace; }
+.oz-trial-body h3 { font-weight: 650; font-size: 17px; outline: 0; }
+.oz-trial-body aside { color: #ffe0b5; background: #332b28; }
+.oz-trial-body small, .oz-trial-stamp { font-size: 13px; color: #bfccdf; }
+.oz-trial-body [role=status] + button { justify-content: center; background: #a7e2ff; color: #102137; }

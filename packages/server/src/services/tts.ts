@@ -13,7 +13,8 @@
  * Minimax voices: male-qn-qingse, female-shaonv, male-yujie-miaomiao, ... (see docs)
  */
 
-import { ttsTarget } from '../utils/aiClient';
+import { beginVoice, guarded, quotaResponse, rejection } from '../usage/meter';
+import { currentAi, ttsTarget } from '../utils/aiClient';
 import { createHash } from 'node:crypto';
 
 interface VoiceConfig {
@@ -151,6 +152,43 @@ export async function generateTTSAudio(text: string, role?: string): Promise<Buf
   }
 
   const env = getEnv();
+  if (guarded()) {
+    // Only the selected host voice can spend a reservation. Never turn an
+    // exhausted subscription or an uncertain response into another charge.
+    if (!env.minimaxKey || cooling(env, 'v2')) return null;
+    const context = currentAi();
+    const model = process.env.MINIMAX_TTS_MODEL || 'speech-2.8-hd';
+    const send = async () => {
+      try {
+        const meter = beginVoice(context, model, text);
+        return await tryMinimaxV2(text, voice, env, meter);
+      } catch {
+        console.warn('[usage] host voice unavailable');
+        return null;
+      }
+    };
+    // Never coalesce across unscoped calls, separate rooms, different
+    // render settings or BYOK. No persistent or completed response cache.
+    if (!context || process.env.OFFICE_ZOO_USAGE !== '1') return send();
+    const key = createHash('sha256')
+      .update(JSON.stringify([scopeFor(env, 'v2'), model, voice.voice, voice.speed, role, text]))
+      .digest('hex');
+    const pending = activeVoices.get(context) ?? new Map<string, Promise<Buffer | null>>();
+    const old = pending.get(key);
+    if (old) {
+      const audio = await old;
+      return audio && Buffer.from(audio);
+    }
+    activeVoices.set(context, pending);
+    const job = send();
+    pending.set(key, job);
+    try {
+      return await job;
+    } finally {
+      pending.delete(key);
+      if (pending.size === 0) activeVoices.delete(context);
+    }
+  }
 
   // ---- 1. Minimax t2a_v2 with speech-2.8-hd (the supported model) ----
   if (env.minimaxKey && !cooling(env, 'v2')) {
@@ -186,6 +224,7 @@ function signalName(err: unknown) {
   return err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'request failed';
 }
 type Route = 'v2' | 'pro' | 'qingyun';
+const activeVoices = new WeakMap<object, Map<string, Promise<Buffer | null>>>();
 const cooldowns = new Map<Route, { scope: string; until: number }>();
 function scopeFor(env: TtsEnv, route: Route) {
   const fields = route === 'qingyun' ? [env.qingyunBase, env.qingyunKey]
@@ -213,6 +252,7 @@ async function tryMinimaxV2(
   text: string,
   voice: VoiceConfig,
   env: TtsEnv,
+  meter?: ReturnType<typeof beginVoice>,
 ): Promise<Buffer | null> {
   // The model the user's plan exposes. Prefer this over the older 02-* family
   // because the 2.8 line ships natural-sounding multi-emotion + dialect blend.
@@ -230,6 +270,7 @@ async function tryMinimaxV2(
         'Authorization': `Bearer ${env.minimaxKey}`,
         'Content-Type': 'application/json',
       },
+      redirect: 'error',
       body: JSON.stringify({
         model,
         text,
@@ -249,31 +290,43 @@ async function tryMinimaxV2(
       signal,
     });
 
+    meter?.headers(response.headers);
     if (!response.ok) {
-      void response.body?.cancel().catch(() => {});
       console.error(`[TTS/Minimax-v2] HTTP ${response.status}`);
+      const quota = meter && await quotaResponse(response);
+      void response.body?.cancel().catch(() => {});
+      meter?.end(quota ? 'quota2056' : rejection(response.status));
+      if (quota) return null;
       backoff(env, 'v2', response.status);
       return null;
     }
 
     const data = await response.json() as {
       data?: { audio?: string };
+      extra_info?: { usage_characters?: number; audio_length?: number };
       base_resp?: { status_code?: number; status_msg?: string };
     };
 
     if (data.base_resp && data.base_resp.status_code !== 0) {
       console.error(`[TTS/Minimax-v2] API error ${Number(data.base_resp.status_code)}`);
-      backoff(env, 'v2', data.base_resp.status_code ?? 0);
+      const code = Number(data.base_resp.status_code);
+      meter?.end(rejection(code));
+      if (!meter || code !== 2056) backoff(env, 'v2', code);
       return null;
     }
 
     const hex = data.data?.audio;
-    if (!hex || hex.length < 100) return null;
+    if (typeof hex !== 'string' || hex.length < 100 || hex.length % 2 || /[^a-f0-9]/i.test(hex)) {
+      meter?.end('empty');
+      return null;
+    }
+    meter?.end('ok', data.extra_info?.usage_characters, data.extra_info?.audio_length);
 
     const buffer = Buffer.from(hex, 'hex');
     console.log(`[TTS/Minimax-v2] Generated ${(buffer.length / 1024).toFixed(1)} KB`);
     return buffer;
   } catch (err) {
+    meter?.end(signalName(err) === 'timeout' ? 'timeout' : 'uncertain');
     console.error('[TTS/Minimax-v2] Error:', signalName(err));
     return null;
   }

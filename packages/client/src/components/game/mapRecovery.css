@@ -1,0 +1,200 @@
+.oz-classic .oz-map-menu {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 29;
+  min-height: 44px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--ring);
+  background: #121c29f5;
+  border: 1px solid #40536a;
+  border-radius: var(--control);
+  font-weight: 600;
+  font-size: 14px;
+}
+.oz-classic .oz-map-text {
+  width: min(820px, 100%);
+  padding: 48px 0 56px;
+  min-width: 0;
+  align-self: center;
+  color: var(--ink);
+}
+.oz-map-text [role='status'] {
+  font-size: 14px;
+  color: var(--ring);
+  padding: 4px 6px 9px;
+}
+.oz-map-text ol {
+  margin: 0;
+  list-style: none;
+  padding: 0 3px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(248px, 100%), 1fr));
+  gap: 6px;
+  overflow: auto;
+  max-height: clamp(106px, 37dvh, 480px);
+}
+.oz-map-text li {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--control);
+  min-height: 44px;
+  font-size: 15px;
+  padding: 6px 12px;
+}
+.oz-map-text li b {
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+.oz-map-text bdi {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.oz-map-text li span {
+  margin-left: auto;
+  flex: none;
+  font-size: 14px;
+  color: var(--copy);
+}
+.oz-map-text [aria-current='true'] {
+  background: #143335;
+  border-color: #509d96;
+}
+.oz-map-text [aria-current='true'] span {
+  color: #9aefe2;
+  font-weight: 700;
+}
+.oz-map-text [data-follow='true'] b {
+  color: var(--warm);
+  text-decoration: underline;
+}
+.oz-sheet.oz-map-sheet {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.oz-map-sheet p {
+  margin: 8px 0 12px;
+  color: var(--copy);
+}
+.oz-map-sheet section {
+  display: grid;
+  gap: 7px;
+}
+.oz-map-sheet button:not(.oz-icon) {
+  min-height: 44px;
+  border-radius: var(--control);
+  padding: 8px 12px;
+  background: var(--panel-hi);
+  border: 1px solid #47536a;
+  color: var(--ink);
+  font-size: 15px;
+}
+.oz-map-sheet section button {
+  display: flex;
+  align-items: baseline;
+  text-align: left;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+.oz-map-sheet section button span {
+  font-size: 14px;
+  color: var(--copy);
+}
+.oz-map-sheet section button[aria-pressed='true'] {
+  border-color: #88d8c6;
+  background: #153635;
+  color: #abf0e2;
+}
+.oz-map-diagnostic {
+  border-top: 1px solid var(--line);
+  margin: 16px 0 12px;
+  padding: 14px 0 0;
+  font-size: 14px;
+}
+.oz-map-diagnostic pre {
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--night);
+  border-radius: 10px;
+  padding: 10px;
+  user-select: text;
+}
+.oz-map-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.oz-map-sheet button.oz-map-close {
+  background: #9ce5da;
+  color: #112427;
+  width: 100%;
+  font-weight: 700;
+}
+.oz-map-text ol:focus-visible,
+.oz-map-sheet button:focus-visible,
+.oz-map-menu:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .oz-map-menu:hover,
+  .oz-map-sheet button:not(.oz-icon):hover {
+    border-color: var(--ring);
+  }
+}
+@media (max-width: 768px) {
+  .oz-map-text ol {
+    max-height: clamp(106px, 21dvh, 220px);
+  }
+}
+@media (max-height: 540px) {
+  .oz-map-text ol {
+    max-height: 100px;
+  }
+  .oz-classic .oz-map-text {
+    padding: 44px 0 0;
+  }
+  .oz-classic .game-stage:has(.oz-map-text) {
+    padding-bottom: 52px;
+  }
+}
+@media (forced-colors: active) {
+  .oz-map-sheet button[aria-pressed='true'],
+  .oz-map-text [aria-current='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+
+.oz-map-body {
+  padding: 8px clamp(14px, 4vw, 24px) 18px;
+}
+.oz-map-body section button {
+  width: 100%;
+  min-width: 0;
+}
+.oz-map-sheet .oz-map-body button.oz-map-close {
+  background: #9ce5da;
+  color: #112427;
+  border-color: transparent;
+}
+.oz-map-text [aria-current='true'] {
+  order: -2;
+}
+.oz-map-text [data-follow='true']:not([aria-current='true']) {
+  order: -1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .oz-map-sheet button {
+    transition: none;
+  }
+}

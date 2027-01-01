@@ -1,0 +1,290 @@
+.oz-read-card,
+.oz-reading {
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.55;
+}
+#root .oz-read-card {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  text-align: left;
+  width: 100%;
+  min-height: 88px;
+  background: linear-gradient(106deg, #211e2d, #322432);
+  border: 1px solid #564458;
+  border-radius: var(--surface);
+  margin: 16px 0;
+  padding: 16px 22px;
+  transition:
+    background-color 0.16s,
+    color 0.16s,
+    border-color 0.16s;
+}
+.oz-read-card strong {
+  font-size: 18px;
+  display: block;
+  letter-spacing: 0.01em;
+}
+.oz-read-card small,
+.oz-reading small {
+  font-size: 14px;
+  color: var(--rose);
+  display: block;
+  margin-bottom: 4px;
+}
+.oz-read-card b,
+.paper-glyph,
+.oz-reading button,
+.oz-reading .read-tag,
+.oz-reading summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.oz-read-card b {
+  color: var(--warm);
+  font-size: 16px;
+}
+.paper-glyph {
+  display: flex;
+  justify-content: center;
+  color: #331c21;
+  background: linear-gradient(120deg, #ffcf95, #ffb7cd);
+  width: 44px;
+  height: 54px;
+  border-radius: 10px;
+  transform: rotate(-6deg);
+}
+.oz-read-card:focus-visible,
+.oz-reading :is(summary, button):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+#root .oz-read-card:hover {
+  border-color: var(--rose);
+}
+.oz-reading {
+  width: min(calc(100% - 32px), 780px);
+  margin: auto;
+  padding: 16px 0 88px;
+}
+.oz-reading .row,
+.oz-reading header,
+.oz-reading summary,
+.read-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.oz-reading button,
+.oz-reading summary {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--control);
+  font-size: 16px;
+  font-weight: 600;
+}
+.oz-reading button:hover:not(:disabled),
+.oz-reading summary:hover {
+  background: #293144;
+}
+.oz-reading header {
+  margin: 0 -8px 28px;
+  color: var(--copy);
+}
+.oz-reading .row {
+  font-size: 14px;
+  color: var(--dim, #bec8dc);
+}
+.oz-reading .row span {
+  flex-shrink: 0;
+}
+.oz-reading .read-tag {
+  color: var(--rose);
+  font-weight: 600;
+}
+.oz-reading h1 {
+  font-size: clamp(25px, 4vw, 36px);
+  font-weight: 780;
+  line-height: 1.32;
+  letter-spacing: 0.01em;
+  outline: none;
+  margin: 12px 0 22px;
+  text-wrap: balance;
+}
+.oz-reading .reading-paper {
+  background: linear-gradient(135deg, #241d2d, #1b1d2e 56%, #182132);
+  border: 1px solid #40394c;
+  padding: clamp(17px, 4vw, 36px);
+  border-radius: var(--frame);
+}
+.oz-reading .reading-paper .row {
+  color: #efdfeb;
+  font-variant-numeric: tabular-nums;
+}
+.beats {
+  display: flex;
+  gap: 5px;
+  margin-top: 12px;
+}
+.beats i {
+  flex: 1;
+  height: 4px;
+  background: #50516a;
+  border-radius: 3px;
+}
+.beats .read {
+  background: var(--rose);
+}
+.oz-reading .line {
+  min-height: 208px;
+  font-size: clamp(20px, 2.4vw, 26px);
+  line-height: 1.78;
+  display: grid;
+  align-items: center;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 24px 0;
+  text-wrap: pretty;
+}
+.oz-reading .line.large {
+  font-size: clamp(24px, 3.2vw, 34px);
+}
+.read-controls {
+  gap: 12px;
+}
+.read-controls button,
+.oz-reading button.go {
+  min-height: 50px;
+  justify-content: center;
+}
+.read-controls button {
+  border: 1px solid #73748e;
+  flex: 1;
+}
+.read-controls button:disabled {
+  color: #a7aec3;
+  border-color: #4c5264;
+}
+.oz-reading button.go {
+  background: var(--warm);
+  color: #261706;
+  border-color: transparent;
+  flex: 1.45;
+}
+.oz-reading button.go:hover:not(:disabled) {
+  background: #ffdab0;
+}
+.oz-reading .foot {
+  margin: 8px 0;
+}
+.oz-reading details,
+.oz-reading nav > button {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.oz-reading details p {
+  padding: 8px 12px;
+  color: var(--copy);
+}
+.oz-reading nav button {
+  width: 100%;
+  border-radius: 0;
+  padding: 14px 10px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  text-align: left;
+}
+.oz-reading nav span {
+  font-size: 14px;
+  color: var(--rose);
+}
+@media (max-width: 550px) {
+  #root .oz-read-card {
+    padding: 14px 16px;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+  }
+  .oz-read-card .paper-glyph {
+    display: none;
+  }
+  .oz-read-card strong {
+    font-size: 16px;
+  }
+  .oz-read-card b {
+    gap: 2px;
+    white-space: nowrap;
+  }
+  .oz-reading header {
+    margin-bottom: 18px;
+  }
+  .oz-reading button {
+    font-size: 15px;
+    padding: 8px;
+  }
+  .oz-reading .line {
+    min-height: 220px;
+    font-size: 19px;
+    line-height: 1.7;
+  }
+  .oz-reading .foot span {
+    font-size: 13px;
+  }
+  .oz-reading nav button {
+    gap: 8px;
+  }
+}
+@media (max-height: 500px) and (min-width: 580px) {
+  .oz-reading {
+    padding-top: 6px;
+  }
+  .oz-reading header {
+    margin: 0 -8px 4px;
+  }
+  .oz-reading h1 {
+    font-size: 22px;
+    margin: 4px 0 10px;
+  }
+  .oz-reading .reading-paper {
+    padding: 12px 20px;
+  }
+  .oz-reading .line {
+    min-height: 90px;
+    padding: 10px 0;
+    font-size: 18px;
+    line-height: 1.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .oz-read-card,
+  .oz-reading button {
+    transition: none;
+  }
+}
+
+#root:has(.oz-reading) [data-ai-label='notice'] {
+  position: static;
+  width: fit-content;
+  margin: 12px auto 28px;
+  font-size: 13px;
+}
+.oz-reading .line.large p {
+  font-size: inherit;
+}
+.oz-reading .foot button:active {
+  background: var(--panel-hi);
+}
+
+.oz-reading .reading-paper {
+  scroll-margin: 16px;
+}
+.oz-reading [role='alert'] p {
+  margin-bottom: 20px;
+}

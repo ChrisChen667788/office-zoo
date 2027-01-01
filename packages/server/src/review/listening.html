@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; connect-src 'none'; form-action 'none'"
+    />
+    <title>听两场 · OFFICE ZOO</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --night: #0d1019;
+        --card: #191e2c;
+        --line: #363e52;
+        --dim: #bac4d9;
+        --mint: #85e0c2;
+        --amber: #ffc579;
+        --focus: #9be5ff;
+        font:
+          16px/1.6 system-ui,
+          'PingFang SC',
+          sans-serif;
+        color: #f6f7ff;
+        background: var(--night);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(ellipse at 18% 0%, #24263e50, transparent 64%);
+        padding: clamp(14px, 5vh, 54px) clamp(12px, 5vw, 52px) 32px;
+      }
+      main,
+      header,
+      footer {
+        max-width: 680px;
+        margin: auto;
+      }
+      header,
+      footer,
+      .row,
+      .brand,
+      .tag,
+      .actions,
+      .end,
+      .pair {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header,
+      footer,
+      .row {
+        justify-content: space-between;
+      }
+      header {
+        padding: 0 4px 21px;
+      }
+      .brand {
+        font-weight: 760;
+        font-size: 14px;
+        letter-spacing: 0.13em;
+        color: #faf9ff;
+        gap: 9px;
+      }
+      svg {
+        height: 21px;
+        width: 21px;
+        flex: none;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .brand svg {
+        color: var(--amber);
+        height: 31px;
+        width: 31px;
+      }
+      .tag {
+        color: var(--mint);
+        font-weight: 600;
+        font-size: 14px;
+        gap: 6px;
+      }
+      .tag svg {
+        width: 16px;
+      }
+      main {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 26px;
+        padding: clamp(18px, 4.5vw, 40px);
+        box-shadow: 0 22px 72px #02040c40;
+      }
+      h1 {
+        font-size: clamp(25px, 5vw, 35px);
+        line-height: 1.27;
+        letter-spacing: -0.025em;
+        margin: 6px 0 12px;
+        font-weight: 720;
+      }
+      h1:focus {
+        outline: none;
+      }
+      p,
+      summary,
+      footer,
+      .soft {
+        color: var(--dim);
+      }
+      p {
+        text-wrap: pretty;
+        margin: 8px 0 18px;
+      }
+      footer {
+        font-size: 14px;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 14px 5px;
+      }
+      .eyebrow {
+        color: var(--amber);
+        font-size: 14px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+      }
+      button,
+      select,
+      input,
+      .slot,
+      summary,
+      .confirm {
+        font: inherit;
+        cursor: pointer;
+      }
+      button,
+      select,
+      .slot,
+      summary {
+        min-height: 48px;
+        border: 1px solid #717f9b;
+        border-radius: 13px;
+        background: #262d40;
+        color: inherit;
+        font-weight: 600;
+        padding: 9px 16px;
+      }
+      button,
+      .slot,
+      summary {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+      }
+      button:disabled {
+        opacity: 0.67;
+        cursor: wait;
+      }
+      select {
+        appearance: none;
+        -webkit-appearance: none;
+        height: 48px;
+        padding: 8px 32px 8px 13px;
+        margin-left: 10px;
+        background:
+          linear-gradient(45deg, transparent 49%, currentColor 50%) right 17px center/6px 6px no-repeat,
+          linear-gradient(135deg, currentColor 50%, transparent 51%) right 11px center/6px 6px no-repeat,
+          #262d40;
+      }
+      @media (forced-colors: active) {
+        select {
+          appearance: auto;
+          padding-right: 8px;
+        }
+      }
+      :focus-visible,
+      .slot:focus-within {
+        outline: 3px solid var(--focus);
+        outline-offset: 3px;
+      }
+      .primary {
+        background: var(--amber);
+        border-color: transparent;
+        color: #291906;
+        min-height: 53px;
+        flex: 1;
+      }
+      .quiet {
+        background: transparent;
+        border-color: transparent;
+        color: var(--dim);
+      }
+      .actions {
+        margin-top: 20px;
+        flex-wrap: wrap;
+      }
+      .actions > * {
+        flex: auto;
+      }
+      .end {
+        margin-top: 16px;
+        justify-content: center;
+      }
+      .pair {
+        margin: 22px 0;
+      }
+      .slot {
+        flex: 1;
+        min-width: 0;
+        flex-direction: column;
+        padding: 18px 6px 14px;
+        border-style: dashed;
+        gap: 6px;
+        background: #111621;
+        position: relative;
+      }
+      .slot span {
+        font-size: 14px;
+        color: var(--dim);
+        font-weight: 450;
+      }
+      .slot svg {
+        color: var(--amber);
+        width: 26px;
+        height: 26px;
+      }
+      .slot[data-ready] {
+        border-color: #569683;
+        border-style: solid;
+        background: #11282b;
+      }
+      .slot[data-ready] svg,
+      .slot[data-ready] span {
+        color: var(--mint);
+      }
+      .slot input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        margin: 0;
+      }
+      .confirm {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 14px 0 4px;
+        min-height: 48px;
+      }
+      .confirm input {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        accent-color: var(--amber);
+        margin: 3px 0;
+      }
+      #notice {
+        color: #ffd49f;
+        overflow-wrap: anywhere;
+      }
+      #notice:not(:empty) {
+        margin-top: 12px;
+      }
+      #notice.bad {
+        padding: 10px 14px;
+        border-left: 3px solid #ffad9a;
+        background: #38252d;
+        color: #ffcdc0;
+        border-radius: 5px;
+      }
+      #deck {
+        padding: clamp(16px, 4vw, 30px);
+        background: linear-gradient(142deg, #282e46, #111724 85%);
+        border-radius: 18px;
+        margin: 22px 0;
+        border: 1px solid var(--line);
+      }
+      time {
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.035em;
+        font-size: clamp(36px, 7vw, 52px);
+        line-height: 1.18;
+        font-weight: 650;
+      }
+      #state {
+        font-size: 14px;
+        color: var(--mint);
+        text-align: right;
+      }
+      .track {
+        height: 7px;
+        border-radius: 6px;
+        background: #657290;
+        margin: 20px 0 10px;
+        overflow: hidden;
+      }
+      .track i {
+        height: 100%;
+        display: block;
+        background: var(--amber);
+      }
+      #marker {
+        font-size: 15px;
+      }
+      .stack {
+        display: grid;
+        gap: 12px;
+        margin-top: 22px;
+      }
+      .stack button {
+        justify-content: space-between;
+        padding: 13px 17px;
+      }
+      .stack span {
+        color: var(--dim);
+        font-weight: 400;
+        font-size: 14px;
+      }
+      details {
+        margin-top: 16px;
+      }
+      summary {
+        list-style: none;
+      }
+      pre {
+        font-size: 14px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: var(--night);
+        padding: 16px;
+        border-radius: 12px;
+        user-select: all;
+      }
+      @media (hover: hover) {
+        button:enabled:hover,
+        .slot:hover,
+        summary:hover {
+          border-color: var(--amber);
+          filter: brightness(1.1);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button,
+        .slot {
+          transition:
+            background-color 0.15s,
+            border-color 0.15s,
+            transform 0.15s;
+        }
+        button:enabled:active,
+        .slot:active {
+          transform: translateY(1px);
+        }
+      }
+      @media (max-width: 480px) {
+        header {
+          padding-bottom: 14px;
+        }
+        .brand {
+          font-size: 13px;
+        }
+        .pair {
+          gap: 9px;
+          margin: 17px 0;
+        }
+        .actions {
+          gap: 10px;
+          margin-top: 14px;
+        }
+        .actions > * {
+          width: 100%;
+        }
+        main {
+          border-radius: 20px;
+        }
+        button {
+          padding: 10px;
+        }
+        .slot {
+          padding: 14px 4px;
+        }
+        .slot span {
+          font-size: 13px;
+        }
+        .row {
+          gap: 6px;
+        }
+        .quiet {
+          font-size: 15px;
+        }
+        .confirm {
+          font-size: 15px;
+        }
+        .tag {
+          font-size: 13px;
+        }
+      }
+      @media (max-height: 480px) and (min-width: 600px) {
+        body {
+          padding: 8px 14px;
+        }
+        header {
+          padding-bottom: 5px;
+        }
+        main {
+          padding: 12px 20px;
+        }
+        #deck {
+          margin: 9px 0;
+          padding: 12px 18px;
+        }
+        .track {
+          margin: 10px 0;
+        }
+        p {
+          margin: 4px 0 8px;
+        }
+        .actions,
+        .end {
+          margin-top: 8px;
+        }
+        h1 {
+          font-size: 24px;
+          margin: 3px 0;
+        }
+        .pair {
+          margin: 8px 0;
+        }
+        .slot {
+          padding: 6px;
+          flex-direction: row;
+        }
+      }
+      .slot i {
+        display: flex;
+      }
+      @media (max-height: 480px) and (min-width: 600px) {
+        .playing {
+          position: relative;
+        }
+        .playing .end {
+          position: absolute;
+          top: 10px;
+          right: 16px;
+          margin: 0;
+        }
+        .playing h1 {
+          padding-right: 105px;
+        }
+        .playing #notice:not(:empty) {
+          margin-top: 6px;
+        }
+        .playing #deck {
+          padding: 8px 16px;
+        }
+        .playing time {
+          font-size: 32px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            d="M4 17v-2a12 12 0 0124 0v2M4 17h5v10H7a3 3 0 01-3-3zm24 0h-5v10h2a3 3 0 003-3zM13 16v6m3-10v14m3-10v6"
+          /></svg
+        >OFFICE ZOO
+      </div>
+      <div class="tag">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="10" width="14" height="11" rx="3" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" /></svg
+        >仅在本机
+      </div>
+    </header>
+    <main><noscript>请用支持 JavaScript 的浏览器离线打开此页。</noscript></main>
+    <footer><span>班味剧场 · 单口盲听</span><span>关闭页面即清空本次进度</span></footer>
+    <script type="module">
+      /*listen*/
+    </script>
+  </body>
+</html>

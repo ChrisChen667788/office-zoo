@@ -15,6 +15,7 @@
  * character's card multiple times in one session.
  */
 
+import { createHash } from "node:crypto";
 import { Hono } from 'hono';
 import { findCharacter, CHARACTERS, ALL_CHARACTER_NAMES } from '@furball/shared';
 
@@ -51,6 +52,7 @@ import {
 import { getCharacterOgCard, OG_UNAVAILABLE } from '../services/ogCardRenderer';
 import {
   createDuel,
+  duelView,
   joinDuel,
   getDuel,
   scoreDuel,
@@ -60,6 +62,7 @@ import {
 } from '../services/voteDuelStore';
 import {
   castVote,
+  currentWeekKey,
   getCharacterVotes,
   getUserBallot,
   getWeeklyLeaders,
@@ -161,9 +164,10 @@ characterRoutes.post('/:name/vote', async (c) => {
   if (!personality || typeof personality !== 'string' || !ALL_PERSONALITIES.includes(personality as never)) {
     return c.json({ error: 'invalid personality (must be one of ALL_PERSONALITIES)' }, 400);
   }
-  const result = await castVote(userId, name, personality);
+  const week = currentWeekKey();
+  const result = await castVote(userId, name, personality, week);
   if (!result.ok) return c.json({ error: result.reason }, 500);
-  const tally = await getCharacterVotes(name);
+  const tally = await getCharacterVotes(name, week);
   return c.json({
     ok: true,
     previousPersonality: result.previousPersonality,
@@ -238,7 +242,8 @@ characterRoutes.post('/votes/duels', async (c) => {
   let body: unknown;
   try { body = await c.req.json(); } catch { body = null; }
   const ballot = (body as { ballot?: unknown } | null)?.ballot;
-  const r = await createDuel(userId, ballot);
+  const requestId = (body as { requestId?: string } | null)?.requestId;
+  const r = await createDuel(userId, ballot, requestId);
   if (!r.ok) return c.json({ error: r.reason }, 400);
   return c.json({
     duelId: r.duel.duelId,
@@ -259,7 +264,10 @@ characterRoutes.get('/votes/duels/leaders', async (c) => {
   const n = Math.max(1, Math.min(30, parseInt(c.req.query('n') ?? '10', 10) || 10));
   const data = await getDuelLeaders(undefined, n);
   c.header('Cache-Control', 'public, max-age=30');
-  return c.json(data);
+  return c.json({
+    weekKey: data.weekKey,
+    leaders: data.leaders.map(({ userId, ...counts }) => ({ ...counts, playerTag: createHash('sha256').update(data.weekKey + ':' + userId).digest('hex').slice(0, 6) })),
+  });
 });
 
 /**
@@ -273,7 +281,7 @@ characterRoutes.get('/votes/duels/me', async (c) => {
   const limit = Math.max(1, Math.min(50, parseInt(c.req.query('limit') ?? '20', 10) || 20));
   const duels = await listUserDuels(userId, limit);
   c.header('Cache-Control', 'no-store');
-  return c.json({ duels });
+  return c.json({ duels: duels.map(d => duelView(d,userId)) });
 });
 
 characterRoutes.get('/votes/duels/:id', async (c) => {
@@ -282,7 +290,7 @@ characterRoutes.get('/votes/duels/:id', async (c) => {
   if (!duel) return c.json({ error: 'duel not found' }, 404);
   const scores = await scoreDuel(duel);
   c.header('Cache-Control', 'no-store');
-  return c.json({ duel, scores });
+  return c.json({ duel: duelView(duel, (c.req.header('x-user-id') ?? '').slice(0,64)), scores });
 });
 
 characterRoutes.post('/votes/duels/:id/join', async (c) => {
@@ -292,9 +300,9 @@ characterRoutes.post('/votes/duels/:id/join', async (c) => {
   try { body = await c.req.json(); } catch { body = null; }
   const ballot = (body as { ballot?: unknown } | null)?.ballot;
   const r = await joinDuel(c.req.param('id'), userId, ballot);
-  if (!r.ok) return c.json({ error: r.reason }, 400);
+  if (!r.ok) return c.json({ error: r.reason }, r.reason === 'duel not found' ? 404 : 409);
   const scores = await scoreDuel(r.duel);
-  return c.json({ duel: r.duel, scores });
+  return c.json({ duel: duelView(r.duel,userId), scores });
 });
 
 characterRoutes.get('/me/trend', async (c) => {

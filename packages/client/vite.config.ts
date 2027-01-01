@@ -1,7 +1,8 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
+import { gateStage } from './stageBuild';
 
 // v6.160 — 代理目标可用环境变量改端口(默认不变):本机 3100/3101 被别的服务占用时,
 // FURBALL_API_PORT=3200 PORT=3200 WS_PORT=3201 npm run dev 即可整套挪开。
@@ -11,8 +12,12 @@ import path from 'path';
 const API = `http://127.0.0.1:${process.env.FURBALL_API_PORT ?? '3100'}`;
 const WS = `http://127.0.0.1:${process.env.WS_PORT ?? '3101'}`;
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    gateStage(loadEnv(mode, __dirname, 'VITE_OZ_')),
+    react(),
+    tailwindcss(),
+  ],
   // Let animation code stay cached when route copy or illustrations change.
   build: {
     rollupOptions: {
@@ -25,6 +30,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      ...(loadEnv(mode, __dirname, 'VITE_OZ_STAGE_REVIEW').VITE_OZ_STAGE_REVIEW==='1'
+        ? {'./localStage': path.resolve(__dirname,'src/first-show/reviewedStage.ts')} : {}),
       '@furball/shared': path.resolve(__dirname, '../shared/src')
     }
   },
@@ -56,4 +63,4 @@ export default defineConfig({
       }
     }
   }
-});
+}));

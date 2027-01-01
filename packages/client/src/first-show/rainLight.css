@@ -1,0 +1,68 @@
+.ozFirst .ozViewSheet .ozRainLight [role="group"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.ozFirst .ozViewSheet .ozRainLight [role="group"] button {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 2px;
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.ozFirst .ozRainLight {
+  margin: 0 0 16px;
+}
+.ozFirst .ozRainLight button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px #98d9c8;
+}
+.ozFirst .ozRainLight button:focus-visible {
+  outline: 3px solid #ffcc8a;
+  outline-offset: 2px;
+}
+/* The actor, props and foreground are never tinted. Only paint inside the left window. */
+.ozFirst .ozM1[data-lamp] .ozWindow::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0 62% 0 0;
+  background: linear-gradient(100deg, #030e18b8, transparent 100%);
+  mask-image: linear-gradient(90deg, black 60%, transparent);
+}
+.ozFirst .ozM1[data-lamp="natural"] .ozWindow::after {
+  content: none;
+}
+.ozFirst .ozM1[data-lamp="glow"] .ozWindow::after {
+  background:
+    radial-gradient(ellipse 5cqh 5cqh at 71% 31%, #ffe3b370, transparent 90%),
+    radial-gradient(ellipse 2cqh 2cqh at 64% 35%, #ffe1ac90, transparent),
+    radial-gradient(ellipse 17cqh 19cqh at 62% 34%, #ffa4574d, transparent),
+    linear-gradient(130deg, #ffc1783d, transparent 78%);
+}
+.ozFirst .ozM1[data-lamp] .ozWindow[data-reading="true"]::after {
+  content: "";
+  background: linear-gradient(105deg, #010b15cc, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ozFirst
+    .ozM1[data-lamp="glow"][data-view="film"]
+    .ozWindow:not([data-reading="true"])::after {
+    animation: oz-glass 9s ease-in-out infinite alternate;
+  }
+}
+@keyframes oz-glass {
+  from {
+    opacity: 0.52;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (forced-colors: active) {
+  .ozFirst .ozM1[data-lamp] .ozWindow::after {
+    display: none;
+  }
+}

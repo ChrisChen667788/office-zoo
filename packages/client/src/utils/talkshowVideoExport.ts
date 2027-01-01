@@ -14,7 +14,7 @@
  */
 import { AI_CONTENT_NOTICE, AI_LABEL, AI_VIDEO_END_LABEL, drawAiWatermark } from './aiLabel';
 import { ASPECT_DIMS, VIDEO_FPS, stopRecorder, type ExportResult, type VideoAspect } from './videoExport';
-import { startFrameTicker } from './frameTicker';
+import { captureFrames } from './captureFrames';
 
 export const TALKSHOW_INTRO_SEC = 1.2;
 export const TALKSHOW_END_SEC = 3;
@@ -34,6 +34,7 @@ export interface TalkshowVideoInput {
   fallbackDurationSec: number;
   aspect?: VideoAspect;
   onProgress?: (p: number) => void;
+  signal?: AbortSignal;
 }
 
 export interface TalkshowTimeline {
@@ -347,7 +348,7 @@ function drawEndCard(ctx: CanvasRenderingContext2D, p: number, dims: { w: number
 }
 
 /** 选浏览器支持的录制格式。有声音时要求带音频编码,优先 mp4(Safari / 新版 Chrome)。 */
-export function pickRecorderMime(hasAudio: boolean, isTypeSupported: (m: string) => boolean): string | null {
+export function pickRecorderMime(hasAudio: boolean, isTypeSupported: (m: string) => boolean, preferOpus=false): string | null {
   const withAudio = [
     'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4;codecs=avc1,mp4a.40.2',
@@ -355,6 +356,7 @@ export function pickRecorderMime(hasAudio: boolean, isTypeSupported: (m: string)
     'video/webm;codecs=vp8,opus',
   ];
   const videoOnly = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8'];
+  if(preferOpus)withAudio.unshift(...withAudio.splice(2))
   const list = hasAudio ? [...withAudio, 'video/mp4', 'video/webm'] : [...videoOnly, 'video/mp4', 'video/webm'];
   return list.find((m) => { try { return isTypeSupported(m); } catch { return false; } }) ?? null;
 }
@@ -376,8 +378,10 @@ function loadImage(url: string | undefined): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    const timeout=setTimeout(()=>{img.src='';resolve(null)},4000);
+    img.crossOrigin='anonymous';
+    img.onload = () => {clearTimeout(timeout);resolve(img)};
+    img.onerror = () => {clearTimeout(timeout);resolve(null)};
     img.src = url;
   });
 }
@@ -400,29 +404,27 @@ export async function exportTalkshowVideo(input: TalkshowVideoInput): Promise<Ex
     ? (window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext)
     : undefined;
   const audioCtx = input.audioBlob && AC ? new AC() : null;
-  void audioCtx?.resume().catch(() => {});
-
-  if (!canRecordVideo()) {
-    // AudioContext 必须在点击手势里同步创建(Safari),所以早于能力检查;录不了就关掉,别泄漏
-    void audioCtx?.close().catch(() => {});
-    throw new Error('MediaRecorder / captureStream unavailable');
-  }
-
-  let audioBuf: AudioBuffer | null = null;
-  if (audioCtx && input.audioBlob) {
-    try {
-      audioBuf = await audioCtx.decodeAudioData(await input.audioBlob.arrayBuffer());
-    } catch {
-      audioBuf = null; // 解码失败就导出无声字幕版
+  const tracks:MediaStreamTrack[]=[]
+  let source:AudioBufferSourceNode|null=null
+  let recorder:MediaRecorder|undefined
+  try{
+    const resume=audioCtx?.resume().catch(()=>{})
+    if(!canRecordVideo())throw new Error('Recording unavailable')
+    input.signal?.throwIfAborted()
+    let audioBuf:AudioBuffer|null=null
+    if(input.audioBlob&&audioCtx){
+      try{
+        audioBuf=await audioCtx.decodeAudioData(await input.audioBlob.arrayBuffer())
+        await Promise.race([resume,new Promise(resolve=>setTimeout(resolve,900))])
+        if(audioCtx.state!=='running')audioBuf=null
+      }catch{audioBuf=null}
     }
-  }
-  const hasAudio = !!audioBuf;
-  const mimeType = pickRecorderMime(hasAudio, (m) => MediaRecorder.isTypeSupported(m));
-  if (!mimeType) {
-    void audioCtx?.close().catch(() => {});
-    throw new Error('No supported MediaRecorder output codec.');
-  }
-
+    input.signal?.throwIfAborted()
+    const hasAudio=!!audioBuf
+    // The Chromium AAC muxer cut the end card short in local captures.
+    // Prefer Opus when available there. MP4 remains the default on WebKit.
+    const mimeType=pickRecorderMime(hasAudio,m=>MediaRecorder.isTypeSupported(m),'chrome' in window)
+    if(!mimeType)throw new Error('Recording unavailable')
   const dims = ASPECT_DIMS[input.aspect ?? 'vertical'];
   const canvas = document.createElement('canvas');
   canvas.width = dims.w;
@@ -437,16 +439,24 @@ export async function exportTalkshowVideo(input: TalkshowVideoInput): Promise<Ex
   };
 
   const videoStream = canvas.captureStream(VIDEO_FPS);
-  const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
-  let source: AudioBufferSourceNode | null = null;
+  tracks.push(...videoStream.getVideoTracks());
+  input.signal?.throwIfAborted();
   if (audioCtx && audioBuf) {
     const dest = audioCtx.createMediaStreamDestination();
     source = audioCtx.createBufferSource();
-    source.buffer = audioBuf;
+    // Keep the capture track alive through the end card. Some recorders end
+    // the entire file as soon as the last connected source stops producing audio.
+    const rate = audioBuf.sampleRate
+    const startFrame = Math.round(tl.introSec * rate)
+    const padded = audioCtx.createBuffer(audioBuf.numberOfChannels, Math.ceil((tl.totalSec + 0.5) * rate), rate)
+    for(let channel=0;channel<audioBuf.numberOfChannels;channel++){
+      padded.getChannelData(channel).set(audioBuf.getChannelData(channel).subarray(0,Math.round(tl.bodySec*rate)),startFrame)
+    }
+    source.buffer = padded;
     source.connect(dest); // 只进录制流,不外放:导出时不会突然出声
     tracks.push(...dest.stream.getAudioTracks());
   }
-  const recorder = new MediaRecorder(new MediaStream(tracks), {
+  recorder = new MediaRecorder(new MediaStream(tracks), {
     mimeType,
     videoBitsPerSecond: 4_000_000,
     ...(hasAudio ? { audioBitsPerSecond: 128_000 } : {}),
@@ -456,29 +466,21 @@ export async function exportTalkshowVideo(input: TalkshowVideoInput): Promise<Ex
 
   drawTalkshowFrame(ctx, 0, input, assets, tl, dims);
   const start = performance.now();
-  recorder.start(1000);
-  if (source && audioCtx) source.start(audioCtx.currentTime + tl.introSec);
+  recorder.start();
+  const at = audioCtx?.currentTime ?? 0
+  if (source && audioCtx) source.start(at);
 
   let lastWhole = -1;
-  await new Promise<void>((resolve) => {
-    // Worker 驱动而不是 rAF:切到后台标签页也继续出帧(见 frameTicker)。
-    let finished = false;
-    const finish = () => { if (finished) return; finished = true; stop(); resolve(); };
-    const stop = startFrameTicker(VIDEO_FPS, () => {
-      const t = (performance.now() - start) / 1000;
-      if (t >= tl.totalSec) { finish(); return; }
-      drawTalkshowFrame(ctx, t, input, assets, tl, dims);
-      const whole = Math.floor(t);
-      if (whole !== lastWhole) { lastWhole = whole; input.onProgress?.(t / tl.totalSec); }
-    });
-    // 兜底:万一 ticker 一直不来(Worker 被拦又退不到 setInterval 之类),到点也要收尾,不能永远挂着。
-    setTimeout(finish, (tl.totalSec + 3) * 1000);
-  });
-  drawTalkshowFrame(ctx, tl.totalSec, input, assets, tl, dims);
-  await stopRecorder(recorder);
-  try { source?.stop(); } catch { /* 已经播完 */ }
-  void audioCtx?.close().catch(() => {});
-
+  await captureFrames(recorder,input.signal,VIDEO_FPS,tl.totalSec*1000,ms=>{
+    const t=ms/1000
+    drawTalkshowFrame(ctx,t,input,assets,tl,dims)
+    const whole=Math.floor(t)
+    if(whole!==lastWhole){lastWhole=whole;input.onProgress?.(t/tl.totalSec)}
+  },source&&audioCtx?()=>1000*(audioCtx.currentTime-at):undefined)
+  drawTalkshowFrame(ctx,tl.totalSec,input,assets,tl,dims)
+  await stopRecorder(recorder)
+  input.signal?.throwIfAborted()
+  if(!chunks.length)throw new Error('Empty recording')
   const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
   input.onProgress?.(1);
   return {
@@ -488,6 +490,12 @@ export async function exportTalkshowVideo(input: TalkshowVideoInput): Promise<Ex
     durationMs: performance.now() - start,
     hasAudio,
   };
+  }finally{
+   try{if(recorder?.state==='recording')recorder.stop()}catch{/* stopped */}
+   try{source?.stop()}catch{/* already ended */}
+   tracks.forEach(track=>track.stop())
+   void audioCtx?.close().catch(()=>{})
+  }
 }
 
 /** 录不了视频的浏览器:导出一张带全文字幕与 AI 标识的竖版海报。 */

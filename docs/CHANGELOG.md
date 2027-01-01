@@ -2,6 +2,15 @@
 
 [回到首页](../README.md) · [当前稳定版](https://github.com/ChrisChen667788/office-zoo/releases/latest) · [完整发行列表](https://github.com/ChrisChen667788/office-zoo/releases) · [版本规则](RELEASE_PROCESS.md)
 
+## 主分支预览 · 未单独发版
+
+- **对局与重连**　可以从轻量大厅进入字幕经典局。投票按局次确认，重复的嘉宾发言回执不会再次送达。好友攒局支持离线腾座、重连和两场回顾。
+- **离线试读**　《蓝页疑案》保留第一查、推演第二查。《晚班车》按选择回看依据。《会议室的灯》支持双稿选句、并入预览和撤销。原声和授权评审另行处理。
+- **创作和自托管**　提供对白工作台、路线检查和[演出调用账单](USAGE.md)。[可选 SQLite 归档](RELATIONSHIP-ARCHIVE.md) 需先备份并离线核验。默认存储不变。
+- **复测**　[画面与操作路径](FIELD-NOTES.md) · [大厅采样原始值](lobby-measurement.json) · [OpenAgent 三案离线判定](../examples/openagent/)
+
+主分支与旧版服务分开运行，升级时请一起更新客户端与服务端。下表只列正式玩法里程碑。
+
 ## 从看同事演戏，到坐上他们的位子
 
 | 正式标签 | 本次值得试的变化 | 试一遍 |

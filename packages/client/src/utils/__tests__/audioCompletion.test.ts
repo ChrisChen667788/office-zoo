@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { playTtsFromUrl, setTtsPlaybackSpeed, watchTtsCompletion } from '../audioUnlock';
+import { playTtsFromUrl, setTtsPlaybackSpeed, watchTtsCompletion, stopTts } from '../audioUnlock';
 
 const audio = Object.assign(document.createElement('audio'), {
   play: vi.fn().mockResolvedValue(undefined),
-  pause: vi.fn(),
+  pause: vi.fn(), load: vi.fn(),
 });
 vi.stubGlobal('Audio', class { constructor() { return audio; } });
 
@@ -44,4 +44,17 @@ describe('single-track talkshow playback', () => {
     audio.dispatchEvent(new Event('ended'));
     expect(finish).toHaveBeenCalledTimes(1);
   });
+});
+
+it('releases the shared element before switching to another listener', async () => {
+  await playTtsFromUrl('blob:private-fixture');
+  stopTts();
+  expect(audio.hasAttribute('src')).toBe(false);
+  expect(audio.load).toHaveBeenCalled();
+  const finish = vi.fn();
+  expect(watchTtsCompletion('blob:private-fixture', finish)).toBeUndefined();
+  await playTtsFromUrl('blob:next-fixture');
+  audio.dispatchEvent(new Event('ended'));
+  expect(finish).not.toHaveBeenCalled();
+  stopTts();
 });

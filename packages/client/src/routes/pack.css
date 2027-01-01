@@ -1,0 +1,81 @@
+.pack-title {
+  margin-top: 24px;
+}
+.pack-title .desk-heading {
+  margin-bottom: 4px;
+}
+.pack-list {
+  margin-top: 14px;
+}
+.pack-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: 30px 86px minmax(0, 1fr) minmax(144px, 0.6fr) minmax(145px, 0.65fr) 44px;
+}
+.pack-index {
+  color: var(--subtle);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pack-row .desk-danger {
+  grid-column: 1/-1;
+  font-size: 14px;
+}
+.pack-tools {
+  margin-block: 16px 10px;
+  justify-content: space-between;
+}
+.pack-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: 12px;
+}
+.pack-preview > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: #111722;
+  border-radius: var(--control);
+}
+.pack-preview > div > span {
+  color: var(--accent);
+  font-size: 24px;
+}
+@media (max-width: 780px) {
+  .pack-row {
+    grid-template-columns: 21px 71px minmax(0, calc(50% - 110px)) minmax(0, 1fr) 44px;
+    gap: 7px;
+    padding: 14px 0;
+  }
+  .pack-row .desk-field {
+    padding-inline: 6px;
+  }
+  .pack-row input {
+    grid-column: 3/6;
+  }
+  .pack-row:has(button) input {
+    grid-column: 3/5;
+  }
+  .pack-row button {
+    grid-area: 1/5;
+  }
+  .pack-row select:nth-of-type(2) {
+    grid-column: 1/4;
+  }
+  .pack-row select:nth-of-type(3) {
+    grid-column: 4/6;
+  }
+}
+@media (max-width: 420px) {
+  .pack-tools {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .pack-row {
+    gap: 6px;
+  }
+}

@@ -6,7 +6,7 @@
  * server + 两个真实 client:A 占座/退座/断线,断言 B 在没有任何阶段切换的情况下收到
  * controller 已更新的 game:state。不调 game:start,所以不会触发 LLM 或阶段推进。
  */
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Server } from 'socket.io';
@@ -183,3 +183,145 @@ describe('v6.160 — 席位变化立刻广播 game:state', () => {
     expect(controllerOf(engine.getSerializedState() as WireState, playerId)).not.toBe('human');
   });
 });
+
+it('证词局私发线索，旁观、重连和占座均不提前带出票数', async () => {
+  const owner = await connect();
+  const created = waitFor<{ gameId: string }>(owner, 'game:created');
+  owner.emit('game:create', { playerCount: 6, mode: 'classic', locale: 'zh', testimony: true });
+  const { gameId } = await created;
+  const engine = _getGameForTest(gameId)!;
+  engine.createPlayers();
+  const [seat] = engine.state.players;
+  const watcher = await connect();
+  const privateMessages: unknown[] = [];
+  watcher.on('game:seat_observation', d => privateMessages.push(d));
+  watcher.on('game:seat_you', d => privateMessages.push(d));
+  const joined = waitFor<WireState>(watcher, 'game:state');
+  watcher.emit('game:join', gameId);
+  await joined;
+  const card = waitFor<WireState>(owner, 'game:seat_you');
+  owner.emit('game:claim_seat', { playerId: seat.id });
+  await card;
+  engine.state.phase = GamePhase.FREE_ROAM;
+  engine.state.round = 1;
+  const clue = waitFor<{ text:string; gameId:string }>(owner, 'game:seat_observation');
+  (engine as unknown as {prepareStatements():void}).prepareStatements();
+  expect(await clue).toMatchObject({ gameId, text: expect.stringContaining('工位图显示') });
+  engine.state.phase = GamePhase.VOTE_RESULT;
+  engine.state.votes = { test:'sealed' };
+  engine.state.ghostVotes = { test:'sealed' };
+  const late = await connect();
+  const view = waitFor<WireState>(late,'game:state');
+  late.emit('game:join',gameId);
+  const data = await view;
+  expect(data).toMatchObject({votes:{},ghostVotes:{},ballotSealed:true});
+  expect(JSON.stringify(data)).not.toContain('工位图显示');
+  const released = waitFor<WireState>(watcher, 'game:state', s=>controllerOf(s,seat.id)==='ai');
+  owner.emit('game:release_seat');
+  expect(await released).toMatchObject({ votes:{},ghostVotes:{} });
+  expect(engine.seatObservation(seat.id)).toBeUndefined();
+  expect(privateMessages).toHaveLength(0);
+});
+
+it('returns a lost guest receipt after reconnect without broadcasting twice or consuming a second slot',async()=>{
+ const {a,b,engine}=await setupRoom();
+ const {id:gameId,round}=engine.state;
+ async function claim(c:ClientSocket){
+   const claimed=waitFor<{ok:boolean}>(c,'game:role_claim_result',()=>true,12000);
+   c.emit('game:claim_role',{roleId:'hr'});
+   expect((await claimed).ok).toBe(true);
+ }
+ await claim(a);
+ const lines:string[]=[];
+ b.on('game:human_speech',e=>lines.push(e.text));
+ const raw={text:'我只看到了时间。',receipt:'2146709e-4b74-4a85-8f71-63f93eb8a2a2',gameId,round,role:'hr'};
+ const broadcast=waitFor(b,'game:human_speech',()=>true,12000);
+ a.emit('game:human_speech',raw);
+ await broadcast;
+ const freed=waitFor<{taken:Record<string,boolean>}>(b,'game:role_claims',v=>!v.taken.hr,12000);
+ a.disconnect();
+ await freed;
+ const c=await connect();
+ const joined=waitFor(c,'game:state',()=>true,12000);
+ c.emit('game:join',gameId);
+ await joined;
+ async function submit(change:object={}){
+   const ack=waitFor<{ok:boolean;reason?:string}>(c,'game:human_speech_result',()=>true,12000);
+   c.emit('game:human_speech',{...raw,...change});
+   return ack;
+ }
+ const check=(patch:object={})=> c.timeout(4000).emitWithAck('game:check_guest',{gameId,round,receipt:raw.receipt,...patch});
+ expect(await check()).toBe('received');
+ expect(await check({round:round+1})).toBe('expired');
+ expect(await check({gameId:'another'})).toBe('unknown');
+ expect(await check({receipt:'guest_1'})).toBe('unknown');
+ for(let n=0;n<8;n++) expect(await check()).toBe('received');
+ expect(await check()).toBe('busy');
+ expect((await submit()).reason).toBe('no_role');
+ await claim(c);
+ expect((await submit()).ok).toBe(true);
+ expect((await submit({text:'改稿'})).reason).toBe('receipt_conflict');
+ expect((await submit({round:round+1})).reason).toBe('stale_turn');
+ expect((await submit({role:'union'})).reason).toBe('stale_turn');
+ expect((await submit({receipt:'guest_2',text:'二'})).ok).toBe(true);
+ const done=waitFor<{text:string}>(b,'game:human_speech',e=>e.text==='三',12000);
+ expect((await submit({receipt:'guest_3',text:'三'})).ok).toBe(true);
+ await done;
+ expect((await submit({receipt:'guest_4',text:'四'})).reason).toBe('round_cap');
+ expect((await submit()).ok).toBe(true);
+ expect(lines).toEqual([raw.text,'二','三']);
+},60000);
+
+it('ignores restarts from a refreshing client before provider work, even while booting', async () => {
+  const { a, engine } = await setupRoom();
+  const gameId = engine.state.id;
+  const run = vi.spyOn(engine, 'startGame').mockResolvedValue();
+  expect(engine.canStart()).toBe(true);
+  // Simulate the async prelude while the phase is still lobby.
+  Object.assign(engine, { running: true });
+  expect(engine.canStart()).toBe(false);
+  const barrier = () => a.timeout(5000).emitWithAck('game:check_guest', {});
+  a.emit('game:start', gameId);
+  await barrier();
+  Object.assign(engine, { running: false });
+  for (const phase of [GamePhase.DISCUSSION, GamePhase.GAME_OVER]) {
+    engine.state.phase = phase;
+    expect(engine.canStart()).toBe(false);
+    a.emit('game:start', gameId);
+    await barrier();
+  }
+  expect(run).not.toHaveBeenCalled();
+  run.mockRestore();
+});
+it('accepts a legacy guest with no receipt, but never attributes it to a later lookup', async () => {
+  const {a, b, engine} = await setupRoom();
+  const role = waitFor<{ok:boolean}>(a, 'game:role_claim_result');
+  a.emit('game:claim_role', {roleId:'hr'});
+  expect((await role).ok).toBe(true);
+  const received=waitFor<{text:string}>(b, 'game:human_speech');
+  a.emit('game:human_speech', {text:'走廊里的灯灭了。'});
+  expect((await received).text).toBe('走廊里的灯灭了。');
+  const query={gameId:engine.state.id, round:engine.state.round, receipt:'2146709e-4b74-4a85-8f71-63f93eb8a2a2'};
+  expect(await a.timeout(5000).emitWithAck('game:check_guest',query)).toBe('unknown');
+});
+
+it('vote attempts reject stale rounds, identify the reply and support unnumbered clients',async()=>{
+ const {a,b,engine,playerId}=await setupRoom()
+ const event='game:seat_vote_result'
+ const vote=async(payload:Record<string,unknown>)=>{
+   const response=waitFor<{ok:boolean;reason?:string;ticket?:string;round?:number}>(a,event)
+   a.emit('game:seat_vote',payload)
+   return response
+ }
+ const other:unknown[]=[]
+ b.on(event,x=>other.push(x))
+ const round=engine.state.round
+ expect(await vote({round,targetId:'skip',ticket:'1-1'})).toEqual({ok:false,reason:'no_seat',ticket:'1-1',round})
+ expect(await vote({targetId:'skip'})).toEqual({ok:false,reason:'no_seat'})
+ const claimed=waitFor<{ok:boolean}>(a,'game:claim_seat_result')
+ a.emit('game:claim_seat',{playerId})
+ expect((await claimed).ok).toBe(true)
+ expect(await vote({round:round+1,targetId:'skip',ticket:'2-1'})).toEqual({ok:false,reason:'wrong_phase',round:round+1,ticket:'2-1'})
+ expect(await vote({targetId:'skip',ticket:'DO_NOT_REFLECT'})).toEqual({ok:false,reason:'wrong_phase'})
+ expect(other).toEqual([])
+})

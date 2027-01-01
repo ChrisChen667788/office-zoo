@@ -7,17 +7,14 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   type BetRun, type BetRunSubmit, type BetSortBy,
   upsertBestBetRun, rankBetRuns,
 } from '@furball/shared';
-import { DATA_DIR } from '../utils/dataDir';
+import { gameJsonDir, gameArchive } from './publicArchive';
 import { writeJsonAtomic } from '../utils/atomicJson';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_FILE = path.join(DATA_DIR, 'betting_runs.json');
+const DATA_FILE = path.join(gameJsonDir, 'betting_runs.json');
 
 const MAX_RUNS_KEPT = 2000;
 
@@ -62,8 +59,9 @@ function evictOldest(s: StoreShape): void {
  * ts 服务端注入,不信任客户端。
  */
 export async function submitBetRun(userId: string, submit: BetRunSubmit, ts: number): Promise<BetRun> {
-  const s = await ensureLoaded();
   const run: BetRun = { ...submit, userId, ts };
+  if (gameArchive) return gameArchive.submit(run, MAX_RUNS_KEPT);
+  const s = await ensureLoaded();
   const existing = s.byUser[userId];
   const best = upsertBestBetRun(existing ? [existing] : [], run)[0];
   s.byUser[userId] = best;
@@ -74,12 +72,14 @@ export async function submitBetRun(userId: string, submit: BetRunSubmit, ts: num
 
 /** Top-N 战绩(筹码榜 / 神算榜)。 */
 export async function topBetRuns(limit = 20, sortBy: BetSortBy = 'chips'): Promise<BetRun[]> {
+  if (gameArchive) return rankBetRuns(gameArchive.runs(), limit, sortBy);
   const s = await ensureLoaded();
   return rankBetRuns(Object.values(s.byUser), limit, sortBy);
 }
 
 /** Distinct-user 总数(给榜单显示「全网 N 位赌怪」)。 */
 export async function totalBetRuns(): Promise<number> {
+  if (gameArchive) return gameArchive.total();
   const s = await ensureLoaded();
   return Object.keys(s.byUser).length;
 }

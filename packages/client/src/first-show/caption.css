@@ -1,0 +1,191 @@
+.ozFirst .ozM2 .ozProp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ozFirst .ozCaptionPicker {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  margin-left: auto;
+  font:
+    500 0.875rem/1.5 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  color: #d2dce2;
+}
+.ozFirst .ozCaptionPicker select {
+  font-size: 1rem;
+  min-width: 74px;
+  max-width: 100%;
+  padding: 0 8px;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid #57717d;
+  background: #13212a;
+  color: #ecf7f8;
+}
+.ozFirst .ozCaptionPicker select:focus-visible {
+  outline: 2px solid var(--y);
+  outline-offset: 3px;
+}
+.ozFirst .ozShell .ozM2.ozHero blockquote.ozCue {
+  margin: 14px 0 4px;
+  min-height: 6.4rem;
+  text-shadow: 0 1px 4px #071116;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ozFirst .ozShell .ozM2.ozHero .ozCue[data-track='both'] {
+  min-height: 8.4rem;
+}
+.ozFirst .ozShell .ozM2.ozHero .ozCue[data-track='off'] {
+  min-height: 1rem;
+}
+.ozFirst .ozCue span {
+  display: block;
+  line-height: 1.46;
+  text-wrap: balance;
+  font-size: clamp(1.325rem, 2vw, 1.95rem);
+}
+.ozFirst .ozCue [lang='en'] {
+  font:
+    550 clamp(1.125rem, 1.6vw, 1.625rem)/1.45 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+.ozFirst .ozCue[data-track='both'] [lang='en'] {
+  font-size: 1.0625rem;
+  color: #d7e6ee;
+  margin-top: 8px;
+}
+.ozFirst .ozCue .ozLead {
+  color: #dce9e9;
+  font-weight: 500;
+  font-size: clamp(1.15rem, 1.65vw, 1.5rem);
+  max-width: 20em;
+  text-wrap: pretty;
+}
+@media (max-width: 365px) {
+  .ozFirst .ozM2 .ozProp {
+    gap: 6px;
+  }
+  .ozFirst .ozM2 .ozBars {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .ozFirst .ozCue span {
+    text-shadow: none;
+  }
+}
+.ozFirst .ozShow .ozTrackNote {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: #b2e7db;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 4px 0;
+  margin-top: 4px;
+}
+.ozFirst .ozShow .ozTrackNote[data-warn] {
+  color: #ffdaa5;
+}
+.ozFirst .ozShow .ozTrackNote button {
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid #677989;
+  border-radius: 12px;
+  color: #eef6fb;
+  background: #1b2c36;
+  font-size: 14px;
+}
+.ozFirst .ozShow .ozPrimary:disabled {
+  background: #29343e;
+  color: #c1cbd1;
+  cursor: default;
+}
+.ozFirst .ozCaptionPicker select {
+  appearance: none;
+  height: 44px;
+  padding-inline: 10px 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 16px center,
+    right 10px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  .ozFirst .ozCaptionPicker select {
+    appearance: auto;
+    background-image: none;
+  }
+}
+.ozFirst .ozActionCue {
+  color: #c0d2d7;
+  font-size: 15px;
+  line-height: 1.6;
+  min-height: 3.2em;
+  margin-block: 6px;
+  overflow-wrap: anywhere;
+}
+.ozFirst .ozActionCue span {
+  color: #a5e3d4;
+  font-weight: 600;
+  margin-inline-end: .65em;
+}
+@media (min-width: 1120px) {
+  .ozFirst .ozActionCue { min-height: 1.6em; }
+}
+.ozFirst .ozResume {
+  padding: 12px;
+  margin: 12px 0;
+  background: #142731;
+  border-radius: 14px;
+  border: 1px solid #56817d;
+}
+.ozFirst .ozResume p {
+  margin: 0 0 10px;
+  color: #e0e9ee;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.ozFirst .ozResume > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ozFirst .ozResume button {
+  flex: 1 0 94px;
+  min-height: 46px;
+  padding: 6px 8px;
+  border-color: #7e9ba0;
+}
+.ozFirst .ozShow :is(.ozReadCue, .ozCompactCue) {
+  background: #102431;
+  color: #b7f1eb;
+  border: 1px solid #66938d;
+  font: 550 1rem/1.4 system-ui, sans-serif;
+  letter-spacing: normal;
+  min-height: 46px;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  white-space: normal;
+  max-width: 100%;
+}
+.ozFirst .ozShow .ozReadCue {
+  color: #ffe2a8;
+  border-color: #a38964;
+}
+.ozFirst .ozShow :is(.ozCue span:focus, .ozReadCue:focus-visible, .ozCompactCue:focus-visible) {
+  outline: 3px solid #ffcc83;
+  outline-offset: 3px;
+}

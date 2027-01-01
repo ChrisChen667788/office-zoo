@@ -1,14 +1,12 @@
 /**
  * userId — pseudonymous per-browser identity for UGC attribution.
  *
- * v0.8.1. Used for one purpose only: powering the "我的创作" filter so a
- * user can find scripts/scenarios they created earlier in the session.
+ * Used for "我的创作", room membership and per-browser history.
  *
  * NOT a security identity:
  *   - No auth, no signing, no cookie. The id sits in localStorage and is
- *     trivially spoofable. We deliberately avoid using it for anything
- *     that would make spoofing valuable (no privileges, no rate limiting,
- *     no like-attribution).
+ *     trivially spoofable. Room roles are advisory. Never authorize
+ *     access to secrets, account settings or payments with this id.
  *   - Cleared when the user clears site data; that's the whole privacy
  *     escape hatch.
  *   - Not synced across browsers/devices — by design. A real account
@@ -20,10 +18,11 @@
 
 const STORAGE_KEY = 'office-zoo.user-id';
 
-/** Lazily mint + cache the per-browser id. Returns the cached id on every
- *  subsequent call. SSR-safe (no-op + empty string when window is absent). */
+// The global socket can connect before the first visit to an interactive
+// route. Reserve an id in memory, without writing storage just for browsing.
 let cached: string | null = null;
-export function getUserId(): string {
+let pending = false;
+export function socketUserId(): string {
   if (typeof window === 'undefined') return '';
   if (cached) return cached;
   try {
@@ -32,15 +31,23 @@ export function getUserId(): string {
       cached = existing;
       return existing;
     }
-  } catch {
-    // Private mode / disabled storage — synthesize an in-memory id.
-    // Won't survive reload but the user just won't see "my creations"
-    // for previous sessions; everything else still works.
+  } catch { /* storage unavailable */ }
+  cached = mint();
+  pending = true;
+  return cached;
+}
+
+export function getUserId(): string {
+  const id = socketUserId();
+  if (pending && id) {
+    pending = false;
+    try {
+      // A second tab may already have saved its own identity since our handshake.
+      const other = window.localStorage.getItem(STORAGE_KEY);
+      if (!other || other.length < 8 || other.length > 64) window.localStorage.setItem(STORAGE_KEY, id);
+    } catch { /* the current tab still has a stable in-memory id */ }
   }
-  const fresh = mint();
-  try { window.localStorage.setItem(STORAGE_KEY, fresh); } catch { /* ignore */ }
-  cached = fresh;
-  return fresh;
+  return id;
 }
 
 /** Generate a 22-char URL-safe random string. crypto.randomUUID isn't

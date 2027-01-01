@@ -17,7 +17,7 @@ afterEach(() => {
   tts.mockReset();
 });
 
-it.each(['null', 'empty', 'error', 'audio'])('sends one room-scoped speech decision for %s', async (mode) => {
+it.each(['null', 'empty', 'error', 'audio','text'])('sends one room-scoped speech decision for %s', async (mode) => {
   vi.stubEnv('DEPLOY_PROFILE', 'local');
   vi.stubEnv('LLM_KEY_MODE', 'server');
   if (mode === 'error') tts.mockRejectedValueOnce(new Error('private error'));
@@ -52,11 +52,11 @@ it.each(['null', 'empty', 'error', 'audio'])('sends one room-scoped speech decis
       if (name.startsWith('game:speech')) other.push(name);
     });
     const created = receive<{ gameId: string }>(a, 'game:created');
-    a.emit('game:create', { playerCount: 6, mode: 'classic', userId: 'speechfixture', locale: 'zh' });
+    a.emit('game:create', { playerCount: 6, mode: 'classic', userId: 'speechfixture', locale: 'zh', ...(mode==='text'?{textOnly:true}:{}) });
     const { gameId } = await created;
     const engine = _getGameForTest(gameId)!;
     cleanup = () => engine.destroy();
-    const expected = mode === 'audio' ? 'game:speech_audio' : 'game:speech_no_audio';
+    const expected = mode==='text'?'game:speech':mode === 'audio' ? 'game:speech_audio' : 'game:speech_no_audio';
     const packet = receive(a, expected);
     const complete = receive(a, 'game:speech_end');
     const normalTimeout = globalThis.setTimeout;
@@ -67,6 +67,13 @@ it.each(['null', 'empty', 'error', 'audio'])('sends one room-scoped speech decis
     ]);
     const data = await packet;
     await complete;
+    if(mode==='text'){
+      expect(data).toMatchObject({textOnly:true,text:'我在。'})
+      expect(tts).not.toHaveBeenCalled()
+      expect(trace).toEqual(['game:speech_start','game:speech','game:speech_end'])
+      expect(other).toEqual([])
+      return
+    }
     expect(data).toEqual(
       mode === 'audio'
         ? { playerId: 'player_0', audioUrl: 'data:audio/mp3;base64,AQID' }

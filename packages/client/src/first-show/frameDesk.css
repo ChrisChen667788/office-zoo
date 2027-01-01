@@ -1,0 +1,64 @@
+.ozFrameDesk {
+  padding-bottom: 12px;
+}
+.ozFrameDesk .rhRow {
+  margin: 10px 0;
+}
+.ozFrameDesk select {
+  min-width: 146px;
+}
+.ozFrameDesk .ozFrameBox {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 16/9;
+  background: #091116;
+  width: 100%;
+  overflow: hidden;
+  margin: 15px auto;
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
+  color: #cce4e9;
+}
+.ozFrameDesk .ozFrameBox[data-tall='true'] {
+  aspect-ratio: 9/16;
+  max-width: min(310px, 41dvh);
+}
+.ozFirst .ozFrameDesk .ozFrameBox video {
+  position: absolute;
+  max-width: none;
+  height: auto;
+  aspect-ratio: 16/9;
+  pointer-events: none;
+}
+.ozFrameDesk .ozFocusBox {
+  position: absolute;
+  border: 1px dashed #ffd692;
+  box-shadow: 0 0 0 1px #0006;
+}
+.ozFrameDesk .ozFrameSub {
+  position: absolute;
+  bottom: 0;
+  width: 96%;
+  height: 22%;
+  left: 2%;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  color: #fff;
+  text-wrap: balance;
+  font:
+    600 3.05cqw/1.34 system-ui,
+    sans-serif;
+}
+.ozFrameDesk [data-tall='true'] .ozFrameSub {
+  font-size: 5.6cqw;
+  height: 25%;
+  bottom: 3%;
+}
+.ozFrameDesk .ozFrameBox > span {
+  padding: 12px;
+}
+.ozFirst .ozFrameDesk button {
+  flex: 1 1 auto;
+}

@@ -1,0 +1,63 @@
+.ozFirst .ozCompareRoutes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ozFirst .ozCompareRoutes section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 1px solid #46626e;
+  border-radius: 13px;
+  padding: 13px;
+  background: #0b1923;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #eff6f9;
+  overflow-wrap: anywhere;
+}
+.ozFirst .ozCompareRoutes ol {
+  list-style: decimal;
+  margin: 9px 0;
+  padding-left: 1.5em;
+}
+.ozFirst .ozCompareRoutes li::marker {
+  color: #abc4cf;
+  font-variant-numeric: tabular-nums;
+}
+.ozFirst .ozCompareRoutes b {
+  color: #cadce7;
+}
+.ozFirst .ozCompareRoutes section + section {
+  border-color: #5c988d;
+  background: #102d30;
+}
+.ozFirst .ozCompareRoutes strong {
+  padding-top: 8px;
+  margin-top: auto;
+  color: #a4e3d4;
+}
+.ozFirst .ozCompare > button {
+  min-height: 44px;
+  margin: 9px 0 16px;
+  padding: 9px 14px;
+  border: 1px solid #7193a0;
+  border-radius: 12px;
+  background: #172e38;
+  color: #e4f1f4;
+  font: inherit;
+  white-space: normal;
+}
+.ozFirst .ozCompare > button:hover {
+  background: #274554;
+}
+.ozFirst .ozCompare :is(summary, button):focus-visible {
+  outline: 3px solid #ffcd8e;
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .ozFirst .ozCompareRoutes section {
+    border: 1px solid CanvasText;
+  }
+}

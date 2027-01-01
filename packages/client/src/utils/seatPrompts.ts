@@ -24,6 +24,8 @@ export interface SeatVotePrompt {
   playerId: string;
   kind: 'vote';
   candidates: string[];
+  pending?: string;
+  error?: string;
   timeoutMs: number;
   round: number;
   expiresAt: number;
@@ -58,6 +60,8 @@ export type SeatPromptAction =
       candidates?: string[];
       now: number;
     }
+  | { type: 'send_vote'; ticket: string }
+  | { type: 'vote_reply'; ticket?: string; ok: boolean; reason?: string; round?: number }
   | { type: 'submitted'; kind: 'speech' | 'vote' }
   | { type: 'timeout'; kind: string }
   | { type: 'dismiss_timeout' }
@@ -94,6 +98,15 @@ export function seatPromptReducer(state: SeatPromptState, action: SeatPromptActi
         ? { ...state, lastRound, speech: { ...base, kind: 'speech' } }
         : { ...state, lastRound, vote: { ...base, kind: 'vote', candidates: action.candidates ?? [] } };
     }
+    case 'send_vote':
+      if(!state.vote || state.vote.submitted || state.vote.pending || !action.ticket) return state;
+      return {...state, vote:{...state.vote, pending:action.ticket, error:undefined}};
+    case 'vote_reply': {
+      const v=state.vote;
+      if(!v?.pending || (action.ticket!==undefined && action.ticket!==v.pending) ||
+        (action.round!==undefined && action.round!==v.round)) return state;
+      return {...state,vote:{...v,pending:undefined,submitted:action.ok,error:action.ok?undefined:action.reason||'error'}};
+    }
     case 'submitted':
       if (action.kind === 'speech') {
         return state.speech ? { ...state, speech: { ...state.speech, submitted: true } } : state;
@@ -109,7 +122,10 @@ export function seatPromptReducer(state: SeatPromptState, action: SeatPromptActi
     case 'dismiss_timeout':
       return { ...state, timeoutMsg: null };
     case 'sync_round':
-      return action.round > state.currentRound ? { ...state, currentRound: action.round } : state;
+      return action.round > state.currentRound ? {
+        ...state, currentRound: action.round,
+        vote: state.vote && state.vote.round<action.round ? null : state.vote,
+      } : state;
     case 'clear':
       return { ...state, speech: null, vote: null, timeoutMsg: null };
     case 'game_over':

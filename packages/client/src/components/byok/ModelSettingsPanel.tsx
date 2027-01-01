@@ -1,3 +1,7 @@
+import {OfflineTrial} from './OfflineTrial';
+import {DiagnosisGuide} from './DiagnosisGuide';
+import {recordCheck,verifiedReport,reasonLabel,type Sample} from './checkHistory';
+import { diagnose,invalidPort } from './diagnosis';
 /**
  * ModelSettingsPanel — v6.169.5 — 「配置你自己的模型 key」(BYOK)+ 能力检测展示。
  *
@@ -10,7 +14,7 @@
  *   - 检测完成后写入缓存并触发 useModelStatus 刷新。
  */
 import Glyph from '../ui/Glyph';
-import { useId, useEffect, useMemo, useState } from 'react';
+import { useRef, useId, useEffect, useMemo, useState } from 'react';
 import {
   BYOK_HEADER, BYOK_PROVIDERS, CAPABILITY_LEVELS, CAPABILITY_REASON_ZH,
   encodeByok, findProvider, maskKey, normalizeBaseURL, validateByok,
@@ -37,7 +41,15 @@ interface CheckResult {
   source?: 'byok' | 'server';
 }
 
+function failureText(result:CheckResult) {
+  for (const code of [result.detail,result.reason]) {
+    if (code && Object.prototype.hasOwnProperty.call(REASON_ZH,code)) return REASON_ZH[code];
+  }
+  return '调用失败';
+}
+
 const REASON_ZH: Record<string, string> = {
+  site_unreachable: '无法连接到游戏服务',
   need_key: '还没填 key',
   invalid_config: '配置没通过校验',
   key_rejected: 'key 被模型商拒绝(填错了或已失效)',
@@ -127,7 +139,7 @@ function formatCapValue(item: CapabilityItem): string {
 function overallLine(report: CapabilityReport): string {
   if (report.overall !== 'incomplete') return OVERALL_ZH[report.overall] ?? report.overall;
   const stuck = report.items.find((i) => i.level === 'required' && (i.status === 'error' || i.status === 'unknown'));
-  const why = stuck?.reason ? (CAPABILITY_REASON_ZH[stuck.reason] ?? stuck.reason) : '有必需项没测完';
+  const why = stuck?.reason ? reasonLabel(stuck.reason) : '有必需项没测完';
   return `检测没完成:${why}。这不代表模型不达标,修好后再检测一次`;
 }
 
@@ -154,7 +166,7 @@ function CapabilityResultSection({ report, cachedAt }: { report: CapabilityRepor
         </div>
       )}
       {report.items.map((item) => {
-        const reason = item.reason ? (CAPABILITY_REASON_ZH[item.reason] ?? item.reason) : statusNote(item, connected);
+        const reason = item.reason ? reasonLabel(item.reason) : statusNote(item, connected);
         const valStr = formatCapValue(item);
         return (
           <div key={item.id} className="flex items-start gap-2 text-[11px]" data-testid={`capability-item-${item.id}`} data-status={item.status}>
@@ -195,6 +207,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
   const [minimaxGroupId, setMinimaxGroupId] = useState(saved?.tts?.minimaxGroupId ?? '');
   const [remember, setRemember] = useState(() => isRemembered());
   const [advanced, setAdvanced] = useState(!!(saved?.fastModel || (saved?.tts && saved.tts.mode !== 'browser')));
+  const [history,setHistory] = useState<Sample[]>([]);
   const [checking, setChecking] = useState(false);
   // 检测结果连同「它是对哪份配置做的」一起存;配置一改,结果自然不再对得上(不靠 effect 清空,避免时序问题)
   const [checkRaw, setCheck] = useState<(CheckResult & { forKey: string }) | null>(null);
@@ -223,6 +236,12 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
   // 地址按保存时的同一规则规范化(去末尾 /),否则缓存对不上、保存后也不显示「已保存」
   const normBase = provider === 'custom' ? normalizeBaseURL(baseURL) : '';
   const draftKey = JSON.stringify([provider, normBase, model.trim(), fastModel.trim(), apiKey.trim()]);
+  const requestVersion = JSON.stringify([draftKey,ttsMode,minimaxKey,minimaxGroupId,remember]);
+  const activeDraft = useRef(requestVersion);
+  useEffect(() => {
+    activeDraft.current = requestVersion;
+    return () => { activeDraft.current = ''; };
+  }, [requestVersion]);
   const check = checkRaw && checkRaw.forKey === draftKey ? checkRaw : null;
 
   // 同一份配置 7 天内检测过:直接显示上次的结果,不重复调用模型(计划验收第 7 条)
@@ -260,6 +279,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
   });
 
   const validate = (): ByokConfig | null => {
+    if (provider==='custom' && invalidPort(baseURL)) { setMsg('端口应在 1 到 65535 之间，未发送配置'); return null; }
     const v = validateByok(draft());
     if (!v.ok) { setMsg(ERR_ZH[v.error] ?? `配置不完整(${v.error})`); return null; }
     setMsg(null);
@@ -279,34 +299,54 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
    * 「保存并检测」/「重新检测」:先检测,再决定存不存。
    *   连通没过(key 错、地址错、连不上)→ 不保存,说明原因(计划验收第 2 条)
    *   必需项不达标 → 不自动保存,给出「仍然使用」(决策 D8)
-   *   其他(通过、有提醒、后面几项没测完)→ 保存;全部通过时关掉弹窗,有提醒就留着让人看完
+   *   必需项没测完不自动保存。通过或有提醒时保存;全部通过时关掉弹窗,有提醒就留着让人看完
    */
   const runCheck = async () => {
     const cfg = validate();
     if (!cfg) return;
     if (!httpsOk(cfg)) return;
     const forKey = draftKey;
+    const started = performance.now();
+    const abort = new AbortController();
+    const timer = window.setTimeout(() => abort.abort(), 60000);
     setChecking(true);
     setCheck(null);
     setMsg(null);
     try {
       // 显式带上草稿的凭据(还没保存);拦截器看到已有头就不会覆盖
-      const r = await fetch('/api/llm/check', { method: 'POST', headers: { [BYOK_HEADER]: encodeByok(cfg) } });
-      const j = await r.json().catch(() => ({ ok: false, reason: 'error' })) as CheckResult & { retryAfterSec?: number };
+      const r = await fetch('/api/llm/check', { method: 'POST', signal:abort.signal, headers: { [BYOK_HEADER]: encodeByok(cfg) } });
+      const j = await r.json().catch(() => ({ ok: false, reason: abort.signal.aborted?'timeout':'error' })) as CheckResult & { retryAfterSec?: number };
+      j.capability = verifiedReport(j.capability);
+      j.ok = r.ok && j.ok === true && !j.reason && !!j.capability && j.capability.items.some(i=>i.id==='connect'&&i.status==='pass');
+      if (!j.ok && j.capability?.overall === 'pass') j.capability = undefined;
+      if (!Array.isArray(j.models) || j.models.some(m=>typeof m!=='string')) j.models=null;
+      if (!j.ok && !j.reason && !j.capability) j.reason = 'error';
+      const elapsed = performance.now()-started;
+      setHistory(h=>recordCheck(h,elapsed,j.capability,j.ok?undefined:j.reason));
+      if (activeDraft.current!==requestVersion) return;
       setCheck({ ...j, forKey });
-      trackEvent('byok_test', { provider, result: j.ok ? (j.capability?.overall ?? 'ok') : (j.reason ?? 'error') });
+      const known = j.reason && Object.prototype.hasOwnProperty.call(CAPABILITY_REASON_ZH,j.reason) ? j.reason : 'error';
+      trackEvent('byok_test', { provider, result: j.ok ? (j.capability?.overall ?? 'error') : known });
       if (j.capability) await persistCapability(cfg, j.capability);
+      if (activeDraft.current!==requestVersion) return;
       if (!j.capability) {
         setMsg(j.retryAfterSec ? `检测太频繁,请 ${j.retryAfterSec} 秒后再试;没有保存` : '没有保存');
       } else if (!j.ok) {
         setMsg('连通没过,没有保存');
+      } else if (j.capability.overall === 'incomplete') {
+        setMsg('必需项没有测完，未自动保存');
       } else if (j.capability.overall !== 'fail') {
         commitSave(cfg, j.capability.overall);
       }
     } catch {
-      setCheck({ ok: false, reason: 'network', forKey });
-      setMsg('连不上本站服务器,没有保存');
+      const elapsed = performance.now()-started;
+      const reason = abort.signal.aborted ? 'timeout' : 'site_unreachable';
+      setHistory(h=>recordCheck(h,elapsed,undefined,reason));
+      if (activeDraft.current!==requestVersion) return;
+      setCheck({ ok: false, reason, forKey });
+      setMsg(abort.signal.aborted ? '等待检测结果超时，未自动重试或保存' : '连不上本站服务器,没有保存');
     } finally {
+      window.clearTimeout(timer);
       setChecking(false);
     }
   };
@@ -318,6 +358,11 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
     try {
       const r = await fetch('/api/llm/check', { method: 'POST' });
       const j = await r.json().catch(() => ({ ok: false, reason: 'error' })) as CheckResult;
+      j.capability = verifiedReport(j.capability);
+      if(!r.ok || !j.ok || !j.capability) {
+        j.ok=false;
+        if(j.capability?.overall==='pass') j.capability=undefined;
+      }
       setServerCheck(j);
       if (j.capability && j.model) {
         await persistCapability({ source: 'server', model: j.model }, j.capability);
@@ -367,12 +412,18 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
   // 眼下要展示、要据以决定按钮的结果:这次刚测的,或者 7 天内同一配置的缓存
   const liveReport = check?.capability ?? null;
   const cachedNow = !check && cached && cached.forKey === draftKey ? cached : null;
-  const report = liveReport ?? cachedNow?.report ?? null;
-  const connectOk = !!report && report.items.find((i) => i.id === 'connect')?.status === 'pass';
+  const report = liveReport ?? verifiedReport(cachedNow?.report) ?? null;
+  const cachedServerReport = verifiedReport(serverCached?.report);
+  const connectOk = !!report && report.overall !== 'incomplete' && report.items.find((i) => i.id === 'connect')?.status === 'pass';
+  const diagnosis = diagnose({
+    custom:provider==='custom',address:baseURL,hosted:runtime?.profile==='hosted',model,
+    hasKey:!!apiKey.trim(),reason:check?.detail && Object.prototype.hasOwnProperty.call(REASON_ZH,check.detail) ? check.detail : check?.reason, report,
+    cached:!!cachedNow,listed:check?.modelListed
+  });
   const capFail = report?.overall === 'fail';
   const failReasons = capFail
     ? (report?.items ?? []).filter((i) => i.status === 'fail' && i.reason)
-      .map((i) => `${CAP_NAME[i.id] ?? i.id}:${CAPABILITY_REASON_ZH[i.reason!] ?? i.reason!}`)
+      .map((i) => `${CAP_NAME[i.id] ?? i.id}:${reasonLabel(i.reason!)}`)
     : [];
   // The capability report belongs to the LLM; saving also covers voice and storage.
   const sameVoice = (saved?.tts?.mode ?? 'browser') === ttsMode && (ttsMode !== 'minimax' ||
@@ -383,6 +434,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
 
   return (
     <div className={`text-left ${compact ? 'space-y-3' : 'space-y-4'}`} data-testid="model-settings">
+      <OfflineTrial/>
       {saved && (
         <div className="text-[11px] text-emerald-300/80">
           当前:{findProvider(saved.provider)?.name} · {saved.model} · key {maskKey(saved.apiKey)}
@@ -408,12 +460,12 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
             {checkingServer ? '检测中…(约 5–15 秒)' : serverCached ? '重新检测服务器模型' : '检测服务器模型'}
           </button>
           {serverCheck?.capability && <CapabilityResultSection report={serverCheck.capability} />}
-          {!serverCheck?.capability && serverCached && <CapabilityResultSection report={serverCached.report} cachedAt={serverCached.savedAt} />}
+          {!serverCheck && serverCached && cachedServerReport && <CapabilityResultSection report={cachedServerReport} cachedAt={serverCached.savedAt} />}
           {serverCheck && !serverCheck.capability && (
             <div className="text-[12px] text-amber-300" data-testid="server-check-error">
               ✗ {(serverCheck as { retryAfterSec?: number }).retryAfterSec
                 ? `检测太频繁(用的是服务器的 key,每 10 分钟最多 3 次),请 ${(serverCheck as { retryAfterSec?: number }).retryAfterSec} 秒后再试`
-                : REASON_ZH[serverCheck.detail ?? ''] ?? REASON_ZH[serverCheck.reason ?? 'error'] ?? '调用失败'}
+                : failureText(serverCheck)}
             </div>
           )}
         </div>
@@ -441,15 +493,15 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
         </select>
       </label>
       <div className="oz-provider-help">
-        {preset.note && <p>{preset.note}</p>}
+        {preset.note && <p>{provider==='custom'?'填写兼容服务根地址，不要在地址中附带凭据。':preset.note}</p>}
         {preset.keyUrl && <a href={preset.keyUrl} target="_blank" rel="noopener noreferrer">申请或管理密钥<Glyph name="external" size={15}/></a>}
         {preset.pricingUrl && <a href={preset.pricingUrl} target="_blank" rel="noopener noreferrer">查看价格<Glyph name="external" size={15}/></a>}
       </div>
 
       {provider === 'custom' && (
         <label className="block">
-          <span className="text-[12px] text-white/70">接口地址(OpenAI 兼容,必须 https)</span>
-          <input value={baseURL} onChange={(e) => setBaseURL(e.target.value)} placeholder="https://your-llm.example.com/v1"
+          <span className="text-[12px] text-white/70">{runtime?.profile==='local'?'接口地址（自建支持 HTTP 和 HTTPS）':'接口地址（托管仅支持 HTTPS）'}</span>
+          <input data-testid="byok-address" value={baseURL} onChange={(e) => setBaseURL(e.target.value)} placeholder="https://your-llm.example.com/v1"
             className="mt-1 w-full rounded-lg bg-white/[0.06] border border-white/15 px-3 py-2 text-sm text-white" />
         </label>
       )}
@@ -529,6 +581,15 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
         </div>
       )}
 
+      <details className="rounded-2xl border border-slate-600 bg-slate-950/50 px-4 text-sm text-slate-100" data-testid="offline-diagnosis">
+        <summary className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg font-semibold text-sky-200">
+          <Glyph name="sliders" size={17}/>本地诊断
+          <span className="ml-auto text-xs text-slate-300">{diagnosis.endpoint}</span>
+          <Glyph name="down" size={16}/>
+        </summary>
+        <DiagnosisGuide key={checking?'running':check?'live':'draft'} current={diagnosis} custom={provider==='custom'} history={history} live={!!check}/>
+      </details>
+
       <label className="flex items-center gap-2 text-[12px] text-white/70">
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} data-testid="byok-remember" />
         在本机记住密钥。未勾选时仅在本标签页保存，公用电脑请勿勾选。
@@ -589,7 +650,7 @@ export default function ModelSettingsPanel({ onSaved, compact = false }: { onSav
       {/* 没有检测报告的失败(配置不合法、检测太频繁、连不上本站) */}
       {check && !check.capability && (
         <div className="text-[12px] text-amber-300" data-testid="byok-check-result">
-          ✗ {REASON_ZH[check.detail ?? ''] ?? REASON_ZH[check.reason ?? 'error'] ?? '调用失败'}
+          ✗ {failureText(check)}
         </div>
       )}
       {msg && <div className="text-[12px] text-white/70" data-testid="byok-msg" role="status">{msg}</div>}

@@ -23,6 +23,7 @@
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { socketUserId } from '../utils/userId';
 import { currentByokHeader, subscribeByok } from '../utils/byok';
 
 /* --------------------------------------------------------------------- */
@@ -98,20 +99,6 @@ function getSnapshot(): ConnectionState {
 function initSocket(): Socket {
   if (globalSocket) return globalSocket;
 
-  // v1.4.1 — pass the pseudonymous user id via handshake auth so socket
-  // handlers (squad / future PvP-with-archetype) can read it without us
-  // re-emitting an identity ping per event. Lazy import to avoid the
-  // useSocket-→userId-→userId-needs-no-other-deps cycle.
-  let userId = '';
-  try {
-    if (typeof window !== 'undefined') {
-      // Inline the localStorage read so we don't pull the whole userId
-      // module's randomUUID minting into this hot-path. If absent, the
-      // first profile-aware feature that needs an id will mint it.
-      userId = window.localStorage.getItem('office-zoo.user-id') ?? '';
-    }
-  } catch { /* private mode — userId stays empty, anon-{sid} fallback applies on server */ }
-
   const socket = io(SOCKET_URL, {
     transports: ['websocket', 'polling'],
     autoConnect: true,
@@ -126,6 +113,8 @@ function initSocket(): Socket {
     // v6.167 BYOK — auth 写成函数:每次(重)连都现取访客最新的模型凭据;改配置后
     // 下面的订阅会主动重连一次,服务端在握手时重新解析。
     auth: (cb) => {
+      // A first visit must use the same id as the room UI, even when storage is unavailable.
+      const userId = socketUserId();
       const byok = currentByokHeader();
       cb(byok ? { userId, byok } : { userId });
     },

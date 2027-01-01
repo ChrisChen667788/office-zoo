@@ -1,3 +1,4 @@
+import { currentByok } from '../utils/aiClient';
 /**
  * /api/talkshow — v0.7.0 班味单口 (Workplace Standup) routes.
  *
@@ -246,14 +247,9 @@ async function respondWithTts(
     headers: {
       'Content-Type': 'audio/mpeg',
       'Content-Length': audio.length.toString(),
-      // Seed audio is deterministic per script — long cache OK.
-      // User-generated audio: scriptId is also deterministic per text but
-      // someone might re-generate the same id (unlikely with random ids).
-      // Use a 1h cache for user bits — still cuts repeat-listen latency,
-      // doesn't lock in content if we ever add re-generation.
-      'Cache-Control': scriptId
-        ? (isUserGenerated ? 'public, max-age=3600' : 'public, max-age=86400')
-        : 'no-store',
+      // Never share a user script or a voice rendered with a caller's configuration.
+      'Cache-Control': !scriptId ? 'no-store' :
+        isUserGenerated || currentByok() ? 'private, no-store' : 'public, max-age=86400',
     },
   });
 }
@@ -484,8 +480,9 @@ talkshowRoutes.get('/like-state', (c) => {
 const ugcSubmitLimiter = createRateLimiter({ windowMs: 3600_000, max: 3 });
 
 const UgcSubmitSchema = z.object({
-  title: z.string().min(4).max(40),
-  text: z.string().min(30).max(800),
+  requestId: z.string().regex(/^[a-zA-Z0-9_-]{16,64}$/).optional(),
+  title: z.string().trim().min(4).max(40),
+  text: z.string().trim().min(30).max(800),
   tag: z.enum(['overtime', 'kpi', 'pua', 'age', 'slacking', 'jargon', 'hr', 'boss', 'meta']),
   region: z.enum(['beijing', 'shanghai', 'shenzhen', 'hangzhou', 'chengdu', 'overseas']).optional(),
 });
@@ -495,25 +492,22 @@ talkshowRoutes.post('/ugc/submit', async (c) => {
   if (!userId || userId.length < 8) {
     return c.json({ error: '需要 X-User-Id header' }, 400);
   }
-  const rateCheck = ugcSubmitLimiter.check(ipFrom(c));
-  if (!rateCheck.ok) {
-    return c.json({ error: '投稿太快, 1 小时最多 3 条' }, 429);
-  }
   const v = await validateBody(c, UgcSubmitSchema);
   if (!v.ok) return v.response;
+  const {requestId} = v.data;
   const result = await submitTalkshow({
-    userId,
+    userId, requestId,
     title: v.data.title,
     text: v.data.text,
     tag: v.data.tag,
     region: v.data.region,
-  });
-  if (!result.ok) return c.json({ error: result.reason }, 400);
+  }, () => ugcSubmitLimiter.check(ipFrom(c)).ok);
+  if (!result.ok) return c.json({ error: result.reason }, result.limited ? 429 : 400);
   return c.json({
     id: result.entry.id,
     status: result.entry.status,
     // pending: 等 maker 审核, rejected: auto-moderation 被拒
-    message: result.entry.status === 'pending'
+    message: result.entry.status === 'approved' ? '已通过审核' : result.entry.status === 'pending'
       ? '✓ 投稿成功, 等待审核 (通常 24h 内)'
       : `✗ ${result.entry.rejectionReason ?? '审核未通过'}`,
   });
@@ -532,6 +526,7 @@ talkshowRoutes.get('/ugc/monthly', async (c) => {
 });
 
 talkshowRoutes.get('/ugc/me', async (c) => {
+  c.header('Cache-Control','private, no-store');
   const userId = c.req.header('x-user-id')?.slice(0, 64);
   if (!userId || userId.length < 8) {
     return c.json({ submissions: [] });
@@ -539,7 +534,7 @@ talkshowRoutes.get('/ugc/me', async (c) => {
   const entries = await listUserSubmissions(userId);
   return c.json({
     submissions: entries.map((e) => ({
-      id: e.id, title: e.title, text: e.text, tag: e.tag,
+      id: e.id, title: e.title, text: e.text, tag: e.tag, region: e.region,
       status: e.status, rejectionReason: e.rejectionReason,
       likes: e.likes, createdAt: e.createdAt,
     })),

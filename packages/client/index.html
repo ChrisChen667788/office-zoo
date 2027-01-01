@@ -13,7 +13,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0b0e18" />
     <script>
-      if (location.pathname === '/') {
+      if (location.pathname === '/' && new URLSearchParams(location.search).get('lite') !== '1') {
         const hero = document.createElement('link');
         hero.rel = 'preload';
         hero.as = 'image';

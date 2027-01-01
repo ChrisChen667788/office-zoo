@@ -322,7 +322,7 @@ export default function TopRatsPanel() {
         textAlign: 'center', color: 'rgba(248,244,227,0.55)',
         fontSize: 12, fontWeight: 700, letterSpacing: '0.04em',
       }}>
-        🐀 全员鼠人 0 局 — 开一局 Classic 模式让榜单跑起来
+        暂无对局记录。开一局经典局，看看谁最活跃。
       </div>
     );
   }
@@ -339,7 +339,7 @@ export default function TopRatsPanel() {
           color: '#FFD700', textTransform: 'uppercase',
         }}>🏆 全员鼠人榜单 · TOP 3</div>
         <div style={{ fontSize: 9, color: 'rgba(248,244,227,0.4)', fontWeight: 600 }}>
-          看一局 Classic 解锁个人化
+          看一局经典局，解锁个人榜单
         </div>
       </div>
 

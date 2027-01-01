@@ -1,7 +1,7 @@
 /**
  * Seed scripts for the 班味单口 (Workplace Standup) mode — v0.7.0.
  *
- * 30 hand-curated bits covering common 打工人 pain points: 加班 / 周报 / KPI /
+ * Curated seed scripts covering common 打工人 pain points: 加班 / 周报 / KPI /
  * PUA / 35 岁危机 / 摸鱼 / 阿里黑话 / 老板 / HR. The roster is intentionally
  * topical so a returning user sees something fresh every visit, but small
  * enough that a single LLM regeneration round can't blow them all up.

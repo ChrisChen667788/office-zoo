@@ -31,6 +31,7 @@ export type UgcStatus = 'pending' | 'approved' | 'rejected';
 export type UgcTag = 'overtime' | 'kpi' | 'pua' | 'age' | 'slacking' | 'jargon' | 'hr' | 'boss' | 'meta';
 
 export interface TalkshowUgcEntry {
+  requestId?: string;
   id: string;               // 'ugc-<timestamp>-<rand>'
   userId: string;           // submitter (X-User-Id)
   title: string;
@@ -84,7 +85,7 @@ function mutate<T>(update: (state: StoreShape) => T): Promise<T> {
     const current = await ensureLoaded();
     const next = { byId: { ...current.byId } };
     const result = update(next);
-    if (result !== null && !(result && typeof result === 'object' && 'ok' in result && result.ok === false)) {
+    if (result !== null && !(result && typeof result === 'object' && (('ok' in result && result.ok === false) || ('retry' in result && result.retry === true)))) {
       await writeJsonAtomic(DATA_FILE, next);
       cache = next;
     }
@@ -130,13 +131,23 @@ function genId(): string {
 }
 
 export async function submitTalkshow(input: {
+  requestId?: string;
   userId: string;
   title: string;
   text: string;
   tag: UgcTag;
   region?: string;
-}): Promise<{ ok: true; entry: TalkshowUgcEntry } | { ok: false; reason: string }> {
+},countNew?:()=>boolean): Promise<{ ok: true; entry: TalkshowUgcEntry } | { ok: false; reason: string; limited?:boolean }> {
   return mutate((s) => {
+    if (input.requestId) {
+      const prior=Object.values(s.byId).find(e=>e.userId===input.userId.slice(0,64) && e.requestId===input.requestId);
+      if (prior) {
+        const same = prior.title===input.title.trim() && prior.text===input.text.trim() &&
+          prior.tag===input.tag && prior.region===input.region;
+        return same ? {ok:true as const,entry:prior,retry:true} : {ok:false as const,reason:'稿件内容已变化，请重新确认'};
+      }
+    }
+    if(countNew && !countNew()) return {ok:false as const,limited:true,reason:'投稿太快, 1 小时最多 3 条'};
     // Total cap (anti-DOS)
     if (Object.keys(s.byId).length >= MAX_TOTAL) {
       return { ok: false as const, reason: '段子库已满, 请等月底清理' };
@@ -149,7 +160,7 @@ export async function submitTalkshow(input: {
 
     const mod = autoModerate(input.text, input.title);
     const entry: TalkshowUgcEntry = {
-      id: genId(),
+      id: genId(), requestId: input.requestId,
       userId: input.userId.slice(0, 64),
       title: input.title.trim(),
       text: input.text.trim(),

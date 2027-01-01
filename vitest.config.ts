@@ -36,7 +36,7 @@ export default defineConfig({
     // skeleton. Tests that need DOM can opt into 'jsdom' per-file.
     environment: 'node',
     globals: false,
-    env: { FURBALL_DATA_DIR: testDataDir, PGVECTOR_URL: TEST_PGVECTOR_URL, ...BLANK_SECRETS },
+    env: { OFFICE_ZOO_USAGE: '0', OFFICE_ZOO_FAST_MODEL: '', OFFICE_ZOO_PUBLIC_PREFIX: '0', FURBALL_DATA_DIR: testDataDir, PGVECTOR_URL: TEST_PGVECTOR_URL, ...BLANK_SECRETS },
     globalSetup: ['./scripts/vitest-global-setup.ts'],
     // v6.165 — 拦住测试里的一切对外网络请求(见 scripts/vitest-setup.ts)。
     setupFiles: ['./scripts/vitest-setup.ts'],

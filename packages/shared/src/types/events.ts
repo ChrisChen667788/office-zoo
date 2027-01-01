@@ -54,6 +54,10 @@ export interface PlayerTickInfo {
 export interface SerializedGameState {
   /** Only regular Chinese classic tables with an explicit audience opt-in. */
   audienceTopics?: boolean;
+  testimony?: boolean;
+  ballotSealed?: boolean;
+  directorQuestion?: string;
+  ballotResult?: { round:number; name?:string; personality?:string; total:number; support:number };
   id: string;
   phase: GamePhase;
   players: SerializedPlayer[];
@@ -66,6 +70,8 @@ export interface SerializedGameState {
   /** v6.86 — 双公司模式标记 + 实时市占率(给对撞条);单公司模式两者 undefined。 */
   mode?: 'single' | 'dual';
   market?: { a: number; b: number };
+  /** Optional per-room sequence. Scores can decrease when an employee transfers. */
+  marketRevision?: number;
 }
 
 /**

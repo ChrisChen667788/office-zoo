@@ -47,6 +47,7 @@ ttsRoutes.post('/generate', async (c) => {
   return new Response(new Uint8Array(audioBuffer), {
     headers: {
       'Content-Type': 'audio/mpeg',
+      'Cache-Control': 'private, no-store',
       'Content-Length': audioBuffer.length.toString(),
     },
   });

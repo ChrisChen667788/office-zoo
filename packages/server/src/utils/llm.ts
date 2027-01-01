@@ -22,6 +22,8 @@
  *                       teaser screen and tolerance is high)
  */
 
+import { currentAttempt, guarded, measureChat } from '../usage/meter';
+import { safeModel } from '../usage/ledger';
 import { streamOpening, type SpeechPreview } from './speechStream';
 import { APICallError, generateText } from 'ai';
 import { logger } from './logger';
@@ -64,7 +66,7 @@ function modelIdOf(options: Parameters<typeof generateText>[0]): string {
 
 /**
  * v6.163 — 失败一律打一条结构化日志并计数(/api/health 可见)。只记 kind / model / 耗时 /
- * 原因类别与打码后的错误摘要;不记提示词正文,不记任何 key。
+ * 原因类别;不记提示词正文,不记任何 key。
  */
 function reportFailure(
   kind: LLMTimeoutKind,
@@ -77,10 +79,9 @@ function reportFailure(
   // 托管版访客没配 key 是预期内的(每日剧情等后台功能会自动降级),不刷告警
   llmLog[reason === 'need_key' ? 'debug' : 'warn']({
     kind,
-    model: modelIdOf(options),
+    model: safeModel(modelIdOf(options)),
     durationMs: Date.now() - startedAt,
     reason,
-    error: result.errorMessage ? safeErrorText(result.errorMessage) : undefined,
   }, 'llm call failed');
   return result;
 }
@@ -161,7 +162,7 @@ export async function callPreview(
 ): Promise<LLMCallResult> {
   const start = Date.now();
   try {
-    const text = await streamOpening(options, preview, LLM_TIMEOUTS[kind]);
+    const text = await measureChat(kind, () => streamOpening(options, preview, LLM_TIMEOUTS[kind]), Boolean);
     if (!text) return reportFailure(kind, options, start, { ok:false, text:'', reason:'empty' });
     recordLlmCall(kind, { ok:true });
     return { ok:true, text };
@@ -200,12 +201,16 @@ export async function callLLMWithTimeout(
   const temperature = clampTemperature((options as { temperature?: number }).temperature);
 
   try {
-    const result = await generateText({
-      maxRetries: 0,
-      ...options,
-      ...(temperature !== undefined ? { temperature } : {}),
-      abortSignal: caller ? AbortSignal.any([caller, controller.signal]) : controller.signal,
-    });
+    const result = await measureChat(kind, async () => {
+      const response = await generateText({
+        ...options,
+        maxRetries: guarded() ? 0 : options.maxRetries ?? 0,
+        ...(temperature !== undefined ? { temperature } : {}),
+        abortSignal: caller ? AbortSignal.any([caller, controller.signal]) : controller.signal,
+      });
+      currentAttempt()?.tokens(response.usage);
+      return response;
+    }, r => !!stripThinkTags(r.text ?? '').text.trim());
     clearTimeout(timer);
     if (caller?.aborted) return cancel;
 
@@ -262,7 +267,7 @@ export async function callLLMWithTimeout(
         ok: false,
         text: '',
         reason: classified,
-        errorMessage: classified === 'need_key' ? 'need_key' : safeErrorText(err, 500),
+        errorMessage: classified === 'need_key' || guarded() ? classified : safeErrorText(err, 500),
       });
     }
 
@@ -287,7 +292,7 @@ export async function callLLMWithTimeout(
       ok: false,
       text: '',
       reason: 'error',
-      errorMessage: safeErrorText(err, 500),
+      errorMessage: guarded() ? 'error' : safeErrorText(err, 500),
     });
   }
 }

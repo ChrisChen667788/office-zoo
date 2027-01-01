@@ -1,0 +1,1519 @@
+.ozFirst {
+  min-height: 100dvh;
+  background: #0a1014;
+  color: #f4f3ee;
+  font:
+    16px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    sans-serif;
+  overflow: auto;
+  color-scheme: dark;
+  --y: #ffcd8e;
+  --g: #a4e3d4;
+  --outline: #ffffff35;
+  --dim: #bdc9ce;
+}
+.ozFirst * {
+  box-sizing: border-box;
+}
+.ozShell {
+  width: min(1340px, 92%);
+  margin: auto;
+  padding-bottom: 26px;
+}
+.ozFirst
+  :is(header, footer, nav, .ozWord, .ozActions, .ozSplit, .ozOver, .ozRow, .ozLinks, .ozProp) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ozFirst :is(header, footer, .ozSplit, .ozOver) {
+  justify-content: space-between;
+}
+.ozFirst header {
+  min-height: 86px;
+}
+.ozWord {
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  font-weight: 825;
+}
+.ozWord svg {
+  color: var(--y);
+  width: 27px;
+  height: 27px;
+  transform: rotate(-18deg);
+}
+.ozWord span {
+  color: var(--dim);
+  font-weight: 450;
+  margin-left: 7px;
+  padding-left: 17px;
+  border-left: 1px solid #ffffff38;
+  font-size: 14px;
+}
+.ozFirst nav {
+  padding: 4px;
+  gap: 3px;
+  border-radius: 17px;
+  background: #16202a;
+}
+.ozFirst button,
+.ozFirst summary {
+  border-radius: 12px;
+  min-height: 44px;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 550;
+  padding: 9px 16px;
+  cursor: pointer;
+  border: 1px solid var(--outline);
+  background: #13212ad9;
+  color: #f4f3ee;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+.ozFirst :is(.ozOver, nav, footer, .ozLinks) button,
+.ozFirst summary {
+  background: transparent;
+  border-color: transparent;
+  color: #d2dce2;
+}
+.ozFirst button[aria-pressed='true'],
+.ozFirst button[aria-current='true'] {
+  color: var(--y);
+  border-color: var(--y);
+  background: #382f25;
+}
+.ozFirst nav button[aria-pressed='true'] {
+  background: #334651;
+  border-color: #ffffff23;
+  color: white;
+}
+.ozFirst button:disabled {
+  cursor: default;
+  background: #17242c;
+  color: #a3b2b8;
+  border-color: transparent;
+}
+.ozFirst button:enabled:hover,
+.ozFirst summary:hover {
+  background: #334651;
+}
+.ozFirst .ozPrimary:enabled {
+  background: var(--y);
+  border-color: transparent;
+  color: #251607;
+  font-weight: 700;
+}
+.ozFirst .ozPrimary:enabled:hover {
+  background: #ffe1b7;
+}
+.ozFirst :is(button, input, summary):focus-visible {
+  outline: 3px solid #9aeaff;
+  outline-offset: 3px;
+}
+.ozFirst .ozHero {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(630px, 49vw, 735px);
+  border-radius: 24px;
+  background: #0c161d;
+  box-shadow:
+    0 20px 50px #0002,
+    inset 0 0 0 1px #ffffff15;
+}
+.ozFirst .ozHero > img,
+.ozFirst .ozHero:before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 55% 37%;
+  z-index: -2;
+}
+.ozFirst .ozHero:before {
+  content: '';
+  background:
+    linear-gradient(90deg, #09141c 0%, #09141ce8 31%, #09141cba 43%, #09141c10 64%),
+    linear-gradient(0deg, #040a10a8, transparent 43%);
+  z-index: -1;
+}
+.ozFirst .ozM0 > img {
+  width: 88%;
+  left: 12%;
+  object-position: 59% 35%;
+}
+.ozFirst .ozM0:before {
+  background:
+    linear-gradient(90deg, #09141c 0%, #09141c 12%, #09141cf0 33%, #09141cbd 46%, #09141c08 66%),
+    linear-gradient(0deg, #040a10a8, transparent 43%);
+}
+.ozSheet {
+  width: min(51%, 665px);
+  padding: 36px 0 26px clamp(26px, 4vw, 64px);
+  align-self: center;
+}
+.ozFirst .ozOver,
+.ozSpeaker {
+  color: var(--g);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.ozFirst .ozOver span + span {
+  color: var(--dim);
+  font-size: 13px;
+}
+.ozFirst h1 {
+  font:
+    800 clamp(36px, 3.4vw, 53px)/1.26 'Songti SC',
+    STSong,
+    serif;
+  margin: 8px 0 13px;
+  letter-spacing: 0.015em;
+  text-wrap: balance;
+  outline: 0;
+}
+.ozFirst :is(p, blockquote) {
+  margin: 0;
+  text-wrap: pretty;
+}
+.ozFirst .ozIntro {
+  font-size: 17px;
+  line-height: 1.75;
+}
+.ozFirst strong {
+  color: var(--y);
+  font-weight: 600;
+}
+.ozRows {
+  margin: 19px 0 16px;
+  background: #12222bd6;
+  border: 1px solid #bad4e02b;
+  border-radius: 15px;
+  padding: 2px 17px;
+}
+.ozRow {
+  min-height: 49px;
+  padding: 8px 0;
+  line-height: 1.5;
+}
+.ozRow + .ozRow {
+  border-top: 1px solid #b3c3d31e;
+}
+.ozRow b {
+  min-width: 2.4em;
+}
+.ozRow > span:last-of-type {
+  color: #e2ecf1;
+}
+.ozNum {
+  font-size: 13px;
+  font-weight: 600;
+  color: #86c6b8;
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
+.ozSplit {
+  margin: 10px 0 9px;
+}
+.ozFirst small,
+.ozFirst footer {
+  font-size: 13px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.ozActions button,
+.ozBallot button {
+  flex: 1;
+  padding: 11px 8px;
+  min-height: 46px;
+}
+.ozFind {
+  margin: 12px 0;
+  padding: 3px 0 3px 12px;
+  color: #c2eee5;
+  border-left: 2px solid #68b5a7;
+  font-size: 15px;
+}
+.ozBallot,
+.ozProof {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, 1fr) 1.35fr;
+}
+.ozFirst .ozWide {
+  width: 100%;
+  margin: 12px 0 0;
+  min-height: 48px;
+}
+.ozProof {
+  grid-template-columns: repeat(3, 1fr);
+  margin: 20px 0;
+}
+.ozProof div {
+  display: grid;
+  gap: 5px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--outline);
+  background: #122029dd;
+}
+.ozProof b {
+  font-size: 22px;
+}
+.ozProof span {
+  font-size: 14px;
+  color: var(--g);
+}
+.ozProof div:has(> span):first-child small {
+  font-size: 13px;
+}
+.ozEnd {
+  margin-top: 20px;
+}
+.ozAudit {
+  font-size: 14px;
+  color: #cad8dc;
+}
+.ozAudit div {
+  margin: 11px 0;
+}
+.ozAudit b {
+  color: #f8f5ee;
+}
+.ozFirst summary {
+  padding: 8px 0;
+  color: #bfd2d6;
+  font-size: 14px;
+}
+.ozFirst summary:before {
+  content: '＋';
+}
+.ozFirst details[open] summary:before {
+  content: '−';
+}
+.ozFirst details p {
+  font-size: 14px;
+}
+.ozFirst footer {
+  padding: 17px 2px;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.ozFirst .ozBus,
+.ozFirst .ozShow {
+  padding-block: 46px;
+  width: min(48%, 650px);
+}
+.ozFirst blockquote {
+  font-family: 'Songti SC', STSong, serif;
+  font-weight: 700;
+  font-size: clamp(22px, 2vw, 32px);
+  line-height: 1.55;
+  margin: 24px 0 14px;
+}
+.ozFirst .ozDirection {
+  color: #d2dde2;
+  font-size: 16px;
+  line-height: 1.75;
+}
+.ozSpeaker {
+  margin-top: 16px;
+}
+.ozStack {
+  display: grid;
+  gap: 10px;
+  margin: 26px 0 10px;
+}
+.ozStack button {
+  min-height: 51px;
+  text-align: left;
+  justify-content: space-between;
+}
+.ozStack button svg {
+  color: var(--y);
+  flex-shrink: 0;
+}
+.ozFirst .ozLinks {
+  margin-top: 15px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ozFirst .ozLinks button {
+  padding-inline: 5px;
+  font-size: 14px;
+  color: #dbe6eb;
+}
+.ozShow blockquote {
+  min-height: 5em;
+  margin: 16px 0 8px;
+  line-height: 1.52;
+}
+.ozProp {
+  color: var(--y);
+  font-size: 14px;
+  margin-top: 26px;
+}
+.ozBars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 21px;
+  margin-left: 4px;
+}
+.ozBars i {
+  width: 3px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 3px;
+}
+.ozTransport input {
+  margin: 0;
+  width: 100%;
+  height: 44px;
+  display: block;
+  cursor: pointer;
+  appearance: none;
+  accent-color: var(--y);
+  border: none;
+}
+.ozTransport input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: var(--y);
+  border-radius: 50%;
+}
+.ozTransport .ozSplit {
+  margin: -5px 0 17px;
+}
+.ozControls {
+  gap: 8px;
+}
+.ozControls .ozPrimary {
+  flex: 1.65;
+}
+.ozScript {
+  max-height: 215px;
+  overflow: auto;
+  padding: 6px;
+  margin-top: 6px;
+  background: #0a151ded;
+  border-radius: 14px;
+}
+.ozScript button {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  background: none;
+  border-color: transparent;
+  line-height: 1.6;
+  align-items: baseline;
+}
+.ozScript small {
+  margin-right: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ozFirst button {
+    transition:
+      color 0.15s,
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  .ozFirst button:active:enabled {
+    transform: translateY(1px);
+  }
+  .ozSheet {
+    animation: ozTake 0.22s ease-out;
+  }
+  .isLive .ozBars i {
+    animation: ozTalk 0.55s ease-in-out infinite alternate;
+  }
+  .isLive .ozBars i:nth-child(2n) {
+    animation-delay: -0.3s;
+  }
+  .isLive .ozBars i:nth-child(3) {
+    animation-delay: -0.18s;
+  }
+  @keyframes ozTalk {
+    from {
+      height: 4px;
+    }
+    to {
+      height: 18px;
+    }
+  }
+  @keyframes ozTake {
+    from {
+      opacity: 0.6;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (max-width: 1040px) {
+  .ozFirst .ozSheet {
+    width: 54%;
+    padding-left: 26px;
+  }
+  .ozFirst .ozHero:before {
+    background: linear-gradient(90deg, #09141c 13%, #09141cdb 45%, #09141ca0 55%, #09141c05 72%);
+  }
+  .ozFirst .ozM0 > img {
+    left: 10%;
+    width: 90%;
+    object-position: 50% center;
+  }
+  .ozWord span {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .ozShell {
+    width: 100%;
+    padding: 0 14px 30px;
+    max-width: 650px;
+  }
+  .ozFirst header {
+    display: block;
+    padding: 15px 0 12px;
+    min-height: auto;
+  }
+  .ozWord span {
+    display: block;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+  }
+  .ozWord {
+    font-size: 16px;
+  }
+  .ozFirst nav {
+    margin-top: 10px;
+  }
+  .ozFirst nav button {
+    flex: 1;
+    gap: 5px;
+    padding: 8px 2px;
+    font-size: 14px;
+  }
+  .ozFirst .ozHero {
+    --cover: clamp(160px, 50vw, 300px);
+    display: block;
+    min-height: 0;
+    border-radius: 18px;
+  }
+  .ozFirst .ozHero > img,
+  .ozFirst .ozHero:before,
+  .ozFirst .ozM0 > img {
+    height: var(--cover);
+    width: 100%;
+    left: 0;
+    object-position: 72% 35%;
+  }
+  .ozFirst .ozHero:before {
+    background: linear-gradient(transparent 43%, #0c161d 100%);
+  }
+  .ozFirst .ozSheet {
+    padding: calc(var(--cover) - 24px) 18px 18px;
+    width: 100%;
+  }
+  .ozFirst h1 {
+    font-size: 32px;
+    margin-top: 10px;
+  }
+  .ozFirst .ozOver {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+  .ozFirst .ozOver span + span {
+    font-size: 12px;
+  }
+  .ozFirst .ozIntro {
+    font-size: 15px;
+  }
+  .ozRows {
+    margin: 12px 0;
+    padding-inline: 11px;
+  }
+  .ozRow {
+    font-size: 15px;
+    min-height: 42px;
+    gap: 6px;
+  }
+  .ozFirst .ozActions {
+    gap: 6px;
+  }
+  .ozFirst .ozActions button,
+  .ozBallot button {
+    font-size: 14px;
+    padding-inline: 3px;
+  }
+  .ozFirst .ozFind {
+    font-size: 14px;
+  }
+  .ozFirst .ozShow blockquote {
+    font-size: 21px;
+    min-height: 6.2em;
+  }
+  .ozShow .ozProp {
+    margin-top: 16px;
+  }
+  .ozProof div {
+    padding: 9px;
+  }
+  .ozFirst .ozBus .ozOver {
+    margin-top: -17px;
+  }
+  .ozFirst .ozBallot {
+    gap: 5px;
+  }
+  .ozFirst footer {
+    font-size: 12px;
+  }
+  .ozFirst .ozLinks button {
+    padding: 7px 3px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 374px) {
+  .ozFirst nav svg {
+    display: none;
+  }
+  .ozFirst .ozSheet {
+    padding-inline: 12px;
+  }
+  .ozShell {
+    padding-inline: 8px;
+  }
+  .ozFirst .ozOver span + span {
+    font-size: 12px;
+  }
+  .ozNum {
+    display: none;
+  }
+  .ozRow {
+    font-size: 14px;
+  }
+  .ozFirst .ozBallot {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.ozFirst .ozWindow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  z-index: -2;
+}
+.ozCamera {
+  position: absolute;
+  aspect-ratio: 16/9;
+  width: max(100cqw, 178cqh);
+  top: 36%;
+  left: 50%;
+  transform: translate(-50%, -36%);
+  overflow: hidden;
+}
+.ozCamera img {
+  position: absolute;
+  width: 200.4%;
+  height: 200.4%;
+  max-width: none;
+  margin: -0.1% 0 0 -0.1%;
+}
+.ozCamera:not([data-shot='-1']) {
+  background: #100d10;
+}
+.ozFirst .ozM2:before {
+  background: linear-gradient(90deg, #09141cf7, #09141ce6 24%, #09141c99 44%, #080a1011 66%);
+}
+.ozFirst .ozM2 .ozSheet {
+  width: min(42%, 570px);
+}
+.ozFirst .ozM2 blockquote {
+  min-height: 6.15em;
+}
+.ozFirst .ozControls button {
+  min-width: 44px;
+}
+@media (max-width: 1040px) {
+  .ozFirst .ozM2 .ozSheet {
+    width: 48%;
+  }
+  .ozFirst .ozM2:before {
+    background: linear-gradient(90deg, #09141cfa, #09141ce8 29%, #09141ca8 48%, #080a1011 67%);
+  }
+}
+@media (max-width: 800px) {
+  .ozFirst .ozShell header {
+    display: block;
+  }
+  .ozFirst .ozShell .ozHero .ozSheet {
+    width: 100%;
+  }
+  .ozFirst .ozShell nav button {
+    min-width: 44px;
+    white-space: nowrap;
+  }
+  .ozFirst .ozWindow {
+    height: var(--cover);
+  }
+  .ozFirst .ozM2:before {
+    background: linear-gradient(transparent 53%, #0c161d 100%);
+  }
+  .ozFirst .ozCamera {
+    left: 67%;
+    transform: translate(-67%, -36%);
+  }
+  .ozFirst .ozM2 .ozProp {
+    margin-top: 12px;
+  }
+  .ozFirst .ozM2 blockquote {
+    margin-top: 10px;
+  }
+  .ozFirst .ozOver {
+    padding-top: 6px;
+  }
+}
+@media (max-width: 370px) {
+  .ozFirst .ozControls button {
+    font-size: 13px;
+  }
+  .ozFirst .ozActions.ozControls .ozPrimary {
+    flex: 1.85;
+  }
+}
+.ozFirst .ozPad label {
+  display: grid;
+  grid-template-columns: 3em minmax(98px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.ozFirst .ozPad select {
+  font: inherit;
+  font-size: 16px;
+  padding: 0 8px;
+  min-height: 44px;
+  color: #f4f3ee;
+  background: #192934;
+  border: 1px solid #6d8796;
+  border-radius: 10px;
+}
+.ozFirst .ozPad select:focus-visible {
+  outline: 3px solid #9aeaff;
+  outline-offset: 2px;
+}
+.ozFirst .ozSheet > .ozPad {
+  margin-top: 5px;
+}
+.ozFirst .ozPad label span {
+  font-variant-numeric: tabular-nums;
+  color: #a4e3d4;
+}
+
+.ozFirst .ozCameras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin: 10px 0;
+  padding: 4px;
+  background: #071318;
+  border: 1px solid #31434b;
+  border-radius: 14px;
+}
+.ozFirst .ozCameras button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b3c8cf;
+}
+.ozFirst .ozCameras button[aria-pressed='true'] {
+  background: #22433f;
+  border-color: #66af9c;
+  color: #c8ffed;
+}
+.ozFirst .ozCameras svg {
+  width: 18px;
+}
+.ozFirst .ozLast {
+  display: block;
+  margin: 6px 0;
+  color: #edcf97;
+}
+.ozFirst .ozM0 .ozSheet {
+  padding-block: 27px;
+}
+.ozFirst .ozM0 .ozPad,
+.ozFirst .ozM0 .ozPad + details {
+  display: inline-block;
+  margin: 0 13px 0 0;
+  vertical-align: top;
+}
+.ozFirst .ozM0 details[open] {
+  width: 100%;
+}
+.ozFirst .ozM0 > img {
+  object-position: 60% 34%;
+}
+@media (max-width: 800px) {
+  .ozFirst .ozM0 .ozSheet {
+    padding-block: calc(var(--cover) - 24px) 18px;
+  }
+  .ozFirst .ozM0 > img {
+    object-position: 72% 35%;
+  }
+  .ozFirst .ozCameras button {
+    padding-inline: 2px;
+  }
+  .ozFirst .ozM0 .ozPad,
+  .ozFirst .ozM0 .ozPad + details {
+    display: block;
+  }
+}
+.ozFirst .ozReceipt {
+  position: relative;
+  margin: 17px 0 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  border: 1px solid #b8d5cb61;
+  background: #102629ec;
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 14px;
+  color: #abded2;
+}
+.ozFirst .ozReceipt div {
+  grid-column: 1/-1;
+  border-bottom: 1px dashed #75a8a0aa;
+  font-size: 13px;
+  padding: 9px 15px;
+  letter-spacing: 0.09em;
+}
+.ozFirst .ozReceipt strong,
+.ozFirst .ozReceipt span {
+  padding: 4px 14px 11px;
+  color: #f6eddb;
+}
+.ozFirst .ozReceipt span {
+  color: #b7e4dc;
+}
+.ozFirst .ozRideCam img {
+  width: 201.2%;
+  height: 201.2%;
+  margin: -0.23% 0 0 -0.53%;
+}
+.ozFirst .ozRideCam:not([data-shot='-1']) {
+  background: #091b22;
+}
+.ozFirst .ozScript {
+  position: relative;
+  overscroll-behavior: contain;
+  scroll-padding-block: 10px;
+}
+.ozFirst .ozRestartLine {
+  display: block;
+  margin: 8px 0;
+}
+.ozFirst .ozWindow[data-light='dim'] .ozCamera {
+  filter: brightness(0.63);
+}
+.ozFirst .ozWindow[data-light='dim'] {
+  background: #04070866;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ozFirst .ozM2 .ozCamera {
+    transition: filter 0.32s ease-out;
+  }
+}
+@media (max-width: 1040px) {
+  .ozFirst .ozReceipt {
+    display: block;
+  }
+  .ozFirst .ozReceipt strong,
+  .ozFirst .ozReceipt span {
+    display: block;
+    padding: 6px 12px;
+  }
+  .ozFirst .ozReceipt span {
+    padding: 0 12px 8px;
+  }
+}
+@media (max-width: 800px) {
+  .ozFirst .ozM1 .ozSheet {
+    padding-bottom: 22px;
+  }
+  .ozFirst .ozM1 blockquote {
+    font-size: 21px;
+    margin: 14px 0 10px;
+  }
+  .ozFirst .ozM1 .ozDirection {
+    font-size: 15px;
+  }
+  .ozFirst .ozM1 .ozStack {
+    margin-top: 16px;
+  }
+  .ozFirst .ozM1 .ozSpeaker {
+    margin-top: 8px;
+  }
+  .ozFirst .ozM1 .ozCamera {
+    width: max(102cqw, 182cqh);
+  }
+}
+
+.ozFirst .ozRows {
+  margin: 0 0 14px;
+  padding: 0;
+  overflow: visible;
+}
+.ozFirst .ozRows .ozQuote {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 4px 11px;
+  min-height: 49px;
+  font-size: 16px;
+  font-weight: 450;
+}
+.ozFirst .ozRows .ozQuote + .ozQuote {
+  box-shadow: inset 0 1px 0 #a3cfcc1c;
+}
+.ozFirst .ozRows .ozQuote:hover {
+  background: #2440478c;
+}
+.ozFirst .ozRows .ozQuote[aria-pressed='true'] {
+  background: #254643;
+  border-color: #70bcae;
+}
+.ozFirst .ozRows .ozQuote:focus-visible {
+  outline: 2px solid var(--y);
+  outline-offset: -2px;
+}
+.ozFirst .ozRows .ozListen {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  color: var(--g);
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+.ozFirst .ozTape,
+.ozFirst .ozWeather {
+  margin: 0;
+  color: var(--dim);
+  font-size: 14px;
+}
+.ozFirst .ozTape button,
+.ozFirst .ozWeather button {
+  font-size: 14px;
+  font-weight: 500;
+  padding: 3px 7px;
+  color: var(--dim);
+  border-color: transparent;
+  background: none;
+}
+.ozFirst :is(.ozTape, .ozWeather) button b {
+  font-weight: 650;
+  color: inherit;
+  background: #26333f;
+  border-radius: 7px;
+  padding: 2px 7px;
+}
+.ozFirst :is(.ozTape, .ozWeather) button[aria-pressed='true'] b {
+  color: var(--g);
+  background: #254643;
+}
+.ozFirst .ozWeather {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid #ffffff24;
+}
+.ozFirst .ozWeather svg {
+  color: var(--g);
+}
+.ozFirst .ozM0 .ozIntro {
+  margin-bottom: 3px;
+}
+@media (max-width: 800px) {
+  .ozFirst .ozRows .ozQuote {
+    min-height: 46px;
+    font-size: 15px;
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .ozFirst .ozRows .ozQuote b {
+    min-width: 2.15em;
+  }
+}
+@media (max-width: 425px) {
+  .ozFirst .ozRows .ozQuote .ozNum {
+    display: none;
+  }
+  .ozFirst .ozRows .ozQuote .ozListen {
+    width: 22px;
+  }
+}
+@media (max-width: 355px) {
+  .ozFirst .ozRows .ozQuote {
+    font-size: 14px;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+}
+
+.ozFirst .ozBus .ozLinks {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.ozFirst .ozBus .ozLinks button {
+  padding-inline: 5px;
+}
+
+/* The archive, the ticket and the stage retain their own materials. */
+.ozFirst .ozTrail {
+  border-radius: 16px;
+  border: 1px solid #36525b;
+  background: #11232cfa;
+  padding: 6px 17px;
+  font-size: 15px;
+  margin-block: 17px;
+}
+.ozTrail > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-block: 13px;
+}
+.ozTrail > div + div {
+  border-top: 1px solid #34505b;
+}
+.ozTrail > div > b {
+  font:
+    600 14px/1.7 ui-monospace,
+    monospace;
+  color: var(--g);
+}
+.ozTrail small {
+  display: block;
+  color: #b3e4db;
+  font-size: 14px;
+  margin-top: 3px;
+}
+.ozFirst .ozTrail summary {
+  padding: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  margin-bottom: 5px;
+  color: var(--y);
+}
+.ozTrail p {
+  color: #e3eeee;
+  line-height: 1.6;
+  margin: 6px 0 12px;
+}
+.ozFirst .ozEnd {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.ozFirst .ozEnd button {
+  font-size: 15px;
+  padding-inline: 6px;
+}
+.ozFirst .ozSlip {
+  margin-block: 16px 12px;
+  background: #f4e9d2;
+  color: #243736;
+  border-radius: 13px;
+  position: relative;
+  isolation: isolate;
+  box-shadow: 0 8px 24px #0002;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.ozFirst .ozSlip[data-side='note'] {
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 29px, #8b6c3f14 29px 30px), #ffefd1;
+}
+.ozFirst .ozSlip .ozStub {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #685031;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  font-weight: 650;
+}
+.ozFirst .ozSlip p {
+  margin: 9px 0 0;
+  line-height: 1.65;
+  font-size: 16px;
+  color: #233331;
+}
+.ozFirst .ozSlip .ozPencil {
+  font:
+    600 18px/1.65 'Kaiti SC',
+    'STKaiti',
+    'Songti SC',
+    serif;
+  letter-spacing: 0.01em;
+}
+.ozFirst .ozSlip button {
+  background: #143f41;
+  color: white;
+  border: 0;
+  font-size: 14px;
+  gap: 7px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+.ozFirst .ozSlip button:enabled:hover {
+  background: #24595b;
+}
+.ozFirst .ozSlip button:focus-visible {
+  outline: 3px solid #0c4745;
+  outline-offset: 3px;
+}
+.ozFirst .ozFilm {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 60% 40%;
+  pointer-events: none;
+  opacity: 0;
+}
+.ozFirst .ozFilm[data-reel='lift'] {
+  object-position: 50% 50%;
+}
+.ozFirst .ozM0 .ozWindow {
+  width: 88%;
+  left: 12%;
+}
+.ozFirst .ozM0 .ozFilm {
+  object-position: 59% 35%;
+}
+.ozFirst .ozM2 .ozWindow[data-note='warm'] .ozCamera {
+  filter: sepia(0.12) saturate(0.85) brightness(0.93);
+}
+.ozFirst .ozMotion {
+  color: #c9d9db;
+  background: transparent;
+  border: 1px solid #587078;
+  font-size: 13px;
+  min-width: 85px;
+  margin: 8px 0;
+}
+.ozFirst .ozEncore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.ozFirst .ozEncore button {
+  font-size: 14px;
+  padding-inline: 12px;
+}
+
+@media (min-width: 801px) {
+  .ozFirst .ozFilm[data-reel='lift'],
+  .ozFirst .ozFilm[data-reel='stub'],
+  .ozFirst .ozFilm[data-reel='bench'] {
+    width: 78%;
+    left: 22%;
+  }
+  .ozFirst
+    .ozM2:has(
+      .ozFilm[data-reel='lift'],
+      .ozFilm[data-reel='stub'],
+      .ozFilm[data-reel='bench']
+    ):before {
+    background: linear-gradient(
+      90deg,
+      #09141c 0 24%,
+      #09141ce3 40%,
+      #09141cb3 48%,
+      transparent 63%
+    );
+  }
+}
+@media (max-width: 1120px) {
+  .ozFirst .ozSlip {
+    display: block;
+  }
+  .ozFirst .ozSlip button {
+    margin-top: 14px;
+    width: 100%;
+    border-radius: 9px;
+  }
+  .ozFirst .ozSlip .ozStub {
+    padding-bottom: 8px;
+    border-bottom: 1px dashed #8a795c99;
+  }
+}
+@media (max-width: 800px) {
+  .ozFirst .ozM0 .ozWindow {
+    width: 100%;
+    left: 0;
+  }
+  .ozFirst .ozM0 .ozFilm {
+    object-position: 72% 35%;
+  }
+  .ozFirst .ozEnd button {
+    font-size: 14px;
+    padding-inline: 1px;
+  }
+  .ozFirst .ozEnd svg {
+    display: none;
+  }
+  .ozFirst .ozTrail {
+    padding-inline: 12px;
+  }
+  .ozFirst .ozSlip {
+    padding: 14px 16px;
+  }
+  .ozFirst .ozFilm {
+    object-position: 67% 36%;
+  }
+  .ozFirst .ozShell footer {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+@media (max-width: 365px) {
+  .ozFirst .ozEnd {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ozFirst .ozFilm {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .ozFirst .ozM1:before,
+  .ozFirst .ozM2:before {
+    background: linear-gradient(transparent 68%, #0c161d 100%);
+  }
+  .ozFirst .ozShell .ozM1.ozHero .ozSheet {
+    padding-top: calc(var(--cover) - 6px);
+  }
+}
+
+/* The evidence and the first lookup share the initial viewport. Keep the
+   hit areas when the screen is short. The scene has no fixed reading height. */
+.ozFirst .ozM0[data-fit] .ozSheet[data-desk] {
+  min-width: 0;
+}
+.ozFirst .ozM0[data-fit] .ozIntro {
+  line-height: 1.52;
+}
+.ozFirst .ozM0[data-fit] .ozQuote b {
+  color: var(--y);
+}
+.ozFirst .ozM0[data-fit] .ozTape {
+  margin-block: 3px;
+}
+.ozFirst .ozM0[data-fit] .ozFind {
+  font-variant-numeric: tabular-nums;
+}
+.ozFirst .ozM0[data-fit] :is(.ozCameras, .ozActions:not(.ozEnd)) button {
+  min-height: 48px;
+}
+.ozFirst .ozM0[data-fit] .ozCameras {
+  margin: 6px 0 9px;
+}
+.ozFirst .ozM0[data-fit] .ozRows {
+  margin-bottom: 8px;
+}
+.ozFirst .ozM0[data-fit] .ozCameras + .ozActions button:enabled {
+  color: #c8ffed;
+  border-color: #568780;
+  background: #173530;
+}
+.ozFirst .ozM0[data-fit] .ozCameras + .ozActions button:enabled:hover {
+  background: #285449;
+}
+.ozFirst .ozM0[data-fit] .ozCameras + .ozActions button:enabled:active {
+  background: #32685d;
+}
+.ozFirst .ozM0[data-fit] :is(.ozActions, .ozBallot) button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .ozFirst .ozM0[data-fit] {
+    --cover: clamp(93px, 21svh, 224px);
+  }
+  .ozFirst .ozM0[data-fit]:before {
+    background: linear-gradient(transparent 12%, #0c161d99 61%, #0c161d 100%);
+  }
+  .ozFirst .ozM0[data-fit] h1 {
+    margin: 4px 0 8px;
+    font-size: 28px;
+  }
+  .ozFirst .ozM0[data-fit] .ozSplit:not(.ozTape) {
+    margin: 7px 0 4px;
+  }
+  .ozFirst .ozM0[data-fit] .ozQuote {
+    min-height: 46px;
+  }
+  .ozFirst .ozM0[data-fit] .ozOver {
+    text-shadow: 0 1px 2px #000;
+  }
+}
+@media (max-height: 740px) and (max-width: 800px) {
+  .ozFirst .ozShell:has(.ozM0[data-fit]) header {
+    padding: 5px 0;
+  }
+  .ozFirst .ozShell:has(.ozM0[data-fit]) .ozWord {
+    display: none;
+  }
+  .ozFirst .ozShell:has(.ozM0[data-fit]) nav {
+    margin: 0;
+  }
+  .ozFirst .ozM0[data-fit] {
+    --cover: clamp(56px, calc(100svh - 511px), 147px);
+  }
+  .ozFirst .ozM0[data-fit] h1 {
+    margin: 2px 0 5px;
+    font-size: 25px;
+  }
+  .ozFirst .ozM0[data-fit] .ozIntro {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .ozFirst .ozM0[data-fit] .ozQuote {
+    min-height: 44px;
+  }
+  .ozFirst .ozM0[data-fit] .ozTape {
+    margin: 0;
+  }
+  .ozFirst .ozM0[data-fit] .ozRows {
+    margin-bottom: 4px;
+  }
+}
+@media (orientation: landscape) and (min-width: 670px) and (max-height: 500px) {
+  .ozFirst .ozShell:has(.ozM0[data-fit]) {
+    width: 100%;
+    max-width: none;
+    padding-inline: 12px;
+  }
+  .ozFirst .ozShell:has(.ozM0[data-fit]) header {
+    min-height: 0;
+    padding: 4px 0;
+    display: flex;
+  }
+  .ozFirst .ozShell:has(.ozM0[data-fit]) nav {
+    margin: 0;
+    flex: 1;
+  }
+  .ozFirst .ozM0[data-fit] {
+    display: block;
+    min-height: 0;
+  }
+  .ozFirst .ozM0[data-fit] :is(.ozWindow, img),
+  .ozFirst .ozM0[data-fit]:before {
+    display: none;
+  }
+  .ozFirst .ozM0[data-fit] .ozSheet[data-desk='active'] {
+    width: 100%;
+    columns: 2;
+    column-gap: 24px;
+    padding: 12px 14px;
+  }
+  .ozFirst .ozM0[data-fit] .ozSheet[data-desk='active'] > * {
+    break-inside: avoid;
+  }
+  .ozFirst .ozM0[data-fit] .ozRows + .ozSplit {
+    break-before: column;
+  }
+  .ozFirst .ozM0[data-fit] h1 {
+    font-size: 23px;
+    margin: 2px 0;
+  }
+  .ozFirst .ozM0[data-fit] .ozQuote {
+    font-size: 14px;
+    min-height: 44px;
+    gap: 4px;
+  }
+  .ozFirst .ozM0[data-fit] .ozNum {
+    display: none;
+  }
+  .ozFirst .ozM0[data-fit] .ozSheet:not([data-desk='active']) {
+    padding: 18px;
+    width: 100%;
+  }
+}
+
+.ozFirst .ozWorld {
+  padding: 11px 13px;
+  background: #0c1922;
+  border: 1px solid #48636e;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+.ozFirst .ozWorld[data-valid='true'] {
+  border-color: #6cb7a5;
+  background: #153633;
+}
+.ozFirst .ozWorld[data-valid='true'] strong {
+  color: #a6f0dd;
+}
+.ozFirst .ozWorld span {
+  color: #ffd9a5;
+}
+.ozFirst .ozTrail details + details {
+  border-top: 1px solid #34505b;
+}
+.ozFirst .ozTrail details summary {
+  padding-left: 0;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+.ozFirst .ozTrail details summary::after {
+  content: '＋';
+  font-weight: 600;
+}
+.ozFirst .ozTrail details[open] > summary::after {
+  content: '−';
+}
+.ozFirst .ozRetry {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.ozFirst .ozM0 .ozTrail .ozProof {
+  margin: 10px 0;
+}
+.ozFirst .ozM0 .ozTrail .ozAudit {
+  padding: 0;
+}
+
+.ozFirst .ozTrail details summary::before { display:none; content:none; }
+
+/* A zoomed viewport can be much narrower than the CSS media query. */
+.ozFirst .ozShell { container-type: inline-size; }
+@container (max-width: 255px) {
+  .ozFirst .ozShell nav, .ozFirst .ozShell :is(.ozTape,.ozActions,.ozOver,.ozLinks,footer) {
+    display: grid; grid-template-columns:minmax(0,1fr); width:100%; gap:4px;
+  }
+  .ozFirst .ozShell .ozSheet { padding-inline:7px; }
+  .ozFirst .ozShell nav button { white-space: normal; }
+  .ozFirst .ozShell :is(button,summary) { padding-inline:4px; overflow-wrap:anywhere; min-width:0; }
+  .ozFirst .ozShell .ozQuote { grid-template-columns:1fr auto; gap:3px; }
+  .ozFirst .ozShell .ozQuote .ozSaid { grid-row:2; grid-column:1/-1; text-align:left; }
+  .ozFirst .ozShell .ozCameras { display:grid;grid-template-columns:minmax(0,1fr); }
+  .ozFirst .ozShell .ozBallot { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ozFirst .ozShell .ozSlip { padding-inline:6px; }
+}
+/* WebKit may use the unzoomed inline size for @container. Let the rows
+   wrap intrinsically as well, even with the system zoom active. */
+@media (max-width: 500px) {
+  .ozFirst .ozShell header nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(84px,100%),1fr));
+  }
+  .ozFirst .ozShell header nav button { white-space:normal; min-width:0; }
+  .ozFirst .ozShell .ozTape { flex-wrap:wrap; }
+  .ozFirst .ozShell .ozPad label { grid-template-columns:auto minmax(0,1fr) auto; }
+  .ozFirst .ozShell .ozPad select { min-width:0; }
+}
+
+.ozFirst .ozSlip p strong { color:#633d19; }
+.ozFirst .ozSlip .ozTomorrow {
+  display:block; margin-top:7px; padding-top:6px;
+  border-top:1px dashed #856748; font-size:14px; color:#493c2d;
+}
+@media (max-width:800px) {
+  .ozFirst .ozM1[data-fit] { --cover:clamp(85px, calc(100svh - 527px), 255px); }
+  .ozFirst .ozM1[data-fit] .ozBus h1 { margin:3px 0; }
+  .ozFirst .ozM1[data-fit] .ozBus blockquote { margin:8px 0; line-height:1.45; }
+}
+@media (max-width:800px) and (max-height:740px) {
+  .ozFirst .ozShell:has(.ozM1[data-fit]) header { padding:5px 0; }
+  .ozFirst .ozShell:has(.ozM1[data-fit]) .ozWord { display:none; }
+  .ozFirst .ozShell:has(.ozM1[data-fit]) nav { margin:0; }
+  .ozFirst .ozM1[data-fit] .ozBus h1 { font-size:25px; }
+  .ozFirst .ozM1[data-fit] .ozBus blockquote { font-size:18px; }
+  .ozFirst .ozM1[data-fit] .ozStack { margin:8px 0; gap:6px; }
+}
+
+/* Keep transport controls usable with enlarged fonts, including signed time labels. */
+.ozFirst .ozM2 .ozActions.ozControls {
+  flex-wrap: wrap;
+}
+.ozFirst .ozM2 .ozControls button {
+  flex: 1 0 max-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  min-width: min(44px, 100%);
+}
+.ozFirst .ozM2 .ozControls button.ozPrimary {
+  flex: 1.8 0 max-content;
+  min-width: min(100%, 4.6em);
+}
+.ozFirst .ozM2 .ozControls button svg {
+  flex-shrink: 0;
+}
+.ozFirst .ozM2 .ozScript button {
+  scroll-margin: 5px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.ozFirst .ozM2 .ozScript button:focus-visible {
+  outline-offset: -3px;
+}
+.ozFirst .ozBallot button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.ozFirst .ozBallot button {
+  position: relative;
+}
+.ozFirst .ozBallot button[aria-pressed='true'] .ozPickMark {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+@media (forced-colors: active) {
+  .ozFirst :is(button, summary, select, input):focus-visible {
+    outline: 3px solid Highlight;
+  }
+  .ozFirst button[aria-pressed='true'],
+  .ozFirst button[aria-current='true'] {
+    border: 3px double ButtonText;
+  }
+  .ozFirst .ozTransport input[type='range'] {
+    appearance: auto;
+  }
+}

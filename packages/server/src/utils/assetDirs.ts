@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guarded } from '../usage/meter';
 import { isHosted } from './deployProfile';
 
 export const ASSET_FAMILIES = [
@@ -76,7 +77,7 @@ export function listAssetNames(family: AssetFamily, ext = '.png'): string[] {
 
 /** 能不能现场调用生图 / 生视频接口。托管模式一律不能;BYOK 模式也不能(访客的 key 不拿来生成共享图)。 */
 export function imageGenerationAllowed(): boolean {
-  if (isHosted()) return false;
+  if (guarded() || isHosted()) return false;
   const mode = process.env.LLM_KEY_MODE?.trim().toLowerCase();
   return mode !== 'byok';
 }

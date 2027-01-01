@@ -1,0 +1,96 @@
+.oz-claim .oz-seat-ballot {
+  max-height: calc(100dvh - 136px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: max(14px, 0.875rem);
+  gap: 8px;
+}
+.oz-seat-ballot .oz-turn-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: max(15px, 1rem);
+  margin: 0;
+}
+.oz-seat-ballot [role='timer'] {
+  font-variant-numeric: tabular-nums;
+}
+.oz-seat-ballot .oz-vote-options {
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  flex: 1 0 auto;
+  max-height: min(36dvh, 19rem);
+  min-height: 64px;
+}
+.oz-turn.oz-seat-ballot button {
+  min-height: 48px;
+  font-size: inherit;
+  line-height: 1.4;
+  white-space: normal;
+}
+.oz-seat-ballot .oz-vote-number {
+  color: #a8dbf9;
+  font-weight: 700;
+}
+.oz-seat-ballot [aria-pressed='true'] {
+  border: 2px solid #a8dbf9;
+  background: #143e54;
+}
+.oz-seat-ballot button:focus-visible,
+.oz-turn-receipt:focus {
+  outline: 2px solid #ffda98;
+  outline-offset: 2px;
+}
+.oz-seat-ballot .oz-vote-review {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  color: #dceaff;
+  padding: 0 4px;
+}
+.oz-seat-ballot .oz-vote-review p {
+  margin: 2px 0;
+}
+.oz-seat-ballot .oz-vote-confirm[aria-disabled='false'] {
+  color: #102336;
+  background: #a9e1ff;
+  font-weight: 700;
+}
+.oz-seat-ballot button[aria-disabled='true'] {
+  color: #c3cfe4;
+  cursor: default;
+}
+.oz-speech-row-by .oz-seat-tag {
+  color: #abe0ff;
+  font-weight: 700;
+}
+@media (forced-colors: active) {
+  .oz-seat-ballot [aria-pressed='true'] {
+    border: 3px double Highlight;
+  }
+  .oz-seat-ballot button:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* Keep the action and its target on screen while the roster scrolls independently. */
+.oz-seat-ballot .oz-vote-options { flex-shrink: 1 }
+.oz-seat-ballot .oz-vote-confirm { flex-shrink: 0 }
+@media (min-width:600px) and (max-height:510px) {
+  .oz-classic .oz-claim:has(> .oz-seat-ballot) { max-height:calc(100dvh - 136px) }
+  .oz-claim .oz-turn.oz-seat-ballot {
+    width: min(640px, calc(100vw - 24px));
+    display:grid;
+    grid-template-columns:minmax(0, 1.1fr) minmax(0,1fr);
+    grid-template-rows:auto minmax(48px,1fr) auto;
+    height: calc(100dvh - 136px);
+  }
+  .oz-seat-ballot .oz-turn-heading { grid-column:1/-1 }
+  .oz-seat-ballot .oz-vote-options {
+    grid-column:1;
+    grid-row:2/4;
+    max-height:none;
+    grid-auto-rows:min-content;
+  }
+  .oz-seat-ballot .oz-vote-review { overflow:auto }
+}

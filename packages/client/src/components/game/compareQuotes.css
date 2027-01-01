@@ -1,0 +1,21 @@
+.oz-compare-open { color: var(--ring); padding: 8px 10px; margin-left: 4px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; border-radius: var(--control); }
+.oz-compare-open:hover { background: #253855; }
+.oz-sheet.oz-compare { width: min(94vw, 748px); color:var(--copy); }
+.oz-compare-body,.oz-compare-lost { padding:16px 20px 20px; font-size:15px; line-height:1.65; text-align:left; }
+.oz-compare-duo,.oz-compare-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:14px 0; }
+.oz-compare-duo article { border:1px solid #47546e; background:#202b40; padding:14px; border-radius:16px; overflow-wrap:anywhere; }
+.oz-compare-duo strong { font-size:17px; color:var(--ink); }
+.oz-compare-duo strong span { color:#93ddfa; margin-right:9px; }
+.oz-compare-duo small { display:block; color:#bbcbe0; font-size:13px; }
+.oz-compare.oz-sheet .oz-compare-duo p { color:#f2f6ff; margin:9px 0 0; font-size:16px; }
+.oz-compare-actions button { min-height:46px; display:flex; align-items:center; justify-content:center; gap:7px; border:1px solid #657595; border-radius:12px; background:#28364d; color:var(--ink); }
+.oz-compare-actions button[aria-pressed=true]{background:#a4e5ff;color:#0b1b2e;}
+.oz-compare-body [role=status] {color:#d2e5ff; background:#101827; padding:12px 14px; border-radius:12px;}
+@media(max-width:560px){.oz-compare-duo{grid-template-columns:minmax(0,1fr)}.oz-compare-body{padding:12px 14px}.oz-compare-duo article{padding:11px 13px}.oz-compare-duo small{display:inline;margin-left:12px}}
+.oz-compare-body .oz-claim-line{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:baseline;overflow-wrap:anywhere}
+.oz-claim-line b{min-width:4em;font-size:.93em;color:#abd9fa;font-variant-numeric:tabular-nums}
+.oz-claim-line strong{color:#fff5d6}
+.oz-claim-hint{margin-top:9px;padding-top:9px;border-top:1px solid #55637c;overflow-wrap:anywhere;color:#f0f5fc}
+.oz-compare-body button:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.oz-compare-actions button{flex-wrap:wrap;overflow-wrap:anywhere;padding:6px}
+@media(forced-colors:active){.oz-compare-actions button[aria-pressed=true]{outline:3px double SelectedItem}}

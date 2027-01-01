@@ -43,3 +43,6 @@ export * from './byok';
 export * from './capability';
 
 export * from './negotiation/turn';
+
+export * from './recap';
+export * from './data/actorRegistry';
